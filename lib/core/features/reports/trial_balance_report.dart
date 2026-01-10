@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/features/reports/reports_dao.dart';
+import 'package:provider/provider.dart';
+
+import '../../Models/trial_balance_row.dart';
+import '../../widgets/sidebar.dart';
+import '../../routes/app_routes.dart';
+
+/* ========================= BREAKPOINT ========================= */
+
+const double kTabletWidth = 900;
+
+/* ========================= MODEL ========================= */
+
+
+
+/* ========================= VIEW MODEL ========================= */
+
+
+
+class TrialBalanceViewModel extends ChangeNotifier {
+  bool loading = true;
+
+  List<TrialBalanceRow> rows = [];
+  double totalDebit = 0;
+  double totalCredit = 0;
+
+  Future<void> load({required int businessId}) async {
+    loading = true;
+    notifyListeners();
+
+    rows = (await ReportDao.fetchTrialBalance(
+      businessId: businessId,
+    )).cast<TrialBalanceRow>();
+
+    totalDebit = rows.fold(0, (s, e) => s + e.debit);
+    totalCredit = rows.fold(0, (s, e) => s + e.credit);
+
+    loading = false;
+    notifyListeners();
+  }
+}
+
+
+/* ========================= SCREEN ========================= */
+
+class TrialBalanceReport extends StatelessWidget {
+  const TrialBalanceReport({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => TrialBalanceViewModel()..load(businessId: 1),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final bool showSidebar = width >= kTabletWidth;
+
+          return Scaffold(
+            drawer: showSidebar
+                ? null
+                : const Sidebar(activeRoute: AppRoutes.reports),
+
+            body: Row(
+              children: [
+                if (showSidebar)
+                  const Sidebar(activeRoute: AppRoutes.reports),
+
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _Header(),
+                        const SizedBox(height: 20),
+                        const Expanded(child: _TrialBalanceTable()),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/* ========================= HEADER ========================= */
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+        const SizedBox(width: 8),
+        const Text(
+          'Trial Balance',
+          style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+        ),
+      ],
+    );
+  }
+}
+
+/* ========================= TABLE ========================= */
+
+class _TrialBalanceTable extends StatelessWidget {
+  const _TrialBalanceTable();
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<TrialBalanceViewModel>(
+      builder: (_, vm, __) {
+        if (vm.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 48,
+              dataRowHeight: 46,
+              columns: const [
+                DataColumn(label: Text('Ledger')),
+                DataColumn(label: Text('Debit')),
+                DataColumn(label: Text('Credit')),
+              ],
+              rows: [
+                ...vm.rows.map(
+                      (r) => DataRow(cells: [
+                    DataCell(Text(r.accountName)),
+                    DataCell(
+                      Text(
+                        r.debit == 0 ? '' : r.debit.toStringAsFixed(2),
+                      ),
+                    ),
+                    DataCell(
+                      Text(
+                        r.credit == 0 ? '' : r.credit.toStringAsFixed(2),
+                      ),
+                    ),
+                  ]),
+                ),
+
+                /// TOTAL ROW
+                DataRow(
+                  cells: [
+                    const DataCell(
+                      Text(
+                        'TOTAL',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataCell(
+                      Text(
+                        vm.totalDebit.toStringAsFixed(2),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataCell(
+                      Text(
+                        vm.totalCredit.toStringAsFixed(2),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

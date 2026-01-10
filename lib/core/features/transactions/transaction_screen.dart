@@ -1,0 +1,863 @@
+import 'package:flutter/material.dart';
+
+import '../../../database/party_dao.dart';
+import '../../../database/transaction_dao.dart';
+import '../../../database/stockBatchDao.dart';
+import '../../../database/product_unit_dao.dart';
+import '../Services/account_service.dart';
+import '../Services/journal_service.dart';
+import '../products/product_dao.dart';
+import '../../widgets/sidebar.dart';
+import '../../routes/app_routes.dart';
+
+/* ========================= BREAKPOINT ========================= */
+
+const double kTabletWidth = 900;
+
+enum CashFlow { cashIn, cashOut }
+enum PaymentType { cash, credit }
+
+/* ========================= TRANSACTION SCREEN ========================= */
+
+class TransactionScreen extends StatefulWidget {
+  const TransactionScreen({super.key});
+
+  @override
+  State<TransactionScreen> createState() => _TransactionScreenState();
+}
+
+class _TransactionScreenState extends State<TransactionScreen> {
+  static const int currentBusinessId = 1;
+
+  CashFlow flow = CashFlow.cashIn;
+  PaymentType payment = PaymentType.cash;
+
+  int? selectedPartyId;
+  double paidAmount = 0;
+  DateTime paymentDate = DateTime.now();
+
+  final billNoCtrl = TextEditingController();
+  final bankCtrl = TextEditingController();
+  final accountCtrl = TextEditingController();
+  final refCtrl = TextEditingController();
+
+  List<Map<String, dynamic>> parties = [];
+  List<Map<String, dynamic>> products = [];
+  final List<_ItemRow> items = [_ItemRow()];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBaseData();
+  }
+
+  @override
+  void dispose() {
+    billNoCtrl.dispose();
+    bankCtrl.dispose();
+    accountCtrl.dispose();
+    refCtrl.dispose();
+    super.dispose();
+  }
+
+  /* ========================= DATA ========================= */
+
+  Future<void> _loadBaseData() async {
+    products = await ProductDao.getAll(businessId: currentBusinessId);
+    await _loadParties();
+    setState(() {});
+  }
+
+
+  Future<void> _showAddPartyDialog() async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(flow == CashFlow.cashIn ? 'Add Customer' : 'Add Supplier'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Name'),
+                validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Required' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: phoneCtrl,
+                decoration:
+                const InputDecoration(labelText: 'Phone (optional)'),
+                keyboardType: TextInputType.phone,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Save'),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              final id = await PartyDao.insertParty(
+                businessId: currentBusinessId,
+                name: nameCtrl.text.trim(),
+                phone:
+                phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                type: flow == CashFlow.cashIn ? 'customer' : 'supplier',
+              );
+
+              await _loadParties();
+              setState(() => selectedPartyId = id);
+
+              if (mounted) Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  Future<void> _showAddProductDialog() async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController();
+    final salePriceCtrl = TextEditingController();
+
+    String unit = 'KG';
+
+    await showDialog(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          title: const Text('Add Product'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                /// PRODUCT NAME
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Product Name',
+                  ),
+                  validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+
+                const SizedBox(height: 12),
+
+                /// UNIT (DISPLAY / SALE UNIT)
+                DropdownButtonFormField<String>(
+                  value: unit,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: const [
+                    DropdownMenuItem(value: 'KG', child: Text('KG')),
+                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                    DropdownMenuItem(value: 'M', child: Text('Meter')),
+                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                  ],
+                  onChanged: (v) => setStateDialog(() => unit = v!),
+                ),
+
+                const SizedBox(height: 12),
+
+                /// SALE PRICE
+                TextFormField(
+                  controller: salePriceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Sale Price',
+                    prefixText: 'Rs ',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val < 0) {
+                      return 'Enter valid price';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              child: const Text('Save'),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                await ProductDao.insertProduct(
+                  businessId: currentBusinessId,
+                  name: nameCtrl.text.trim(),
+                  saleUnit: unit,
+                  salePrice: double.parse(salePriceCtrl.text.trim()),
+                );
+
+                products = await ProductDao.getAll(
+                  businessId: currentBusinessId,
+                );
+
+                if (!mounted) return;
+                setState(() {});
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+
+  Future<void> _loadParties() async {
+    parties = await PartyDao.getByType(
+      businessId: currentBusinessId,
+      type: flow == CashFlow.cashIn ? 'customer' : 'supplier',
+    );
+    selectedPartyId = null;
+  }
+
+  /* ========================= ITEMS ========================= */
+
+  void _addItem() => setState(() => items.add(_ItemRow()));
+
+  void _removeItem(_ItemRow row) {
+    if (items.length == 1) return;
+    setState(() => items.remove(row));
+  }
+
+  double get totalAmount => items.fold(0, (s, i) => s + i.total);
+
+  /* ========================= SAVE ========================= */
+
+  Future<void> _saveTransaction() async {
+    if (selectedPartyId == null) {
+      _msg('Select customer or supplier');
+      return;
+    }
+
+    for (final i in items) {
+      if (i.productId == null || i.saleQty <= 0 || i.price <= 0) {
+        _msg('Invalid product, quantity, or price');
+        return;
+      }
+    }
+
+    /// =========================
+    /// SALE → CHECK STOCK (BASE UNIT)
+    /// =========================
+    if (flow == CashFlow.cashIn) {
+      for (final i in items) {
+        final stock = await StockBatchDao.getTotalStock(
+          productId: i.productId!,
+        );
+
+        if (i.baseQty > stock) {
+          _msg('Not enough stock');
+          return;
+        }
+      }
+    }
+
+    /// =========================
+    /// CREATE TRANSACTION
+    /// =========================
+    final txId = await TransactionDao.createTransaction(
+      businessId: currentBusinessId,
+      partyId: selectedPartyId!,
+      type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
+      total: totalAmount,
+      billNo: billNoCtrl.text.trim(),
+    );
+
+    /// =========================
+    /// ITEMS
+    /// =========================
+    for (final i in items) {
+      /// store what user sees (sale unit)
+      await TransactionDao.addItem(
+        transactionId: txId,
+        productId: i.productId!,
+        saleQty: i.saleQty,
+        baseQty: i.baseQty,
+        saleUnit: i.saleUnit,
+        baseUnit: i.baseUnit,
+
+        price: i.price,
+      );
+
+      if (flow == CashFlow.cashOut) {
+        /// PURCHASE → BASE UNIT ONLY
+        await StockBatchDao.createBatch(
+          productId: i.productId!,
+          supplierId: selectedPartyId!,
+          containerNo: billNoCtrl.text.trim(),
+          quantityBaseUnit: i.saleQty,
+          purchaseRate: i.price,
+        );
+      } else {
+        /// SALE → DEDUCT BASE UNIT
+        await StockBatchDao.deductFromBatch(
+          batchId: i.batchId!,
+          quantityBaseUnit: i.baseQty,
+        );
+
+      }
+    }
+
+    /// =========================
+    /// CASH & BALANCE
+    /// =========================
+    final remaining = totalAmount - paidAmount;
+
+    if (paidAmount > 0) {
+      await TransactionDao.cashEntry(
+        transactionId: txId,
+        type: flow == CashFlow.cashIn ? 'in' : 'out',
+        amount: paidAmount,
+      );
+    }
+
+    if (remaining > 0) {
+      await TransactionDao.updatePartyBalance(
+        partyId: selectedPartyId!,
+        amount: remaining,
+        increase: flow == CashFlow.cashIn,
+      );
+    }
+
+    if (flow == CashFlow.cashIn) {
+      for (final i in items) {
+        if (i.batchId == null) {
+          _msg('Please select supplier & batch for each product');
+          return;
+        }
+      }
+    }
+
+
+    await TransactionDao.savePaymentDetails(
+      transactionId: txId,
+      paymentType: payment,
+      bankName: payment == PaymentType.credit ? bankCtrl.text.trim() : null,
+      account: payment == PaymentType.credit ? accountCtrl.text.trim() : null,
+      ref: payment == PaymentType.credit ? refCtrl.text.trim() : null,
+      date: paymentDate,
+    );
+
+
+    /// =========================
+    /// ACCOUNTING (TRIAL BALANCE)
+    /// =========================
+
+    // 1️⃣ Ensure base accounts exist
+    final accounts =
+    await AccountService.ensureDefaultAccounts(currentBusinessId);
+
+    final journalLines = <JournalLine>[];
+
+    /// SALE
+    if (flow == CashFlow.cashIn) {
+      // DR Cash (paid)
+      if (paidAmount > 0) {
+        journalLines.add(
+          JournalLine(
+            accountId: accounts['Cash']!,
+            debit: paidAmount,
+          ),
+        );
+      }
+
+      // DR Customer (remaining)
+      if (remaining > 0) {
+        final partyAccountId =
+        await AccountService.getOrCreatePartyAccount(
+          businessId: currentBusinessId,
+          partyId: selectedPartyId!,
+          partyName:
+          parties.firstWhere((p) => p['id'] == selectedPartyId!)['name'],
+          type: 'asset',
+        );
+
+        journalLines.add(
+          JournalLine(
+            accountId: partyAccountId,
+            debit: remaining,
+          ),
+        );
+      }
+
+      // CR Sales
+      journalLines.add(
+        JournalLine(
+          accountId: accounts['Sales']!,
+          credit: totalAmount,
+        ),
+      );
+    }
+
+    /// PURCHASE
+    if (flow == CashFlow.cashOut) {
+      // DR Purchases
+      journalLines.add(
+        JournalLine(
+          accountId: accounts['Purchases']!,
+          debit: totalAmount,
+        ),
+      );
+
+      // CR Cash (paid)
+      if (paidAmount > 0) {
+        journalLines.add(
+          JournalLine(
+            accountId: accounts['Cash']!,
+            credit: paidAmount,
+          ),
+        );
+      }
+
+      // CR Supplier (remaining)
+      if (remaining > 0) {
+        final partyAccountId =
+        await AccountService.getOrCreatePartyAccount(
+          businessId: currentBusinessId,
+          partyId: selectedPartyId!,
+          partyName:
+          parties.firstWhere((p) => p['id'] == selectedPartyId!)['name'],
+          type: 'liability',
+        );
+
+        journalLines.add(
+          JournalLine(
+            accountId: partyAccountId,
+            credit: remaining,
+          ),
+        );
+      }
+    }
+
+    // 2️⃣ POST JOURNAL ENTRY
+    await JournalService.post(
+      businessId: currentBusinessId,
+      description:
+      flow == CashFlow.cashIn ? 'Sale Transaction' : 'Purchase Transaction',
+      source: flow == CashFlow.cashIn ? 'sale' : 'purchase',
+      sourceId: txId,
+      lines: journalLines,
+    );
+
+
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+  }
+
+
+  void _msg(String t) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  /* ========================= UI ========================= */
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = totalAmount - paidAmount;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showSidebar = constraints.maxWidth >= kTabletWidth;
+
+        return Scaffold(
+          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.transaction),
+          body: Row(
+            children: [
+              if (showSidebar)
+                const Sidebar(activeRoute: AppRoutes.transaction),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ListView(
+                    children: [
+                      Text(
+                        flow == CashFlow.cashIn ? 'New Sale' : 'New Purchase',
+                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 16),
+                      _flowSelector(),
+                      const SizedBox(height: 16),
+                      _partySelector(),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: billNoCtrl,
+                        decoration: const InputDecoration(labelText: 'Bill Number'),
+                      ),
+                      const SizedBox(height: 20),
+                      _itemsSection(),
+                      const SizedBox(height: 16),
+                      _paidAmountField(),
+                      const SizedBox(height: 16),
+                      _paymentSection(),
+                      _paymentDetailsSection(),
+                      const SizedBox(height: 20),
+                      Text('Total: Rs ${totalAmount.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Remaining: Rs ${remaining.toStringAsFixed(2)}',
+                          style: TextStyle(
+                              color: remaining > 0 ? Colors.red : Colors.green)),
+                      const SizedBox(height: 24),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ElevatedButton(
+                          onPressed: _saveTransaction,
+                          child: const Text('Save Transaction'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /* ========================= WIDGETS ========================= */
+
+  Widget _flowSelector() => ToggleButtons(
+    isSelected: [flow == CashFlow.cashIn, flow == CashFlow.cashOut],
+    onPressed: (i) async {
+      flow = CashFlow.values[i];
+      await _loadParties();
+      setState(() {});
+    },
+    children: const [
+      Padding(padding: EdgeInsets.all(12), child: Text('Sale')),
+      Padding(padding: EdgeInsets.all(12), child: Text('Purchase')),
+    ],
+  );
+
+  Widget _partySelector() => Row(
+    children: [
+      Expanded(
+        child: DropdownButtonFormField<int>(
+          value: selectedPartyId,
+          decoration: InputDecoration(
+            labelText: flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
+          ),
+          items: parties
+              .map((p) => DropdownMenuItem<int>(
+            value: p['id'],
+            child: Text(p['name']),
+          ))
+              .toList(),
+          onChanged: (v) => setState(() => selectedPartyId = v),
+        ),
+      ),
+      const SizedBox(width: 8),
+      IconButton(
+        tooltip:
+        flow == CashFlow.cashIn ? 'Add Customer' : 'Add Supplier',
+        icon: const Icon(Icons.add),
+        onPressed: _showAddPartyDialog,
+      ),
+    ],
+  );
+
+
+  Widget _itemsSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Products',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          TextButton.icon(
+            onPressed: _showAddProductDialog,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Product'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+
+      ...items.map(_itemRow),
+
+      TextButton.icon(
+        onPressed: _addItem,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Item'),
+      ),
+    ],
+  );
+
+
+  Widget _itemRow(_ItemRow row) {
+    final product = products.firstWhere(
+          (p) => p['id'] == row.productId,
+      orElse: () => {},
+    );
+
+    if (product.isNotEmpty) {
+      row.baseUnit = product['unit'];
+    }
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            /// =========================
+            /// PRODUCT SELECT
+            /// =========================
+            DropdownButtonFormField<int>(
+              value: row.productId,
+              hint: const Text('Product'),
+              items: products
+                  .map((p) => DropdownMenuItem<int>(
+                value: p['id'],
+                child: Text(p['name']),
+              ))
+                  .toList(),
+              onChanged: (v) async {
+                row.productId = v;
+                row.supplierId = null;
+                row.batchId = null;
+                row.batches.clear();
+
+                if (flow == CashFlow.cashIn && v != null) {
+                  row.suppliers =
+                  await StockBatchDao.getSuppliersByProduct(productId: v);
+                }
+
+                setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 8),
+
+            /// =========================
+            /// SUPPLIER SELECT (SALE ONLY)
+            /// =========================
+            if (flow == CashFlow.cashIn && row.suppliers.isNotEmpty)
+              DropdownButtonFormField<int>(
+                value: row.supplierId,
+                decoration: const InputDecoration(labelText: 'Supplier'),
+                items: row.suppliers
+                    .map((s) => DropdownMenuItem<int>(
+                  value: s['id'],
+                  child: Text(s['name']),
+                ))
+                    .toList(),
+                onChanged: (v) async {
+                  row.supplierId = v;
+                  row.batchId = null;
+
+                  if (v != null) {
+                    row.batches = await StockBatchDao.getBatchesForSale(
+                      productId: row.productId!,
+                      supplierId: v,
+                    );
+                  }
+
+                  setState(() {});
+                },
+              ),
+
+            const SizedBox(height: 8),
+
+            /// =========================
+            /// BATCH SELECT
+            /// =========================
+            if (flow == CashFlow.cashIn && row.batches.isNotEmpty)
+              DropdownButtonFormField<int>(
+                value: row.batchId,
+                decoration: const InputDecoration(labelText: 'Batch / Container'),
+                items: row.batches
+                    .map((b) => DropdownMenuItem<int>(
+                  value: b['id'],
+                  child: Text(
+                    '${b['container_no']} (Qty: ${b['remaining_qty']})',
+                  ),
+                ))
+                    .toList(),
+                onChanged: (v) => setState(() => row.batchId = v),
+              ),
+
+            const SizedBox(height: 8),
+
+            /// =========================
+            /// UNIT CONVERSION
+            /// =========================
+            if (flow == CashFlow.cashIn)
+              SwitchListTile(
+                title: const Text('Use Unit Conversion'),
+                value: row.useConversion,
+                onChanged: (v) => setState(() => row.useConversion = v),
+              ),
+
+            if (row.useConversion && flow == CashFlow.cashIn) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      enabled: false,
+                      decoration: InputDecoration(
+                        labelText: 'Base Unit (${row.baseUnit})',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      decoration:
+                      const InputDecoration(labelText: 'Sale Unit'),
+                      onChanged: (v) => row.saleUnit = v,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Conversion Factor (Base per Sale)',
+                ),
+                keyboardType: TextInputType.number,
+                onChanged: (v) =>
+                row.conversionFactor = double.tryParse(v) ?? 1,
+              ),
+            ],
+
+            const SizedBox(height: 8),
+
+            /// =========================
+            /// QTY & PRICE
+            /// =========================
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    decoration:
+                    const InputDecoration(labelText: 'Quantity'),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      row.saleQty = double.tryParse(v) ?? 0;
+                      row.baseQty = row.useConversion
+                          ? row.saleQty * row.conversionFactor
+                          : row.saleQty;
+                      setState(() {});
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    decoration:
+                    const InputDecoration(labelText: 'Unit Price'),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) =>
+                        setState(() => row.price = double.tryParse(v) ?? 0),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.red),
+                  onPressed: () => _removeItem(row),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+  Widget _paidAmountField() => TextField(
+    decoration: const InputDecoration(labelText: 'Paid Amount'),
+    keyboardType: TextInputType.number,
+    onChanged: (v) =>
+        setState(() => paidAmount = double.tryParse(v) ?? 0),
+  );
+
+  Widget _paymentSection() => ToggleButtons(
+    isSelected: [payment == PaymentType.cash, payment == PaymentType.credit],
+    onPressed: (i) => setState(() => payment = PaymentType.values[i]),
+    children: const [
+      Padding(padding: EdgeInsets.all(12), child: Text('Cash')),
+      Padding(padding: EdgeInsets.all(12), child: Text('Credit')),
+    ],
+  );
+
+  Widget _paymentDetailsSection() => Column(
+    children: [
+      TextButton(
+        onPressed: () async {
+          final d = await showDatePicker(
+            context: context,
+            initialDate: paymentDate,
+            firstDate: DateTime(2020),
+            lastDate: DateTime.now(),
+          );
+          if (d != null) setState(() => paymentDate = d);
+        },
+        child: Text('Payment Date: ${paymentDate.toIso8601String().split('T').first}'),
+      ),
+      if (payment == PaymentType.credit) ...[
+        TextField(controller: bankCtrl, decoration: const InputDecoration(labelText: 'Bank')),
+        TextField(controller: accountCtrl, decoration: const InputDecoration(labelText: 'Account')),
+        TextField(controller: refCtrl, decoration: const InputDecoration(labelText: 'Reference')),
+      ],
+    ],
+  );
+}
+
+/* ========================= ITEM MODEL ========================= */
+
+class _ItemRow {
+  int? productId;
+
+  // 🔥 NEW
+  int? supplierId;
+  int? batchId;
+
+  List<Map<String, dynamic>> suppliers = [];
+  List<Map<String, dynamic>> batches = [];
+
+  bool useConversion = false;
+
+  String baseUnit = 'KG';
+  String saleUnit = '';
+
+  double conversionFactor = 1;
+
+  double saleQty = 0;
+  double baseQty = 0;
+  double price = 0;
+
+  double get total => saleQty * price;
+}
+
+
