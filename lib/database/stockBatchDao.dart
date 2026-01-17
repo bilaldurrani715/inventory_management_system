@@ -10,6 +10,7 @@ class StockBatchDao {
     required String containerNo,
     required double quantityBaseUnit, // ALWAYS base unit (KG)
     required double purchaseRate,
+    required int sourceTransactionId,
   }) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
@@ -23,8 +24,37 @@ class StockBatchDao {
       'purchase_rate': purchaseRate,
       'received_at': now,
       'created_at': now,
+      'source_transaction_id': sourceTransactionId,
     });
   }
+
+  static Future<String> getNextBatchNo(int productId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final res = await db.rawQuery('''
+    SELECT MAX(CAST(container_no AS INTEGER)) AS max_no
+    FROM stock_batches
+    WHERE product_id = ?
+  ''', [productId]);
+
+    final maxNo = (res.first['max_no'] as int?) ?? 0;
+    return (maxNo + 1).toString();
+  }
+
+
+  static Future<bool> batchExists(String containerNo) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final res = await db.query(
+      'stock_batches',
+      where: 'container_no = ?',
+      whereArgs: [containerNo],
+      limit: 1,
+    );
+
+    return res.isNotEmpty;
+  }
+
 
   /// =========================================================
   /// GET AVAILABLE BATCHES (FOR SALE SELECTION)

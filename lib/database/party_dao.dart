@@ -41,8 +41,8 @@ class PartyDao {
 
   static Future<void> updateParty({
     required int partyId,
-    required String name,
-    required String contact,
+    required String? name,
+    required String? contact,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -50,7 +50,7 @@ class PartyDao {
       'parties',
       {
         'name': name,
-        'phone': contact.isEmpty ? null : contact,
+        'phone': contact!.isEmpty ? null : contact,
       },
       where: 'id = ?',
       whereArgs: [partyId],
@@ -160,6 +160,30 @@ class PartyDao {
     ORDER BY p.name
   ''', [supplierId]);
   }
+
+
+
+  static Future<bool> partyExists({
+    required int businessId,
+    required String name,
+    required String type, // customer | supplier
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final res = await db.query(
+      'parties',
+      where: 'business_id = ? AND LOWER(name) = ? AND type = ?',
+      whereArgs: [
+        businessId,
+        name.trim().toLowerCase(),
+        type,
+      ],
+      limit: 1,
+    );
+
+    return res.isNotEmpty;
+  }
+
 
 
   static Future<List<Map<String, dynamic>>> supplierBatchStock(

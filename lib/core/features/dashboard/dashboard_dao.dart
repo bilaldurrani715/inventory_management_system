@@ -151,22 +151,22 @@ class DashboardDao {
     final db = await DatabaseHelper.instance.database;
 
     return db.rawQuery('''
-     SELECT
-  t.id,
-  p.name AS product,
-  ti.base_quantity AS quantity,   -- 🔥 FIX
-  ti.base_unit AS unit,
-  (ti.quantity * ti.price) AS total,
-  t.created_at
-FROM transactions t
-JOIN transaction_items ti ON ti.transaction_id = t.id
-JOIN products p ON p.id = ti.product_id
-WHERE t.type = 'sale'
-ORDER BY t.created_at DESC
-LIMIT 10;
-
-    ''');
+    SELECT
+      t.id AS transaction_id,     -- 🔥 THIS IS THE FIX
+      GROUP_CONCAT(p.name) AS product,
+      SUM(ti.quantity) AS quantity,
+      t.total,
+      t.created_at
+    FROM transactions t
+    JOIN transaction_items ti ON ti.transaction_id = t.id
+    JOIN products p ON p.id = ti.product_id
+    WHERE t.type = 'sale'
+    GROUP BY t.id
+    ORDER BY t.created_at DESC
+    LIMIT 10
+  ''');
   }
+
 
   /// ===============================
   /// RECENT PURCHASES
@@ -175,18 +175,173 @@ LIMIT 10;
     final db = await DatabaseHelper.instance.database;
 
     return db.rawQuery('''
-      SELECT
-        t.id,
-        p.name AS product,
-        ti.quantity,
-        (ti.quantity * ti.price) AS total,
-        t.created_at
-      FROM transactions t
-      JOIN transaction_items ti ON ti.transaction_id = t.id
-      JOIN products p ON p.id = ti.product_id
-      WHERE t.type = 'purchase'
-      ORDER BY t.created_at DESC
-      LIMIT 10
-    ''');
+    SELECT
+      t.id AS transaction_id,     -- 🔥 SAME FIX
+      GROUP_CONCAT(p.name) AS product,
+      SUM(ti.quantity) AS quantity,
+      t.total,
+      t.created_at
+    FROM transactions t
+    JOIN transaction_items ti ON ti.transaction_id = t.id
+    JOIN products p ON p.id = ti.product_id
+    WHERE t.type = 'purchase'
+    GROUP BY t.id
+    ORDER BY t.created_at DESC
+    LIMIT 10
+  ''');
   }
+
+
+  static Future<void> deleteTransaction(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      // 1️⃣ Get transaction
+      final tx = await txn.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [transactionId],
+        limit: 1,
+      );
+
+      if (tx.isEmpty) return;
+
+      final type = tx.first['type'] as String;
+      final partyId = tx.first['party_id'] as int?;
+      final total = (tx.first['total'] as num).toDouble();
+
+      // 2️⃣ Get transaction items
+      final items = await txn.query(
+        'transaction_items',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      // 3️⃣ STOCK REVERSAL
+      for (final item in items) {
+        final productId = item['product_id'] as int;
+        final baseQty =
+            (item['base_quantity'] as num?)?.toDouble() ??
+                (item['quantity'] as num).toDouble();
+
+        /// =========================
+        /// SALE DELETE → RESTORE STOCK (FIFO)
+        /// =========================
+        if (type == 'sale') {
+          double remainingToRestore = baseQty;
+
+          while (remainingToRestore > 0) {
+            final batch = await txn.rawQuery('''
+            SELECT id, remaining_qty, received_qty
+            FROM stock_batches
+            WHERE product_id = ?
+              AND remaining_qty < received_qty
+            ORDER BY received_at ASC
+            LIMIT 1
+          ''', [productId]);
+
+            if (batch.isEmpty) break;
+
+            final batchId = batch.first['id'] as int;
+            final remainingQty =
+            (batch.first['remaining_qty'] as num).toDouble();
+            final receivedQty =
+            (batch.first['received_qty'] as num).toDouble();
+
+            final canRestore = receivedQty - remainingQty;
+            final restoreQty =
+            remainingToRestore > canRestore ? canRestore : remainingToRestore;
+
+            await txn.rawUpdate('''
+            UPDATE stock_batches
+            SET remaining_qty = remaining_qty + ?
+            WHERE id = ?
+          ''', [restoreQty, batchId]);
+
+            remainingToRestore -= restoreQty;
+          }
+        }
+
+        /// =========================
+        /// PURCHASE DELETE → REMOVE BATCH (SAFE)
+        /// =========================
+        if (type == 'purchase') {
+          final soldCheck = await txn.rawQuery('''
+          SELECT SUM(received_qty - remaining_qty) AS sold
+          FROM stock_batches
+          WHERE source_transaction_id = ?
+            AND product_id = ?
+        ''', [transactionId, productId]);
+
+          final sold =
+              (soldCheck.first['sold'] as num?)?.toDouble() ?? 0;
+
+          if (sold > 0) {
+            throw Exception(
+              'Cannot delete purchase. Stock from this batch has already been sold.',
+            );
+          }
+
+          await txn.delete(
+            'stock_batches',
+            where: 'source_transaction_id = ? AND product_id = ?',
+            whereArgs: [transactionId, productId],
+          );
+        }
+      }
+
+      // 4️⃣ REVERSE PARTY BALANCE (🔥 FIX)
+      if (partyId != null) {
+        await txn.rawUpdate('''
+        UPDATE parties
+        SET balance = balance - ?
+        WHERE id = ?
+      ''', [total, partyId]);
+      }
+
+      // 5️⃣ DELETE JOURNAL ENTRIES (🔥 FIX)
+      await txn.rawDelete('''
+      DELETE FROM journal_lines
+      WHERE journal_entry_id IN (
+        SELECT id FROM journal_entries WHERE source_id = ?
+      )
+    ''', [transactionId]);
+
+      await txn.delete(
+        'journal_entries',
+        where: 'source_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      // 6️⃣ DELETE CHILD RECORDS
+      await txn.delete(
+        'transaction_items',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      await txn.delete(
+        'cash_entries',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      await txn.delete(
+        'payment_details',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      // 7️⃣ DELETE TRANSACTION
+      await txn.delete(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+    });
+  }
+
+
+
+
 }

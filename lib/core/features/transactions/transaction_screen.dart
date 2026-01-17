@@ -45,6 +45,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
   List<Map<String, dynamic>> products = [];
   final List<_ItemRow> items = [_ItemRow()];
 
+  bool isReservedSale = false;
+
+
   @override
   void initState() {
     super.initState();
@@ -85,17 +88,44 @@ class _TransactionScreenState extends State<TransactionScreen> {
             children: [
               TextFormField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Name'),
-                validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Required' : null,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  hintText: 'Enter customer / supplier name',
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'Required';
+                  }
+                  return null; // async check happens on Save
+                },
               ),
+
               const SizedBox(height: 12),
               TextFormField(
                 controller: phoneCtrl,
-                decoration:
-                const InputDecoration(labelText: 'Phone (optional)'),
+                decoration: const InputDecoration(
+                  labelText: 'Phone (optional)',
+                  hintText: 'e.g. 03000000000',
+                ),
                 keyboardType: TextInputType.phone,
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return null; // ✅ optional
+                  }
+
+                  final value = v.trim();
+
+                  // digits with optional +
+                  final phoneRegex = RegExp(r'^\+?\d{10,15}$');
+
+                  if (!phoneRegex.hasMatch(value)) {
+                    return 'Enter a valid phone number';
+                  }
+
+                  return null;
+                },
               ),
+
             ],
           ),
         ),
@@ -109,12 +139,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
+              final name = nameCtrl.text.trim();
+              final type = flow == CashFlow.cashIn ? 'customer' : 'supplier';
+
+              final exists = await PartyDao.partyExists(
+                businessId: currentBusinessId,
+                name: name,
+                type: type,
+              );
+
+              if (exists) {
+                _msg('$type already exists');
+                return;
+              }
+
               final id = await PartyDao.insertParty(
                 businessId: currentBusinessId,
-                name: nameCtrl.text.trim(),
-                phone:
-                phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                type: flow == CashFlow.cashIn ? 'customer' : 'supplier',
+                name: name,
+                phone: phoneCtrl.text.trim().isEmpty
+                    ? null
+                    : phoneCtrl.text.trim(),
+                type: type,
               );
 
               await _loadParties();
@@ -123,6 +168,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               if (mounted) Navigator.pop(context);
             },
           ),
+
         ],
       ),
     );
@@ -249,6 +295,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
   /* ========================= SAVE ========================= */
 
   Future<void> _saveTransaction() async {
+    // =========================
+    // BASIC VALIDATION
+    // =========================
     if (selectedPartyId == null) {
       _msg('Select customer or supplier');
       return;
@@ -261,9 +310,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
       }
     }
 
-    /// =========================
-    /// SALE → CHECK STOCK (BASE UNIT)
-    /// =========================
+    // =========================
+    // PURCHASE VALIDATION (🔥 MUST BE FIRST)
+    // =========================
+    if (flow == CashFlow.cashOut) {
+      final billNo = billNoCtrl.text.trim();
+
+      // if (billNo.isEmpty) {
+      //   _msg('Bill number is required for purchase');
+      //   return;
+      // }
+
+      final exists = await StockBatchDao.batchExists(billNo);
+      if (exists) {
+        _msg('This bill number already exists');
+        return;
+      }
+    }
+
+    // =========================
+    // SALE → CHECK STOCK
+    // =========================
     if (flow == CashFlow.cashIn) {
       for (final i in items) {
         final stock = await StockBatchDao.getTotalStock(
@@ -274,58 +341,91 @@ class _TransactionScreenState extends State<TransactionScreen> {
           _msg('Not enough stock');
           return;
         }
+
+        if (i.batchId == null) {
+          _msg('Please select supplier & batch for each product');
+          return;
+        }
       }
     }
 
-    /// =========================
-    /// CREATE TRANSACTION
-    /// =========================
+    // =========================
+    // CREATE TRANSACTION (AFTER ALL VALIDATION)
+    // =========================
     final txId = await TransactionDao.createTransaction(
       businessId: currentBusinessId,
       partyId: selectedPartyId!,
       type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
       total: totalAmount,
       billNo: billNoCtrl.text.trim(),
+      saleMode: isReservedSale ? 'RESERVED' : 'DIRECT',
+      saleStatus: isReservedSale ? 'RESERVED' : 'COMPLETED',
     );
 
-    /// =========================
-    /// ITEMS
-    /// =========================
+
+    // =========================
+    // ITEMS + STOCK
+    // =========================
     for (final i in items) {
-      /// store what user sees (sale unit)
-      await TransactionDao.addItem(
-        transactionId: txId,
-        productId: i.productId!,
-        saleQty: i.saleQty,
-        baseQty: i.baseQty,
-        saleUnit: i.saleUnit,
-        baseUnit: i.baseUnit,
-
-        price: i.price,
-      );
-
       if (flow == CashFlow.cashOut) {
-        /// PURCHASE → BASE UNIT ONLY
-        await StockBatchDao.createBatch(
+        // PURCHASE → CREATE BATCH
+        final autoBatchNo =
+        await StockBatchDao.getNextBatchNo(i.productId!);
+
+        final batchId = await StockBatchDao.createBatch(
           productId: i.productId!,
           supplierId: selectedPartyId!,
-          containerNo: billNoCtrl.text.trim(),
-          quantityBaseUnit: i.saleQty,
+          containerNo: autoBatchNo, // ✅ AUTO: 1,2,3 per product
+          quantityBaseUnit: i.baseQty,
           purchaseRate: i.price,
+          sourceTransactionId: txId,
+        );
+
+
+        await TransactionDao.addItem(
+          transactionId: txId,
+          productId: i.productId!,
+          saleQty: i.saleQty,
+          baseQty: i.baseQty,
+          saleUnit: i.saleUnit,
+          baseUnit: i.baseUnit,
+          price: i.price,
+          batchId: batchId, // 🔥 LINKED
         );
       } else {
-        /// SALE → DEDUCT BASE UNIT
+        // SALE → DEDUCT STOCK
+        // SALE → ADD ITEM
+        await TransactionDao.addItem(
+          transactionId: txId,
+          productId: i.productId!,
+          saleQty: i.saleQty,
+          baseQty: i.baseQty,
+          saleUnit: i.saleUnit,
+          baseUnit: i.baseUnit,
+          price: i.price,
+          batchId: i.batchId!,
+        );
+
+// 🔥 ALWAYS deduct batch (audit requirement)
         await StockBatchDao.deductFromBatch(
           batchId: i.batchId!,
           quantityBaseUnit: i.baseQty,
         );
 
+// 🔒 ONLY for reserved sale → lock product stock
+        if (isReservedSale) {
+          await TransactionDao.reserveProductStock(
+            productId: i.productId!,
+            quantity: i.baseQty,
+          );
+        }
+
       }
     }
 
-    /// =========================
-    /// CASH & BALANCE
-    /// =========================
+    // =========================
+    // CASH & BALANCE
+    // =========================
     final remaining = totalAmount - paidAmount;
 
     if (paidAmount > 0) {
@@ -344,16 +444,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
       );
     }
 
-    if (flow == CashFlow.cashIn) {
-      for (final i in items) {
-        if (i.batchId == null) {
-          _msg('Please select supplier & batch for each product');
-          return;
-        }
-      }
-    }
-
-
+    // =========================
+    // PAYMENT DETAILS
+    // =========================
     await TransactionDao.savePaymentDetails(
       transactionId: txId,
       paymentType: payment,
@@ -363,30 +456,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
       date: paymentDate,
     );
 
-
-    /// =========================
-    /// ACCOUNTING (TRIAL BALANCE)
-    /// =========================
-
-    // 1️⃣ Ensure base accounts exist
+    // =========================
+    // ACCOUNTING (TRIAL BALANCE)
+    // =========================
     final accounts =
     await AccountService.ensureDefaultAccounts(currentBusinessId);
 
     final journalLines = <JournalLine>[];
 
-    /// SALE
     if (flow == CashFlow.cashIn) {
-      // DR Cash (paid)
       if (paidAmount > 0) {
         journalLines.add(
-          JournalLine(
-            accountId: accounts['Cash']!,
-            debit: paidAmount,
-          ),
+          JournalLine(accountId: accounts['Cash']!, debit: paidAmount),
         );
       }
 
-      // DR Customer (remaining)
       if (remaining > 0) {
         final partyAccountId =
         await AccountService.getOrCreatePartyAccount(
@@ -398,43 +482,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
         );
 
         journalLines.add(
-          JournalLine(
-            accountId: partyAccountId,
-            debit: remaining,
-          ),
+          JournalLine(accountId: partyAccountId, debit: remaining),
         );
       }
 
-      // CR Sales
       journalLines.add(
-        JournalLine(
-          accountId: accounts['Sales']!,
-          credit: totalAmount,
-        ),
+        JournalLine(accountId: accounts['Sales']!, credit: totalAmount),
       );
-    }
-
-    /// PURCHASE
-    if (flow == CashFlow.cashOut) {
-      // DR Purchases
+    } else {
       journalLines.add(
-        JournalLine(
-          accountId: accounts['Purchases']!,
-          debit: totalAmount,
-        ),
+        JournalLine(accountId: accounts['Purchases']!, debit: totalAmount),
       );
 
-      // CR Cash (paid)
       if (paidAmount > 0) {
         journalLines.add(
-          JournalLine(
-            accountId: accounts['Cash']!,
-            credit: paidAmount,
-          ),
+          JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
         );
       }
 
-      // CR Supplier (remaining)
       if (remaining > 0) {
         final partyAccountId =
         await AccountService.getOrCreatePartyAccount(
@@ -446,15 +511,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
         );
 
         journalLines.add(
-          JournalLine(
-            accountId: partyAccountId,
-            credit: remaining,
-          ),
+          JournalLine(accountId: partyAccountId, credit: remaining),
         );
       }
     }
 
-    // 2️⃣ POST JOURNAL ENTRY
     await JournalService.post(
       businessId: currentBusinessId,
       description:
@@ -464,10 +525,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
       lines: journalLines,
     );
 
+    if (isReservedSale) {
+      _msg('Sale reserved. Product locked for customer.');
+    }
+
 
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
   }
+
 
 
   void _msg(String t) {
@@ -505,6 +571,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       const SizedBox(height: 16),
                       _partySelector(),
                       const SizedBox(height: 16),
+                      if (flow == CashFlow.cashIn)
+                        SwitchListTile(
+                          title: const Text('Reserve product (deliver later)'),
+                          subtitle: const Text(
+                            'Stock will be locked and deducted from batch, but not delivered',
+                          ),
+                          value: isReservedSale,
+                          onChanged: (v) => setState(() => isReservedSale = v),
+                        ),
+
+                      const SizedBox(height: 16),
+                      if (flow == CashFlow.cashIn)
                       TextField(
                         controller: billNoCtrl,
                         decoration: const InputDecoration(labelText: 'Bill Number'),
@@ -530,6 +608,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           child: const Text('Save Transaction'),
                         ),
                       ),
+                      SizedBox(height: 20,)
                     ],
                   ),
                 ),
@@ -594,11 +673,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
             'Products',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
-          TextButton.icon(
-            onPressed: _showAddProductDialog,
-            icon: const Icon(Icons.add),
-            label: const Text('Add Product'),
-          ),
+
+          if (flow == CashFlow.cashOut)
+            TextButton.icon(
+              onPressed: _showAddProductDialog,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Product'),
+            ),
         ],
       ),
       const SizedBox(height: 8),

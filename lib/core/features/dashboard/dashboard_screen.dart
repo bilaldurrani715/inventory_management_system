@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../database/user_dao.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/sidebar.dart';
+import '../transaction_edit_screen.dart';
 import 'dashboard_dao.dart';
 
 /* ========================= BREAKPOINTS ========================= */
@@ -43,6 +45,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _loadDashboard();
   }
 
+
+
   Future<void> _loadDashboard() async {
     totalProducts = await DashboardDao.totalProducts();
     totalReceivable = await DashboardDao.totalReceivable();
@@ -58,6 +62,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (mounted) setState(() => loading = false);
   }
+
+  // Future<bool> _confirmDeleteWithPin(BuildContext context) async {
+  //   final pinCtrl = TextEditingController();
+  //   bool verified = false;
+  //
+  //   final hasPin = await UserDao.hasPin();
+  //   if (!hasPin) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text('PIN not set')),
+  //     );
+  //     return false;
+  //   }
+  //
+  //   await showDialog(
+  //     context: context,
+  //     barrierDismissible: false,
+  //     builder: (_) => AlertDialog(
+  //       title: const Text('Confirm Delete'),
+  //       content: TextField(
+  //         controller: pinCtrl,
+  //         obscureText: true,
+  //         keyboardType: TextInputType.number,
+  //         decoration: const InputDecoration(labelText: 'Enter PIN'),
+  //       ),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: const Text('Cancel'),
+  //         ),
+  //         ElevatedButton(
+  //           child: const Text('Delete'),
+  //           onPressed: () async {
+  //             final ok = await UserDao.login(pinCtrl.text.trim());
+  //             if (ok) {
+  //               verified = true;
+  //               Navigator.pop(context);
+  //             } else {
+  //               ScaffoldMessenger.of(context).showSnackBar(
+  //                 const SnackBar(content: Text('Invalid PIN')),
+  //               );
+  //             }
+  //           },
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  //
+  //   return verified;
+  // }
+
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +169,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             child: _RecentSection(
                               title: 'Recent Sales',
                               rows: recentSales,
+                              onRefresh: _loadDashboard,
                             ),
                           ),
                           const SizedBox(width: 24),
@@ -122,6 +177,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             child: _RecentSection(
                               title: 'Recent Purchases',
                               rows: recentPurchases,
+                              onRefresh: _loadDashboard,
                             ),
                           ),
                         ],
@@ -131,11 +187,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           _RecentSection(
                             title: 'Recent Sales',
                             rows: recentSales,
+                            onRefresh: _loadDashboard,
                           ),
                           const SizedBox(height: 24),
                           _RecentSection(
                             title: 'Recent Purchases',
                             rows: recentPurchases,
+                            onRefresh: _loadDashboard,
                           ),
                         ],
                       ),
@@ -331,36 +389,23 @@ class _DailyStats extends StatelessWidget {
 class _RecentSection extends StatelessWidget {
   final String title;
   final List<Map<String, dynamic>> rows;
+  final VoidCallback onRefresh;
 
-  _RecentSection({
+  const _RecentSection({
     required this.title,
     required this.rows,
+    required this.onRefresh,
   });
-
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: double.infinity, // 👈 forces finite width
-          child: Text(
-            title,
-            softWrap: true,
-            maxLines: 2,
-            overflow: TextOverflow.visible,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-
-
+        Text(title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
         Container(
-          constraints: const BoxConstraints(minHeight: 200),
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: Colors.white,
@@ -368,11 +413,8 @@ class _RecentSection extends StatelessWidget {
             border: Border.all(color: const Color(0xFFCFD7E7)),
           ),
           child: rows.isEmpty
-              ? const Center(
-            child: Text('No records',
-                style: TextStyle(color: Colors.black54)),
-          )
-              : SingleChildScrollView(child: _table(rows)),
+              ? const Center(child: Text('No records'))
+              : _table(context, rows, onRefresh),
         ),
       ],
     );
@@ -381,33 +423,36 @@ class _RecentSection extends StatelessWidget {
 
 /* ========================= DATA TABLE ========================= */
 
-Widget _table(List<Map<String, dynamic>> rows) {
+Widget _table(
+    BuildContext context,
+    List<Map<String, dynamic>> rows,
+    VoidCallback onRefresh,
+    ) {
   return SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: DataTable(
-      columnSpacing: 45,
+      columnSpacing: 32,
       columns: const [
         DataColumn(label: Text('ID')),
         DataColumn(label: Text('Product')),
         DataColumn(label: Text('Qty')),
         DataColumn(label: Text('Amount')),
         DataColumn(label: Text('Date')),
+        DataColumn(label: Text('Actions')), // 🔥 NEW
       ],
       rows: rows.map((r) {
         final date = r['created_at']?.toString().split('T').first ?? '-';
         final total = (r['total'] as num?)?.toDouble() ?? 0;
 
-
         return DataRow(cells: [
-          DataCell(Text('#${r['id']}')),
+          DataCell(Text('${r['transaction_id']}')),
           DataCell(SizedBox(
-              width: 100,
-              child: Text(r['product'] ?? '-',
-                softWrap: true,
-                maxLines: 4, // 👈 wrap to second line
-                overflow: TextOverflow.ellipsis, // optional safety
-              )
-
+            width: 120,
+            child: Text(
+              r['product'] ?? '-',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
           )),
           DataCell(Text('${r['quantity'] ?? 0}')),
           DataCell(Text(
@@ -415,8 +460,120 @@ Widget _table(List<Map<String, dynamic>> rows) {
             style: const TextStyle(fontWeight: FontWeight.bold),
           )),
           DataCell(Text(date)),
+
+          /// 🔥 ACTIONS
+          DataCell(Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.edit, color: Colors.blue),
+                tooltip: 'Edit',
+                onPressed: () async {
+                  final txId = r['transaction_id'] as int;
+
+                  await Navigator.pushNamed(
+                    context,
+                    AppRoutes.transactionEdit,
+                    arguments: txId,
+                  );
+
+
+                  // 🔥 refresh dashboard AFTER edit
+                  onRefresh();
+                },
+              ),
+
+              IconButton(
+                icon: const Icon(Icons.delete, color: Colors.red),
+                tooltip: 'Delete',
+                onPressed: () async {
+                  final txId = r['transaction_id'] as int;
+                  final ok = await _confirmDeleteWithPin(context);
+                  if (!ok) return;
+
+                  try {
+                    await DashboardDao.deleteTransaction(txId);
+
+                    if (!context.mounted) return;
+
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Transaction deleted successfully'),
+                      ),
+                    );
+
+                  } catch (e) {
+                    if (!context.mounted) return;
+
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          e.toString().replaceFirst('Exception: ', ''),
+                        ),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+
+                  onRefresh();
+                },
+              ),
+            ],
+          )),
         ]);
       }).toList(),
     ),
   );
 }
+
+Future<bool> _confirmDeleteWithPin(BuildContext context) async {
+  final pinCtrl = TextEditingController();
+  bool verified = false;
+
+  final hasPin = await UserDao.hasPin();
+  if (!hasPin) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('PIN is not set')),
+    );
+    return false;
+  }
+
+  await showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      title: const Text('Confirm Delete'),
+      content: TextField(
+        controller: pinCtrl,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Enter PIN'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () async {
+            final ok = await UserDao.login(pinCtrl.text.trim());
+            if (ok) {
+              verified = true;
+              Navigator.pop(context);
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Invalid PIN')),
+              );
+            }
+          },
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+
+  return verified;
+}
+
+

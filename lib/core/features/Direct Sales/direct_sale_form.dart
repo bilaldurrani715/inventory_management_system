@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+
+import '../../../database/party_dao.dart';
+import '../../../database/database_helper.dart';
+import '../products/product_dao.dart';
+import 'direct_sales_dao.dart';
+
+const int currentBusinessId = 1;
+
+class DirectSalesForm extends StatefulWidget {
+  final VoidCallback? onSaved;
+  const DirectSalesForm({super.key, this.onSaved});
+
+  @override
+  State<DirectSalesForm> createState() => _DirectSalesFormState();
+}
+
+class _DirectSalesFormState extends State<DirectSalesForm> {
+  int? selectedSupplierId;
+  int? selectedCustomerId;
+  int? selectedProductId;
+
+  List<Map<String, dynamic>> suppliers = [];
+  List<Map<String, dynamic>> customers = [];
+  List<Map<String, dynamic>> products = [];
+
+  final qtyCtrl = TextEditingController();
+  final buyCtrl = TextEditingController();
+  final saleCtrl = TextEditingController();
+
+  late DirectSalesDao dao;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  @override
+  void dispose() {
+    qtyCtrl.dispose();
+    buyCtrl.dispose();
+    saleCtrl.dispose();
+    super.dispose();
+  }
+
+  /* ========================= INIT ========================= */
+
+  Future<void> _init() async {
+    final db = await DatabaseHelper.instance.database;
+    dao = DirectSalesDao(db);
+    await _loadBaseData();
+  }
+
+  Future<void> _loadBaseData() async {
+    suppliers = await PartyDao.getByType(
+      businessId: currentBusinessId,
+      type: 'supplier',
+    );
+    customers = await PartyDao.getByType(
+      businessId: currentBusinessId,
+      type: 'customer',
+    );
+    products = await ProductDao.getAll(
+      businessId: currentBusinessId,
+    );
+
+    if (mounted) setState(() {});
+  }
+
+  /* ========================= ADD PARTY ========================= */
+
+  Future<void> _showAddPartyDialog(String type) async {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(type == 'supplier' ? 'Add Supplier' : 'Add Customer'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Name'),
+                validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Required' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: phoneCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Phone (optional)',
+                ),
+                keyboardType: TextInputType.phone,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Save'),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              final exists = await PartyDao.partyExists(
+                businessId: currentBusinessId,
+                name: nameCtrl.text.trim(),
+                type: type,
+              );
+
+              if (exists) {
+                _msg('$type already exists');
+                return;
+              }
+
+              final id = await PartyDao.insertParty(
+                businessId: currentBusinessId,
+                name: nameCtrl.text.trim(),
+                phone: phoneCtrl.text.trim().isEmpty
+                    ? null
+                    : phoneCtrl.text.trim(),
+                type: type,
+              );
+
+              await _loadBaseData();
+
+              setState(() {
+                if (type == 'supplier') selectedSupplierId = id;
+                if (type == 'customer') selectedCustomerId = id;
+              });
+
+              Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /* ========================= ADD PRODUCT ========================= */
+
+  Future<void> _showAddProductDialog() async {
+    final nameCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    String unit = 'PCS';
+    final formKey = GlobalKey<FormState>();
+
+    await showDialog(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Add Product'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration:
+                  const InputDecoration(labelText: 'Product Name'),
+                  validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: unit,
+                  items: const [
+                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                    DropdownMenuItem(value: 'KG', child: Text('KG')),
+                    DropdownMenuItem(value: 'M', child: Text('Meter')),
+                  ],
+                  onChanged: (v) => setDialog(() => unit = v!),
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: priceCtrl,
+                  decoration:
+                  const InputDecoration(labelText: 'Sale Price'),
+                  keyboardType: TextInputType.number,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              child: const Text('Save'),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                await ProductDao.insertProduct(
+                  businessId: currentBusinessId,
+                  name: nameCtrl.text.trim(),
+                  saleUnit: unit,
+                  salePrice: double.tryParse(priceCtrl.text) ?? 0,
+                );
+
+                products = await ProductDao.getAll(
+                  businessId: currentBusinessId,
+                );
+
+                setState(() {
+                  selectedProductId = products.last['id'];
+                });
+
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /* ========================= SAVE ========================= */
+
+  Future<void> _save() async {
+    if (selectedSupplierId == null ||
+        selectedCustomerId == null ||
+        selectedProductId == null ||
+        qtyCtrl.text.isEmpty ||
+        buyCtrl.text.isEmpty ||
+        saleCtrl.text.isEmpty) {
+      _msg('Fill all required fields');
+      return;
+    }
+
+    await dao.insert(
+      supplierId: selectedSupplierId!,
+      customerId: selectedCustomerId!,
+      productId: selectedProductId!,
+      quantity: int.parse(qtyCtrl.text),
+      buyPrice: double.parse(buyCtrl.text),
+      salePrice: double.parse(saleCtrl.text),
+    );
+
+
+    Navigator.pop(context);
+  }
+
+  /* ========================= UI ========================= */
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          const Text(
+            'Add Direct Sale',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+
+          _row(
+            label: 'Supplier',
+            items: suppliers,
+            value: selectedSupplierId,
+            onChanged: (v) => setState(() => selectedSupplierId = v),
+            onAdd: () => _showAddPartyDialog('supplier'),
+          ),
+          const SizedBox(height: 12),
+
+          _row(
+            label: 'Customer',
+            items: customers,
+            value: selectedCustomerId,
+            onChanged: (v) => setState(() => selectedCustomerId = v),
+            onAdd: () => _showAddPartyDialog('customer'),
+          ),
+          const SizedBox(height: 12),
+
+          _row(
+            label: 'Product',
+            items: products,
+            value: selectedProductId,
+            onChanged: (v) => setState(() => selectedProductId = v),
+            onAdd: _showAddProductDialog,
+          ),
+          const SizedBox(height: 16),
+
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: qtyCtrl,
+                  decoration: const InputDecoration(labelText: 'Quantity'),
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: buyCtrl,
+                  decoration: const InputDecoration(labelText: 'Buy Price'),
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: saleCtrl,
+                  decoration: const InputDecoration(labelText: 'Sale Price'),
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.save),
+              label: const Text('Save'),
+              onPressed: _save,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row({
+    required String label,
+    required List<Map<String, dynamic>> items,
+    required int? value,
+    required ValueChanged<int?> onChanged,
+    required VoidCallback onAdd,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<int>(
+            value: value,
+            decoration: InputDecoration(labelText: label),
+            items: items
+                .map((e) => DropdownMenuItem<int>(
+              value: e['id'],
+              child: Text(e['name']),
+            ))
+                .toList(),
+            onChanged: onChanged,
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          icon: const Icon(Icons.add),
+          onPressed: onAdd,
+        ),
+      ],
+    );
+  }
+
+  void _msg(String t) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(t)));
+  }
+}

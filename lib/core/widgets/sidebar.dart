@@ -115,6 +115,22 @@ class _SidebarState extends State<Sidebar> {
                       title: 'Cash Book',
                       route: AppRoutes.cashBook,
                     ),
+
+                    _navItem(
+                      context,
+                      icon: Icons.local_shipping_outlined,
+                      title: 'Direct Sales',
+                      route: AppRoutes.directSales,
+                    ),
+
+                    _navItem(
+                      context,
+                      icon: Icons.lock_outline,
+                      title: 'Reserved Stock',
+                      route: AppRoutes.reservedSales,
+                    ),
+
+
                     _navItem(
                       context,
                       icon: Icons.receipt_long,

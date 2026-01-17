@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../database/expense_dao.dart';
 import '../Provider/expense_provider.dart';
+import '../features/Direct Sales/direct_sales_dashboard_screen.dart';
 import '../features/Expense/expense_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
@@ -15,7 +16,9 @@ import '../features/reports/reports_home_screen.dart';
 
 import '../features/reports/sales_vs_purchase_report_screen.dart';
 import '../features/reports/trial_balance_report.dart';
+import '../features/reserved_sales.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/transaction_edit_screen.dart';
 import '../features/transactions/transaction_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -39,6 +42,10 @@ class AppRoutes {
   static const String cashFlowReport = '/reports/cash-flow';
   static const String partyOutstandingReport = '/reports/party-outstanding';
   static const String trialBalanceReport = '/reports/trial-balance';
+  static const transactionEdit = '/transaction-edit';
+  // app_routes.dart
+  static const reservedSales = '/reserved-sales';
+  static const directSales = '/direct-sales';
 
   // ==========================
   // ROUTE MAP (NO PROVIDERS)
@@ -57,6 +64,10 @@ class AppRoutes {
     salesVsPurchaseReport: (_) => const SalesVsPurchaseReportScreen(),
     cashFlowReport: (_) => const CashFlowReportScreen(),
     partyOutstandingReport: (_) => const PartyOutstandingReportScreen(),
+    transactionEdit: (_) => const TransactionEditScreen(),
+    directSales: (_) => const DirectSalesDashboardScreen(),
+    reservedSales: (_) => const ReservedSalesScreen(),
+
   };
 
   // ==========================

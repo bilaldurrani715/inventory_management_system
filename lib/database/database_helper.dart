@@ -84,7 +84,9 @@ class DatabaseHelper {
         unit TEXT NOT NULL,
         sale_price REAL NOT NULL DEFAULT 0,
         cost_price REAL NOT NULL DEFAULT 0,
-        stock REAL NOT NULL DEFAULT 0
+        stock REAL NOT NULL DEFAULT 0,
+        reserved_qty REAL NOT NULL DEFAULT 0
+
       )
     ''');
 
@@ -96,7 +98,12 @@ class DatabaseHelper {
         type TEXT CHECK(type IN ('sale','purchase','cash')),
         total REAL NOT NULL,
         bill_no TEXT,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        sale_mode TEXT CHECK(sale_mode IN ('DIRECT','RESERVED')) DEFAULT 'DIRECT',
+        sale_status TEXT CHECK(sale_status IN ('RESERVED','COMPLETED')) DEFAULT 'COMPLETED',
+        release_date TEXT
+
+        
       )
     ''');
 
@@ -261,6 +268,30 @@ class DatabaseHelper {
 );
 
       ''');
+
+    await db.execute('''
+  CREATE TABLE IF NOT EXISTS direct_sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    -- 🔗 Relations (IDs, not names)
+    supplier_id INTEGER NOT NULL,
+    customer_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+
+    -- 📦 Sale data
+    quantity INTEGER NOT NULL,
+    buy_price REAL NOT NULL,
+    sale_price REAL NOT NULL,
+
+    -- 💰 Calculated values (stored for performance)
+    total_buy REAL NOT NULL,
+    total_sale REAL NOT NULL,
+    profit REAL NOT NULL,
+
+    created_at TEXT NOT NULL
+  )
+''');
+
   }
 
   /* =========================================================
