@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../database/user_dao.dart';
 import '../../routes/app_routes.dart';
+import '../../services/transaction_service.dart';
 import '../../widgets/sidebar.dart';
 import 'dashboard_dao.dart';
 
@@ -377,8 +378,27 @@ class _ExpandableTxList extends StatelessWidget {
                 if (v == 'delete') {
                   final ok = await _confirmDeleteWithPin(context);
                   if (!ok) return;
-                  await DashboardDao.deleteTransaction(txId);
-                  onRefresh();
+
+                  try {
+                    await TransactionService.deleteTransaction(txId);
+                    onRefresh();
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Transaction deleted successfully'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  } catch (e) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          e.toString().replaceFirst('Exception: ', ''),
+                        ),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
                 }
               },
               itemBuilder: (_) => const [

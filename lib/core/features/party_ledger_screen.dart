@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../database/party_dao.dart';
 import '../../database/user_dao.dart';
 import '../routes/app_routes.dart';
+import '../services/transaction_service.dart';
 import '../widgets/sidebar.dart';
 
 class PartyLedgerScreen extends StatefulWidget {
@@ -329,36 +330,32 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
   }
 
-  Future<void> _deleteProductTransaction(
-      int transactionId,
-      int productId,
-      double qty,
-      ) async {
+  Future<void> _deleteTransaction(int transactionId) async {
     final ok = await _confirmDeleteWithPin(context);
     if (!ok) return;
 
-    final canDelete =
-    await PartyDao.canDeleteProductTransaction(
-        transactionId);
+    try {
+      await TransactionService.deleteTransaction(transactionId);
 
-    if (!canDelete) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-              'Cannot delete. Product already used/sold.'),
+          content: Text('Transaction deleted successfully'),
+          backgroundColor: Colors.green,
         ),
       );
-      return;
+
+      setState(() => loading = true);
+      await _load();
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
-
-    await PartyDao.deleteProductTransaction(
-      transactionId: transactionId,
-      productId: productId,
-      qty: qty,
-    );
-
-    loading = true;
-    await _load();
   }
 
 
@@ -785,7 +782,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
           DataColumn(label: Text('ACTION')), // ✅ NEW
         ],
         rows: productRows.map((r) {
-          final int transactionId = r['transaction_item_id'];
+          final int transactionId = r['transaction_id'];
           final int productId = r['product_id'];
 
           final qty = (r['quantity'] as num).toDouble();
@@ -820,19 +817,22 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     IconButton(
                       icon: const Icon(Icons.edit, size: 20),
                       tooltip: 'Edit',
-                      onPressed: () =>
-                          _showEditProductDialog(r),
+                      onPressed: () async {
+                        await Navigator.pushNamed(
+                          context,
+                          AppRoutes.transactionEdit,
+                          arguments: transactionId,
+                        );
+
+                        setState(() => loading = true);
+                        await _load();
+                      },
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete,
                           size: 20, color: Colors.red),
                       tooltip: 'Delete',
-                      onPressed: () =>
-                          _deleteProductTransaction(
-                            transactionId,
-                            productId,
-                            qty,
-                          ),
+                      onPressed: () => _deleteTransaction(transactionId),
                     ),
                   ],
                 ),

@@ -9,6 +9,7 @@ import '../../../database/user_dao.dart';
 import '../../database/database_helper.dart';
 import '../Models/edit_item_row.dart';
 import '../routes/app_routes.dart';
+import '../services/transaction_service.dart';
 import '../widgets/sidebar.dart';
 import 'dashboard/dashboard_dao.dart';
 
@@ -124,118 +125,49 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     if (!await _confirmPin()) return;
 
     try {
-      final db = await DatabaseHelper.instance.database;
-
-      await db.transaction((txn) async {
-
-        final oldTx =
-        await TransactionDao.getTransactionWithItems(
-          transactionId,
-          executor: txn,
-        );
-        final oldItems = oldTx['items'] as List;
-
-        await txn.update(
-          'transactions',
-          {
-            'party_id': selectedPartyId,
-            'bill_no': billNoCtrl.text.trim(),
-            'total': items.fold<double>(0, (s, i) => s + i.total),
-          },
-          where: 'id = ?',
-          whereArgs: [transactionId],
-        );
-
-        for (int i = 0; i < items.length; i++) {
-          final newItem = items[i];
-          final oldItem = oldItems[i];
-
-          final oldBase =
-          (oldItem['base_quantity'] as num).toDouble();
-          final newBase = newItem.baseQty;
-
-          final difference = newBase - oldBase;
-
-          await txn.update(
-            'transaction_items',
-            {
-              'quantity': newItem.saleQty,
-              'base_quantity': newItem.baseQty,
-              'price': newItem.price,
-              'sale_unit': newItem.saleUnit,
-              'base_unit': newItem.baseUnit,
-            },
-            where: 'id = ?',
-            whereArgs: [oldItem['item_id']],
-          );
-
-          if (txType == 'purchase') {
-            final batch = (await txn.query(
-              'stock_batches',
-              where:
-              'source_transaction_id = ? AND product_id = ?',
-              whereArgs: [transactionId, newItem.productId],
-            )).first;
-
-            final received =
-            (batch['received_qty'] as num).toDouble();
-            final remaining =
-            (batch['remaining_qty'] as num).toDouble();
-
-            final soldQty = received - remaining;
-
-            if (newBase < soldQty) {
-              throw Exception(
-                  'Cannot reduce quantity below sold amount (${soldQty.toStringAsFixed(2)})');
-            }
-
-            await txn.update(
-              'stock_batches',
-              {
-                'container_no': billNoCtrl.text.trim(),
-                'received_qty': newBase,
-                'remaining_qty': newBase - soldQty,
-                'purchase_rate': newItem.price,
-              },
-              where:
-              'source_transaction_id = ? AND product_id = ?',
-              whereArgs: [transactionId, newItem.productId],
-            );
-          }
-
-          if (txType == 'sale') {
-            if (difference > 0) {
-              await TransactionDao.applySaleStock(
-                executor: txn,
-                productId: newItem.productId!,
-                baseQty: difference,
-              );
-            }
-
-            if (difference < 0) {
-              await txn.rawUpdate('''
-              UPDATE stock_batches
-              SET remaining_qty = remaining_qty + ?
-              WHERE id = ?
-            ''', [-difference, oldItem['batch_id']]);
-            }
-          }
+      final newItems = items.map((e) {
+        if (e.productId == null) {
+          throw Exception('Product not selected');
         }
-      });
+
+        if (txType == 'sale' && e.batchId == null) {
+          throw Exception('Batch not selected');
+        }
+
+        return {
+          'product_id': e.productId!,
+          'batch_id': e.batchId,
+          'quantity': e.saleQty,
+          'base_quantity': e.baseQty,
+          'price': e.price,
+          'sale_unit': e.saleUnit,
+          'base_unit': e.baseUnit,
+        };
+      }).toList();
+
+      final newTotal =
+      items.fold<double>(0, (sum, i) => sum + i.total);
+
+      await TransactionService.updateTransaction(
+        transactionId: transactionId,
+        newItems: newItems,
+        newTotal: newTotal,
+        newBillNo: billNoCtrl.text.trim(),
+        newPartyId: selectedPartyId,
+      );
 
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
 
+      Navigator.pushReplacementNamed(
+          context, AppRoutes.dashboard);
     } catch (e) {
       if (!mounted) return;
-
+      print(e);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-          ),
+          content:
+          Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red,
-          duration: const Duration(seconds: 3),
         ),
       );
     }
