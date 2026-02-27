@@ -100,6 +100,244 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     }
   }
 
+  Future<void> _handleReleaseFlow(int txId) async {
+    final data = await TransactionDao.getTransactionWithItems(txId);
+    final items = List<Map<String, dynamic>>.from(data['items']);
+
+    if (!mounted) return;
+
+    if (items.length == 1) {
+      await _releaseSingleProduct(txId, items.first);
+    } else {
+      await _releaseMultipleProducts(txId, items);
+    }
+
+    await _loadReservedSales();
+  }
+
+  void _msg(String text) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _releaseSingleProduct(
+      int txId,
+      Map<String, dynamic> item,
+      ) async {
+    final qtyCtrl = TextEditingController();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Release ${item['product_name']}'),
+        content: TextField(
+          controller: qtyCtrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'Release Quantity',
+            helperText:
+            'Reserved: ${item['quantity']} ${item['sale_unit']}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Release'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    final qty = double.tryParse(qtyCtrl.text) ?? 0;
+    final maxQty = (item['quantity'] as num).toDouble();
+
+    if (qty <= 0 || qty > maxQty) {
+      _msg('Invalid release quantity');
+      return;
+    }
+
+    await TransactionDao.releaseReservedItem(
+      transactionId: txId,
+      itemId: item['item_id'],
+      releaseQty: qty,
+    );
+
+    _msg('Product released successfully');
+  }
+
+
+  Future<void> _releaseMultipleProducts(
+      int txId,
+      List<Map<String, dynamic>> items,
+      ) async {
+    final Map<int, TextEditingController> ctrls = {
+      for (final i in items)
+        i['item_id'] as int: TextEditingController()
+    };
+
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Release Products'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              children: items.map((i) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        i['product_name'],
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'Reserved: ${i['quantity']} ${i['sale_unit']}',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                      TextField(
+                        controller: ctrls[i['item_id']],
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Release Quantity',
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Release Selected'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok != true) return;
+
+    for (final i in items) {
+      final itemId = i['item_id'] as int; // ✅ single source of truth
+
+      final qty =
+          double.tryParse(ctrls[itemId]!.text) ?? 0;
+
+      final maxQty = (i['quantity'] as num).toDouble();
+
+      if (qty <= 0) continue;
+
+      if (qty > maxQty) {
+        _msg('Invalid quantity for ${i['product_name']}');
+        return;
+      }
+
+      await TransactionDao.releaseReservedItem(
+        transactionId: txId,
+        itemId: itemId,
+        releaseQty: qty,
+      );
+    }
+
+
+    _msg('Products released successfully');
+  }
+
+
+  Future<void> _showSaleDetails(int txId) async {
+    final data = await TransactionDao.getTransactionWithItems(txId);
+
+    final items = List<Map<String, dynamic>>.from(data['items']);
+
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Reserved Sale Details'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _row('Transaction ID', '$txId'),
+                _row(
+                  'Date',
+                  data['created_at'].toString().split('T').first,
+                ),
+                _row('Total', 'Rs ${data['total']}'),
+
+                const Divider(height: 24),
+
+                const Text(
+                  'Products',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                ...items.map((i) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              i['product_name'],
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'Qty: ${i['quantity']} ${i['sale_unit']}',
+                              style: const TextStyle(color: Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        'Rs ${i['price']}',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                )),
+
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+
   /* =========================
    * UI
    * ========================= */
@@ -163,33 +401,27 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                             return Card(
                               elevation: 2,
                               child: ListTile(
+                                onTap: () => _showSaleDetails(sale['id'] as int),
                                 title: Text(
-                                  sale['customer_name'] ??
-                                      'Unknown Customer',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  sale['customer_name'] ?? 'Unknown Customer',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
                                 ),
                                 subtitle: Padding(
-                                  padding:
-                                  const EdgeInsets.only(top: 4),
+                                  padding: const EdgeInsets.only(top: 4),
                                   child: Text(
                                     'Total: Rs ${sale['total']}\n'
-                                        'Date: ${sale['created_at']
-                                        .toString()
-                                        .split('T')
-                                        .first}',
+                                        'Date: ${sale['created_at'].toString().split('T').first}',
                                   ),
                                 ),
                                 trailing: ElevatedButton(
                                   onPressed: releasing
                                       ? null
-                                      : () => _confirmRelease(
-                                    sale['id'] as int,
-                                  ),
+                                      : () => _handleReleaseFlow(sale['id'] as int),
+
                                   child: const Text('Release'),
                                 ),
                               ),
+
                             );
                           },
                         ),
@@ -205,3 +437,24 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     );
   }
 }
+
+Widget _row(String label, String value) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 120,
+          child: Text(
+            '$label:',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
+
+
+}
+

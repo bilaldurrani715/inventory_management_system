@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 class EditItemRow {
+  final int itemId;
   int? productId;
   int? batchId;
 
@@ -15,6 +16,7 @@ class EditItemRow {
   final TextEditingController priceCtrl;
 
   EditItemRow({
+    required this.itemId,
     this.productId,
     this.batchId,
     required this.saleQty,

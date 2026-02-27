@@ -4,16 +4,14 @@ import 'package:intl/intl.dart';
 import '../../../database/user_dao.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/sidebar.dart';
-import '../transaction_edit_screen.dart';
 import 'dashboard_dao.dart';
 
 /* ========================= BREAKPOINTS ========================= */
 
 const double kTabletWidth = 900;
 const double kDesktopWidth = 1200;
-final NumberFormat _currency =
-NumberFormat.decimalPattern('en_PK');
 
+final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
 
 /* ========================= DASHBOARD SCREEN ========================= */
 
@@ -45,8 +43,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _loadDashboard();
   }
 
-
-
   Future<void> _loadDashboard() async {
     totalProducts = await DashboardDao.totalProducts();
     totalReceivable = await DashboardDao.totalReceivable();
@@ -63,56 +59,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) setState(() => loading = false);
   }
 
-  // Future<bool> _confirmDeleteWithPin(BuildContext context) async {
-  //   final pinCtrl = TextEditingController();
-  //   bool verified = false;
-  //
-  //   final hasPin = await UserDao.hasPin();
-  //   if (!hasPin) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text('PIN not set')),
-  //     );
-  //     return false;
-  //   }
-  //
-  //   await showDialog(
-  //     context: context,
-  //     barrierDismissible: false,
-  //     builder: (_) => AlertDialog(
-  //       title: const Text('Confirm Delete'),
-  //       content: TextField(
-  //         controller: pinCtrl,
-  //         obscureText: true,
-  //         keyboardType: TextInputType.number,
-  //         decoration: const InputDecoration(labelText: 'Enter PIN'),
-  //       ),
-  //       actions: [
-  //         TextButton(
-  //           onPressed: () => Navigator.pop(context),
-  //           child: const Text('Cancel'),
-  //         ),
-  //         ElevatedButton(
-  //           child: const Text('Delete'),
-  //           onPressed: () async {
-  //             final ok = await UserDao.login(pinCtrl.text.trim());
-  //             if (ok) {
-  //               verified = true;
-  //               Navigator.pop(context);
-  //             } else {
-  //               ScaffoldMessenger.of(context).showSnackBar(
-  //                 const SnackBar(content: Text('Invalid PIN')),
-  //               );
-  //             }
-  //           },
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  //
-  //   return verified;
-  // }
-
-
   @override
   Widget build(BuildContext context) {
     if (loading) {
@@ -124,7 +70,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final bool showSidebar = width >= kTabletWidth;
+        final showSidebar = width >= kTabletWidth;
 
         return Scaffold(
           drawer: showSidebar
@@ -160,7 +106,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       const SizedBox(height: 32),
 
-                      /// RECENT TABLES (STACK / SIDE BY SIDE)
                       width >= kDesktopWidth
                           ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,6 +115,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               title: 'Recent Sales',
                               rows: recentSales,
                               onRefresh: _loadDashboard,
+                              isSale: true,
                             ),
                           ),
                           const SizedBox(width: 24),
@@ -178,6 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               title: 'Recent Purchases',
                               rows: recentPurchases,
                               onRefresh: _loadDashboard,
+                              isSale: false,
                             ),
                           ),
                         ],
@@ -188,12 +135,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             title: 'Recent Sales',
                             rows: recentSales,
                             onRefresh: _loadDashboard,
+                            isSale: true,
                           ),
                           const SizedBox(height: 24),
                           _RecentSection(
                             title: 'Recent Purchases',
                             rows: recentPurchases,
                             onRefresh: _loadDashboard,
+                            isSale: false,
                           ),
                         ],
                       ),
@@ -219,10 +168,8 @@ class _Header extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Dashboard',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
+        Text('Dashboard',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         SizedBox(height: 4),
         Text('Business overview'),
       ],
@@ -247,30 +194,26 @@ class _StatsGrid extends StatelessWidget {
     required this.cashInHand,
   });
 
-
   @override
   Widget build(BuildContext context) {
-    final cards = [
-      _card('Total Products', '$totalProducts', Icons.inventory_2, Colors.blue),
-      _card('Receivable', 'Rs ${_currency.format(receivable)}',
-          Icons.arrow_downward, Colors.green),
-      _card('Payable', 'Rs ${_currency.format(payable)}',
-          Icons.arrow_upward, Colors.red),
-      _card('Stock Value', 'Rs ${_currency.format(stockValue)}',
-          Icons.store, Colors.deepPurple),
-    ];
-
-    return GridView.builder(
+    return GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: cards.length,
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 260,
-        mainAxisSpacing: 16,
         crossAxisSpacing: 16,
+        mainAxisSpacing: 16,
         childAspectRatio: 1.4,
       ),
-      itemBuilder: (_, i) => cards[i],
+      children: [
+        _card('Total Products', '$totalProducts', Icons.inventory_2, Colors.blue),
+        _card('Receivable', 'Rs ${_currency.format(receivable)}',
+            Icons.arrow_downward, Colors.green),
+        _card('Payable', 'Rs ${_currency.format(payable)}',
+            Icons.arrow_upward, Colors.red),
+        _card('Stock Value', 'Rs ${_currency.format(stockValue)}',
+            Icons.store, Colors.deepPurple),
+      ],
     );
   }
 
@@ -278,7 +221,6 @@ class _StatsGrid extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFCFD7E7)),
       ),
@@ -288,28 +230,14 @@ class _StatsGrid extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.black54),
-                ),
-              ),
+              Text(title, style: const TextStyle(color: Colors.black54)),
               Icon(icon, color: color),
             ],
           ),
           const SizedBox(height: 12),
-          FittedBox(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
+          Text(value,
               style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ),
+                  fontSize: 22, fontWeight: FontWeight.bold, color: color)),
         ],
       ),
     );
@@ -322,38 +250,16 @@ class _DailyStats extends StatelessWidget {
   final double sales;
   final double purchases;
 
-  const _DailyStats({
-    required this.sales,
-    required this.purchases,
-  });
-
+  const _DailyStats({required this.sales, required this.purchases});
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (_, constraints) {
-        return constraints.maxWidth < 600
-            ? Column(
-          children: [
-            _miniCard('Today Sales', sales, Colors.green),
-            const SizedBox(height: 16),
-            _miniCard('Today Purchases', purchases, Colors.red),
-          ],
-        )
-            : Row(
-          children: [
-            Expanded(
-              child:
-              _miniCard('Today Sales', sales, Colors.green),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _miniCard(
-                  'Today Purchases', purchases, Colors.red),
-            ),
-          ],
-        );
-      },
+    return Row(
+      children: [
+        Expanded(child: _miniCard('Today Sales', sales, Colors.green)),
+        const SizedBox(width: 16),
+        Expanded(child: _miniCard('Today Purchases', purchases, Colors.red)),
+      ],
     );
   }
 
@@ -361,7 +267,6 @@ class _DailyStats extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFCFD7E7)),
       ),
@@ -369,15 +274,10 @@ class _DailyStats extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 8),
-          Text(
-            'Rs ${_currency.format(value)}',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
+          const SizedBox(height: 6),
+          Text('Rs ${_currency.format(value)}',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold, color: color)),
         ],
       ),
     );
@@ -390,11 +290,13 @@ class _RecentSection extends StatelessWidget {
   final String title;
   final List<Map<String, dynamic>> rows;
   final VoidCallback onRefresh;
+  final bool isSale;
 
   const _RecentSection({
     required this.title,
     required this.rows,
     required this.onRefresh,
+    required this.isSale,
   });
 
   @override
@@ -405,126 +307,122 @@ class _RecentSection extends StatelessWidget {
         Text(title,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFCFD7E7)),
-          ),
-          child: rows.isEmpty
-              ? const Center(child: Text('No records'))
-              : _table(context, rows, onRefresh),
+        rows.isEmpty
+            ? const Center(child: Text('No records'))
+            : _ExpandableTxList(
+          rows: rows,
+          onRefresh: onRefresh,
+          isSale: isSale,
         ),
       ],
     );
   }
 }
 
-/* ========================= DATA TABLE ========================= */
+/* ========================= EXPANDABLE LIST ========================= */
 
-Widget _table(
-    BuildContext context,
-    List<Map<String, dynamic>> rows,
-    VoidCallback onRefresh,
-    ) {
-  return SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: DataTable(
-      columnSpacing: 32,
-      columns: const [
-        DataColumn(label: Text('ID')),
-        DataColumn(label: Text('Product')),
-        DataColumn(label: Text('Qty')),
-        DataColumn(label: Text('Amount')),
-        DataColumn(label: Text('Date')),
-        DataColumn(label: Text('Actions')), // 🔥 NEW
-      ],
-      rows: rows.map((r) {
-        final date = r['created_at']?.toString().split('T').first ?? '-';
-        final total = (r['total'] as num?)?.toDouble() ?? 0;
+class _ExpandableTxList extends StatelessWidget {
+  final List<Map<String, dynamic>> rows;
+  final VoidCallback onRefresh;
+  final bool isSale;
 
-        return DataRow(cells: [
-          DataCell(Text('${r['transaction_id']}')),
-          DataCell(SizedBox(
-            width: 120,
-            child: Text(
-              r['product'] ?? '-',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+  const _ExpandableTxList({
+    required this.rows,
+    required this.onRefresh,
+    required this.isSale,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<int, List<Map<String, dynamic>>> grouped = {};
+
+    for (final r in rows) {
+      final txId = r['transaction_id'] as int;
+      grouped.putIfAbsent(txId, () => []).add(r);
+    }
+
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: grouped.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final txId = grouped.keys.elementAt(index);
+        final items = grouped[txId]!;
+        final head = items.first;
+
+        return Card(
+          shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: ExpansionTile(
+            title: Text(
+              _s(head['party_name'],
+                  isSale ? 'Customer' : 'Supplier'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-          )),
-          DataCell(Text('${r['quantity'] ?? 0}')),
-          DataCell(Text(
-            'Rs ${_currency.format(total)}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          )),
-          DataCell(Text(date)),
-
-          /// 🔥 ACTIONS
-          DataCell(Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.edit, color: Colors.blue),
-                tooltip: 'Edit',
-                onPressed: () async {
-                  final txId = r['transaction_id'] as int;
-
+            subtitle: Text(
+              'Bill: ${_s(head['bill_no'])}  •  '
+                  'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
+            ),
+            trailing: PopupMenuButton<String>(
+              onSelected: (v) async {
+                if (v == 'edit') {
                   await Navigator.pushNamed(
                     context,
                     AppRoutes.transactionEdit,
                     arguments: txId,
                   );
-
-
-                  // 🔥 refresh dashboard AFTER edit
                   onRefresh();
-                },
-              ),
-
-              IconButton(
-                icon: const Icon(Icons.delete, color: Colors.red),
-                tooltip: 'Delete',
-                onPressed: () async {
-                  final txId = r['transaction_id'] as int;
+                }
+                if (v == 'delete') {
                   final ok = await _confirmDeleteWithPin(context);
                   if (!ok) return;
-
-                  try {
-                    await DashboardDao.deleteTransaction(txId);
-
-                    if (!context.mounted) return;
-
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Transaction deleted successfully'),
-                      ),
-                    );
-
-                  } catch (e) {
-                    if (!context.mounted) return;
-
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          e.toString().replaceFirst('Exception: ', ''),
-                        ),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                  }
-
+                  await DashboardDao.deleteTransaction(txId);
                   onRefresh();
-                },
-              ),
-            ],
-          )),
-        ]);
-      }).toList(),
-    ),
-  );
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              ],
+            ),
+            children: items.map((i) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_s(i['product_name']),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600)),
+                    Text(
+                      'Qty: ${_s(i['quantity'])} ${_s(i['sale_unit'])}  |  '
+                          'Price: Rs ${_s(i['price'])}',
+                    ),
+                    if (isSale)
+                      Text(
+                        'Container: ${_s(i['container_no'])}',
+                        style:
+                        const TextStyle(color: Colors.black54),
+                      ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/* ========================= HELPERS ========================= */
+
+String _s(dynamic v, [String fallback = '-']) {
+  if (v == null) return fallback;
+  if (v is String && v.trim().isEmpty) return fallback;
+  return v.toString();
 }
 
 Future<bool> _confirmDeleteWithPin(BuildContext context) async {
@@ -575,5 +473,3 @@ Future<bool> _confirmDeleteWithPin(BuildContext context) async {
 
   return verified;
 }
-
-

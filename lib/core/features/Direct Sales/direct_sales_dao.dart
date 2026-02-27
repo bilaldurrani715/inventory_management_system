@@ -11,10 +11,10 @@ class DirectSalesDao {
     required int quantity,
     required double buyPrice,
     required double salePrice,
+    required DateTime createdAt,
   }) async {
     final totalBuy = quantity * buyPrice;
     final totalSale = quantity * salePrice;
-    final profit = totalSale - totalBuy;
 
     await db.insert('direct_sales', {
       'supplier_id': supplierId,
@@ -25,9 +25,49 @@ class DirectSalesDao {
       'sale_price': salePrice,
       'total_buy': totalBuy,
       'total_sale': totalSale,
-      'profit': profit,
-      'created_at': DateTime.now().toIso8601String(),
+      'profit': totalSale - totalBuy,
+      'created_at': createdAt.toIso8601String(),
     });
+  }
+
+  Future<void> update({
+    required int id,
+    required int supplierId,
+    required int customerId,
+    required int productId,
+    required int quantity,
+    required double buyPrice,
+    required double salePrice,
+    required DateTime createdAt,
+  }) async {
+    final totalBuy = quantity * buyPrice;
+    final totalSale = quantity * salePrice;
+
+    await db.update(
+      'direct_sales',
+      {
+        'supplier_id': supplierId,
+        'customer_id': customerId,
+        'product_id': productId,
+        'quantity': quantity,
+        'buy_price': buyPrice,
+        'sale_price': salePrice,
+        'total_buy': totalBuy,
+        'total_sale': totalSale,
+        'profit': totalSale - totalBuy,
+        'created_at': createdAt.toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> delete(int id) async {
+    await db.delete(
+      'direct_sales',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<Map<String, num>> getSummary({

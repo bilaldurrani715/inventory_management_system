@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../database/database_helper.dart';
+import '../../../database/user_dao.dart';
 import '../../widgets/sidebar.dart';
 import '../../routes/app_routes.dart';
 import 'direct_sale_form.dart';
@@ -46,6 +47,62 @@ class _DirectSalesDashboardScreenState
     summary = await dao.getSummary(from: from, to: to);
     rows = await dao.getList(from: from, to: to);
     if (mounted) setState(() {});
+  }
+
+  /* ========================= PIN CONFIRM ========================= */
+
+  Future<bool> _confirmActionWithPin({
+    required BuildContext context,
+    required String actionLabel, // Update / Delete
+  }) async {
+    final pinCtrl = TextEditingController();
+    bool verified = false;
+
+    final hasPin = await UserDao.hasPin();
+    if (!hasPin) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PIN is not set')),
+      );
+      return false;
+    }
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: Text('Confirm $actionLabel'),
+        content: TextField(
+          controller: pinCtrl,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Enter PIN',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final ok = await UserDao.login(pinCtrl.text.trim());
+              if (ok) {
+                verified = true;
+                Navigator.pop(context);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Invalid PIN')),
+                );
+              }
+            },
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+
+    return verified;
   }
 
   /* ========================= UI ========================= */
@@ -110,20 +167,11 @@ class _DirectSalesDashboardScreenState
       children: [
         _card('Total Buy', summary['totalBuy']),
         _card('Total Sale', summary['totalSale']),
-        _card(
-          'Net Profit',
-          summary['profit'],
-          isProfit: true,
-        ),
-        _card(
-          'Sales Count',
-          summary['count'],
-          isMoney: false, // 🔥 FIX
-        ),
+        _card('Net Profit', summary['profit'], isProfit: true),
+        _card('Sales Count', summary['count'], isMoney: false),
       ],
     );
   }
-
 
   Widget _card(
       String title,
@@ -157,7 +205,6 @@ class _DirectSalesDashboardScreenState
       ),
     );
   }
-
 
   /* ========================= FILTERS ========================= */
 
@@ -223,6 +270,7 @@ class _DirectSalesDashboardScreenState
           DataColumn(label: Text('Sale Price')),
           DataColumn(label: Text('Profit')),
           DataColumn(label: Text('Date')),
+          DataColumn(label: Text('Actions')),
         ],
         rows: rows.map((r) {
           return DataRow(
@@ -231,11 +279,8 @@ class _DirectSalesDashboardScreenState
               DataCell(Text(r['customer'] ?? '')),
               DataCell(Text(r['product'] ?? '')),
               DataCell(Text('${r['quantity']}')),
-
-              // 🔥 NEW
               DataCell(Text('Rs ${r['total_buy']}')),
               DataCell(Text('Rs ${r['total_sale']}')),
-
               DataCell(
                 Text(
                   'Rs ${r['profit']}',
@@ -248,14 +293,78 @@ class _DirectSalesDashboardScreenState
                 ),
               ),
               DataCell(
-                Text(
-                  r['created_at'].toString().split('T').first,
+                Text(r['created_at'].toString().split('T').first),
+              ),
+              DataCell(
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: Colors.blue),
+                      onPressed: () async {
+                        final allowed = await _confirmActionWithPin(
+                          context: context,
+                          actionLabel: 'Update',
+                        );
+                        if (!allowed) return;
+
+                        final updated = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => Dialog(
+                            child: SizedBox(
+                              width: 700,
+                              child: DirectSalesForm(sale: r),
+                            ),
+                          ),
+                        );
+
+                        if (updated == true) {
+                          await _load();
+                        }
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () async {
+                        final allowed = await _confirmActionWithPin(
+                          context: context,
+                          actionLabel: 'Delete',
+                        );
+                        if (!allowed) return;
+
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => AlertDialog(
+                            title: const Text('Delete Direct Sale'),
+                            content: const Text(
+                              'Are you sure you want to delete this record?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(context, false),
+                                child: const Text('Cancel'),
+                              ),
+                              ElevatedButton(
+                                onPressed: () =>
+                                    Navigator.pop(context, true),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (ok == true) {
+                          await dao.delete(r['id']);
+                          await _load();
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
           );
         }).toList(),
-
       ),
     );
   }

@@ -1,3 +1,6 @@
+import 'package:sqflite_common/sqlite_api.dart';
+
+import '../core/Models/edit_item_row.dart';
 import '../core/features/transactions/transaction_screen.dart';
 import 'database_helper.dart';
 
@@ -115,8 +118,12 @@ class TransactionDao {
 
 
 
-  static Future<Map<String, dynamic>> getTransactionWithItems(int txId) async {
-    final db = await DatabaseHelper.instance.database;
+  static Future<Map<String, dynamic>> getTransactionWithItems(
+      int txId, {
+        DatabaseExecutor? executor,
+      }) async {
+
+    final db = executor ?? await DatabaseHelper.instance.database;
 
     final tx = await db.query(
       'transactions',
@@ -131,14 +138,17 @@ class TransactionDao {
 
     final items = await db.rawQuery('''
     SELECT
+      ti.id AS item_id,
       ti.product_id,
+      p.name AS product_name,
       ti.quantity,
       ti.base_quantity,
-      ti.price,
       ti.sale_unit,
       ti.base_unit,
+      ti.price,
       ti.batch_id
     FROM transaction_items ti
+    JOIN products p ON p.id = ti.product_id
     WHERE ti.transaction_id = ?
   ''', [txId]);
 
@@ -147,6 +157,114 @@ class TransactionDao {
       'items': items,
     };
   }
+
+
+
+  static Future<String> getNextSaleBillNo() async {
+    final db = await DatabaseHelper.instance.database;
+
+    final res = await db.rawQuery('''
+    SELECT bill_no
+    FROM transactions
+    WHERE type = 'sale'
+      AND bill_no IS NOT NULL
+    ORDER BY id DESC
+    LIMIT 1
+  ''');
+
+    if (res.isEmpty || res.first['bill_no'] == null) {
+      return '1';
+    }
+
+    final last = res.first['bill_no'].toString();
+
+    // Supports formats like: S-1, S-25
+    final numPart = int.tryParse(last.split('-').last) ?? 0;
+    return '${numPart + 1}';
+  }
+
+  static Future<bool> billExists({
+    required String billNo,
+    required String type,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final res = await db.query(
+      'transactions',
+      where: 'bill_no = ? AND type = ?',
+      whereArgs: [billNo, type],
+      limit: 1,
+    );
+
+    return res.isNotEmpty;
+  }
+
+
+  static Future<void> releaseReservedItem({
+    required int transactionId,
+    required int itemId,
+    required double releaseQty, // SALE UNIT
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      // 1️⃣ Read base_quantity ratio
+      final row = (await txn.rawQuery('''
+      SELECT
+        product_id,
+        quantity,
+        base_quantity
+      FROM transaction_items
+      WHERE id = ?
+    ''', [itemId]))
+          .first;
+
+      final productId = row['product_id'] as int;
+
+      final double saleQty = (row['quantity'] as num).toDouble();
+      final double baseQty = (row['base_quantity'] as num).toDouble();
+
+      final double factor = baseQty / saleQty; // conversion factor
+      final double releaseBaseQty = releaseQty * factor;
+
+      // 2️⃣ Reduce sale + base quantity
+      await txn.rawUpdate('''
+      UPDATE transaction_items
+      SET
+        quantity = quantity - ?,
+        base_quantity = base_quantity - ?
+      WHERE id = ?
+    ''', [releaseQty, releaseBaseQty, itemId]);
+
+      // 3️⃣ Unlock stock
+      await txn.rawUpdate('''
+      UPDATE products
+      SET reserved_qty = reserved_qty - ?
+      WHERE id = ?
+    ''', [releaseBaseQty, productId]);
+
+      // 4️⃣ Complete sale if nothing left
+      final remaining = await txn.rawQuery('''
+      SELECT COUNT(*) AS cnt
+      FROM transaction_items
+      WHERE transaction_id = ?
+        AND quantity > 0
+    ''', [transactionId]);
+
+      if ((remaining.first['cnt'] as int) == 0) {
+        await txn.update(
+          'transactions',
+          {
+            'sale_status': 'COMPLETED',
+            'release_date': DateTime.now().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [transactionId],
+        );
+      }
+    });
+  }
+
 
 
 
@@ -209,4 +327,125 @@ class TransactionDao {
       'created_at': DateTime.now().toIso8601String(),
     });
   }
+
+  static Future<void> reverseTransactionStock(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      final items = await txn.query(
+        'transaction_items',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      for (final i in items) {
+        final productId = i['product_id'] as int;
+        final baseQty =
+            (i['base_quantity'] as num?)?.toDouble() ??
+                (i['quantity'] as num).toDouble();
+
+        // restore stock (FIFO handled elsewhere already)
+        await txn.rawUpdate('''
+        UPDATE products
+        SET stock_qty = stock_qty + ?
+        WHERE id = ?
+      ''', [baseQty, productId]);
+      }
+    });
+  }
+
+
+
+  static Future<void> updateTransaction({
+    required int transactionId,
+    int? partyId,
+    String? billNo,
+    required double total,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.update(
+      'transactions',
+      {
+        'party_id': partyId,
+        'bill_no': billNo,
+        'total': total,
+      },
+      where: 'id = ?',
+      whereArgs: [transactionId],
+    );
+  }
+
+  static Future<void> applySaleStock({
+    required DatabaseExecutor executor,
+    required int productId,
+    required double baseQty,
+  }) async {
+
+    double remaining = baseQty;
+
+    final batches = await executor.rawQuery('''
+    SELECT id, remaining_qty
+    FROM stock_batches
+    WHERE product_id = ?
+      AND remaining_qty > 0
+    ORDER BY received_at ASC
+  ''', [productId]);
+
+    for (final b in batches) {
+      if (remaining <= 0) break;
+
+      final batchId = b['id'] as int;
+      final available =
+      (b['remaining_qty'] as num).toDouble();
+
+      final deduct =
+      remaining > available ? available : remaining;
+
+      await executor.rawUpdate('''
+      UPDATE stock_batches
+      SET remaining_qty = remaining_qty - ?
+      WHERE id = ?
+    ''', [deduct, batchId]);
+
+      remaining -= deduct;
+    }
+
+    if (remaining > 0) {
+      throw Exception('Not enough stock for product $productId');
+    }
+  }
+
+
+  static Future<void> replaceTransactionItems({
+    required int transactionId,
+    required List<EditItemRow> items,
+    required bool isSale,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      // delete old items
+      await txn.delete(
+        'transaction_items',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      // insert new items
+      for (final i in items) {
+        await txn.insert('transaction_items', {
+          'transaction_id': transactionId,
+          'product_id': i.productId,
+          'quantity': i.saleQty,
+          'base_quantity': i.baseQty,
+          'price': i.price,
+          'sale_unit': i.saleUnit,
+          'base_unit': i.baseUnit,
+          'batch_id': isSale ? i.batchId : null,
+        });
+      }
+    });
+  }
+
 }

@@ -229,6 +229,9 @@ class _PartyListScreenState extends State<PartyListScreen>
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
     final refCtrl = TextEditingController();
+    String? selectedBillNo;
+    double selectedBillPending = 0;
+
 
     DateTime date = DateTime.now();
     _PayMode mode = _PayMode.cash;
@@ -240,6 +243,8 @@ class _PartyListScreenState extends State<PartyListScreen>
         (party['settled_amount'] as num?)?.toDouble() ?? 0;
 
     final double pending = total - settled;
+    final pendingBills = await PartyDao.getPendingBills(party['id']);
+
 
     await showDialog(
       context: context,
@@ -257,6 +262,54 @@ class _PartyListScreenState extends State<PartyListScreen>
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: selectedBillNo,
+                    decoration: const InputDecoration(
+                      labelText: 'Against Bill',
+                    ),
+                    items: pendingBills.map((b) {
+                      final billPending = (b['pending'] as num).toDouble();
+
+                      return DropdownMenuItem<String>(
+                        value: b['bill_no'],
+                        child: Text(
+                          'Bill #${b['bill_no']}  (Pending Rs ${billPending.toStringAsFixed(0)})',
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (v) {
+                      final bill = pendingBills.firstWhere(
+                            (b) => b['bill_no'] == v,
+                      );
+
+                      setM(() {
+                        selectedBillNo = v;
+                        selectedBillPending =
+                            (bill['pending'] as num).toDouble();
+                      });
+                    },
+                  ),
+
+
+                  const SizedBox(height: 8),
+                  if (selectedBillNo != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Bill Pending: Rs ${selectedBillPending.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.blue,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 8),
+
 
                   TextField(
                     controller: amountCtrl,
@@ -332,16 +385,24 @@ class _PartyListScreenState extends State<PartyListScreen>
                 onPressed: () async {
                   final amt = double.tryParse(amountCtrl.text) ?? 0;
 
+                  if (selectedBillNo == null) {
+                    _msg('Please select a bill');
+                    return;
+                  }
+
                   if (amt <= 0) {
                     _msg('Amount must be greater than zero');
                     return;
                   }
 
-                  if (amt > pending) {
+                  if (amt > selectedBillPending) {
                     _msg(
-                        'Amount cannot exceed pending (Rs ${pending.toStringAsFixed(0)})');
+                      'Amount cannot exceed selected bill pending '
+                          '(Rs ${selectedBillPending.toStringAsFixed(0)})',
+                    );
                     return;
                   }
+
 
                   if (mode == _PayMode.bank &&
                       bankCtrl.text.trim().isEmpty) {
@@ -359,6 +420,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     bankName: bankCtrl.text.trim(),
                     account: accCtrl.text.trim(),
                     ref: refCtrl.text.trim(),
+                    billNo: selectedBillNo, // 🔥 THIS IS THE KEY
                   );
 
                   if (!mounted) return;

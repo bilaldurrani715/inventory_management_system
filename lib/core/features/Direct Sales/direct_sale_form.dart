@@ -8,8 +8,13 @@ import 'direct_sales_dao.dart';
 const int currentBusinessId = 1;
 
 class DirectSalesForm extends StatefulWidget {
-  final VoidCallback? onSaved;
-  const DirectSalesForm({super.key, this.onSaved});
+  /// null = ADD, not null = EDIT
+  final Map<String, dynamic>? sale;
+
+  const DirectSalesForm({
+    super.key,
+    this.sale,
+  });
 
   @override
   State<DirectSalesForm> createState() => _DirectSalesFormState();
@@ -20,6 +25,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   int? selectedCustomerId;
   int? selectedProductId;
 
+  DateTime selectedDate = DateTime.now();
+
   List<Map<String, dynamic>> suppliers = [];
   List<Map<String, dynamic>> customers = [];
   List<Map<String, dynamic>> products = [];
@@ -29,6 +36,10 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   final saleCtrl = TextEditingController();
 
   late DirectSalesDao dao;
+
+  bool _loading = true;
+
+  /* ========================= INIT ========================= */
 
   @override
   void initState() {
@@ -44,12 +55,28 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     super.dispose();
   }
 
-  /* ========================= INIT ========================= */
-
   Future<void> _init() async {
     final db = await DatabaseHelper.instance.database;
     dao = DirectSalesDao(db);
+
     await _loadBaseData();
+    _prefillIfEdit();
+
+    setState(() => _loading = false);
+  }
+
+  void _prefillIfEdit() {
+    if (widget.sale == null) return;
+
+    final s = widget.sale!;
+    selectedSupplierId = s['supplier_id'];
+    selectedCustomerId = s['customer_id'];
+    selectedProductId = s['product_id'];
+
+    qtyCtrl.text = s['quantity'].toString();
+    buyCtrl.text = s['buy_price'].toString();
+    saleCtrl.text = s['sale_price'].toString();
+    selectedDate = DateTime.parse(s['created_at']);
   }
 
   Future<void> _loadBaseData() async {
@@ -57,15 +84,15 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       businessId: currentBusinessId,
       type: 'supplier',
     );
+
     customers = await PartyDao.getByType(
       businessId: currentBusinessId,
       type: 'customer',
     );
+
     products = await ProductDao.getAll(
       businessId: currentBusinessId,
     );
-
-    if (mounted) setState(() {});
   }
 
   /* ========================= ADD PARTY ========================= */
@@ -93,9 +120,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
-                ),
+                decoration:
+                const InputDecoration(labelText: 'Phone (optional)'),
                 keyboardType: TextInputType.phone,
               ),
             ],
@@ -239,31 +265,51 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       return;
     }
 
-    await dao.insert(
-      supplierId: selectedSupplierId!,
-      customerId: selectedCustomerId!,
-      productId: selectedProductId!,
-      quantity: int.parse(qtyCtrl.text),
-      buyPrice: double.parse(buyCtrl.text),
-      salePrice: double.parse(saleCtrl.text),
-    );
+    if (widget.sale == null) {
+      await dao.insert(
+        supplierId: selectedSupplierId!,
+        customerId: selectedCustomerId!,
+        productId: selectedProductId!,
+        quantity: int.parse(qtyCtrl.text),
+        buyPrice: double.parse(buyCtrl.text),
+        salePrice: double.parse(saleCtrl.text),
+        createdAt: selectedDate,
+      );
+    } else {
+      await dao.update(
+        id: widget.sale!['id'],
+        supplierId: selectedSupplierId!,
+        customerId: selectedCustomerId!,
+        productId: selectedProductId!,
+        quantity: int.parse(qtyCtrl.text),
+        buyPrice: double.parse(buyCtrl.text),
+        salePrice: double.parse(saleCtrl.text),
+        createdAt: selectedDate,
+      );
+    }
 
-
-    Navigator.pop(context);
+    Navigator.pop(context, true);
   }
 
   /* ========================= UI ========================= */
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const SizedBox(
+        height: 200,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(24),
       child: ListView(
         shrinkWrap: true,
         children: [
-          const Text(
-            'Add Direct Sale',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          Text(
+            widget.sale == null ? 'Add Direct Sale' : 'Edit Direct Sale',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
 
@@ -322,6 +368,25 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             ],
           ),
 
+          const SizedBox(height: 16),
+
+          TextButton.icon(
+            icon: const Icon(Icons.calendar_today),
+            label:
+            Text(selectedDate.toIso8601String().split('T').first),
+            onPressed: () async {
+              final d = await showDatePicker(
+                context: context,
+                initialDate: selectedDate,
+                firstDate: DateTime(2020),
+                lastDate: DateTime.now(),
+              );
+              if (d != null) {
+                setState(() => selectedDate = d);
+              }
+            },
+          ),
+
           const SizedBox(height: 24),
           Align(
             alignment: Alignment.centerRight,
@@ -350,10 +415,12 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             value: value,
             decoration: InputDecoration(labelText: label),
             items: items
-                .map((e) => DropdownMenuItem<int>(
-              value: e['id'],
-              child: Text(e['name']),
-            ))
+                .map(
+                  (e) => DropdownMenuItem<int>(
+                value: e['id'],
+                child: Text(e['name']),
+              ),
+            )
                 .toList(),
             onChanged: onChanged,
           ),

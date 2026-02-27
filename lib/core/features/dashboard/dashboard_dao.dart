@@ -152,20 +152,49 @@ class DashboardDao {
 
     return db.rawQuery('''
     SELECT
-      t.id AS transaction_id,     -- 🔥 THIS IS THE FIX
-      GROUP_CONCAT(p.name) AS product,
-      SUM(ti.quantity) AS quantity,
-      t.total,
-      t.created_at
+      t.id                    AS transaction_id,
+      t.bill_no               AS bill_no,
+      t.total                 AS total,
+      t.created_at            AS created_at,
+
+      pr.name                 AS party_name,
+
+      ti.id                   AS item_id,
+      p.name                  AS product_name,
+      ti.quantity             AS quantity,
+      ti.sale_unit            AS sale_unit,
+      ti.price                AS price,
+
+      sb.container_no         AS container_no,
+
+      COALESCE(pd.payment_date, t.created_at) AS display_date
+
     FROM transactions t
-    JOIN transaction_items ti ON ti.transaction_id = t.id
-    JOIN products p ON p.id = ti.product_id
+
+    LEFT JOIN parties pr
+      ON pr.id = t.party_id
+
+    JOIN transaction_items ti
+      ON ti.transaction_id = t.id
+
+    JOIN products p
+      ON p.id = ti.product_id
+
+    LEFT JOIN stock_batches sb
+      ON sb.id = ti.batch_id
+
+    LEFT JOIN payment_details pd
+      ON pd.transaction_id = t.id
+
     WHERE t.type = 'sale'
-    GROUP BY t.id
-    ORDER BY t.created_at DESC
-    LIMIT 10
+
+    ORDER BY display_date DESC, t.id DESC
+    LIMIT 50
   ''');
   }
+
+
+
 
 
   /// ===============================
@@ -176,20 +205,49 @@ class DashboardDao {
 
     return db.rawQuery('''
     SELECT
-      t.id AS transaction_id,     -- 🔥 SAME FIX
-      GROUP_CONCAT(p.name) AS product,
-      SUM(ti.quantity) AS quantity,
-      t.total,
-      t.created_at
+      t.id                    AS transaction_id,
+      t.bill_no               AS bill_no,
+      t.total                 AS total,
+      t.created_at            AS created_at,
+
+      pr.name                 AS party_name,   -- supplier
+
+      ti.id                   AS item_id,
+      p.name                  AS product_name,
+      ti.quantity             AS quantity,
+      ti.sale_unit            AS sale_unit,
+      ti.price                AS price,
+
+      sb.container_no         AS container_no,
+
+      COALESCE(pd.payment_date, t.created_at) AS display_date
+
     FROM transactions t
-    JOIN transaction_items ti ON ti.transaction_id = t.id
-    JOIN products p ON p.id = ti.product_id
+
+    LEFT JOIN parties pr
+      ON pr.id = t.party_id
+
+    JOIN transaction_items ti
+      ON ti.transaction_id = t.id
+
+    JOIN products p
+      ON p.id = ti.product_id
+
+    LEFT JOIN stock_batches sb
+      ON sb.source_transaction_id = t.id
+     AND sb.product_id = ti.product_id   -- 🔥 IMPORTANT
+
+    LEFT JOIN payment_details pd
+      ON pd.transaction_id = t.id
+
     WHERE t.type = 'purchase'
-    GROUP BY t.id
-    ORDER BY t.created_at DESC
-    LIMIT 10
+
+    ORDER BY display_date DESC, t.id DESC
+    LIMIT 50
   ''');
   }
+
+
 
 
   static Future<void> deleteTransaction(int transactionId) async {
@@ -340,6 +398,41 @@ class DashboardDao {
       );
     });
   }
+
+
+  static Future<List<Map<String, dynamic>>> recentSalesDetailed() async {
+    final db = await DatabaseHelper.instance.database;
+
+    return db.rawQuery('''
+    SELECT
+      t.id                AS transaction_id,
+      t.bill_no,
+      t.total,
+      COALESCE(pd.payment_date, t.created_at) AS display_date,
+      pa.name             AS party_name,
+
+      ti.id               AS item_id,
+      p.name              AS product_name,
+      ti.quantity,
+      ti.sale_unit,
+      ti.price,
+
+      sb.container_no     AS container_no,
+      sb.batch_no         AS batch_no
+
+    FROM transactions t
+    JOIN transaction_items ti ON ti.transaction_id = t.id
+    JOIN products p ON p.id = ti.product_id
+    LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
+    LEFT JOIN payment_details pd ON pd.transaction_id = t.id
+    LEFT JOIN parties pa ON pa.id = t.party_id
+
+    WHERE t.type = 'sale'
+    ORDER BY display_date DESC, t.id DESC
+    LIMIT 30
+  ''');
+  }
+
 
 
 

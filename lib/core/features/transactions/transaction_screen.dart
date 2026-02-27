@@ -68,6 +68,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Future<void> _loadBaseData() async {
     products = await ProductDao.getAll(businessId: currentBusinessId);
     await _loadParties();
+    if (flow == CashFlow.cashIn) {
+      billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
+    }
+
     setState(() {});
   }
 
@@ -313,25 +317,46 @@ class _TransactionScreenState extends State<TransactionScreen> {
     // =========================
     // PURCHASE VALIDATION (🔥 MUST BE FIRST)
     // =========================
-    if (flow == CashFlow.cashOut) {
-      final billNo = billNoCtrl.text.trim();
-
-      // if (billNo.isEmpty) {
-      //   _msg('Bill number is required for purchase');
-      //   return;
-      // }
-
-      final exists = await StockBatchDao.batchExists(billNo);
-      if (exists) {
-        _msg('This bill number already exists');
-        return;
-      }
-    }
+    // if (flow == CashFlow.cashOut) {
+    //   final billNo = billNoCtrl.text.trim();
+    //
+    //   // if (billNo.isEmpty) {
+    //   //   _msg('Bill number is required for purchase');
+    //   //   return;
+    //   // }
+    //
+    //   final exists = await StockBatchDao.batchExists(billNo);
+    //   print('-------------');
+    //   print(billNo);
+    //   print('-------------');
+    //   if (exists) {
+    //     _msg('This bill number already exists');
+    //     return;
+    //   }
+    // }
 
     // =========================
     // SALE → CHECK STOCK
     // =========================
     if (flow == CashFlow.cashIn) {
+
+
+      final billNo = billNoCtrl.text.trim();
+
+      if (billNo.isEmpty) {
+        _msg('Bill number is required');
+        return;
+      }
+
+      final exists = await TransactionDao.billExists(
+        billNo: billNo,
+        type: 'sale',
+      );
+
+      if (exists) {
+        _msg('This bill number already exists');
+        return;
+      }
       for (final i in items) {
         final stock = await StockBatchDao.getTotalStock(
           productId: i.productId!,
@@ -627,6 +652,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
     onPressed: (i) async {
       flow = CashFlow.values[i];
       await _loadParties();
+      if (flow == CashFlow.cashIn) {
+        billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
+      } else {
+        billNoCtrl.clear();
+      }
       setState(() {});
     },
     children: const [
@@ -638,18 +668,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget _partySelector() => Row(
     children: [
       Expanded(
-        child: DropdownButtonFormField<int>(
-          value: selectedPartyId,
-          decoration: InputDecoration(
-            labelText: flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
-          ),
-          items: parties
-              .map((p) => DropdownMenuItem<int>(
-            value: p['id'],
-            child: Text(p['name']),
-          ))
-              .toList(),
-          onChanged: (v) => setState(() => selectedPartyId = v),
+        child: Autocomplete<Map<String, dynamic>>(
+          optionsBuilder: (TextEditingValue textEditingValue) {
+            if (textEditingValue.text.isEmpty) {
+              return const Iterable<Map<String, dynamic>>.empty();
+            }
+
+            final query = textEditingValue.text.toLowerCase();
+
+            return parties.where((p) {
+              final name = p['name'].toString().toLowerCase();
+              return name.startsWith(query);
+            });
+          },
+          displayStringForOption: (option) => option['name'],
+          onSelected: (option) {
+            selectedPartyId = option['id'];
+          },
+          fieldViewBuilder:
+              (context, controller, focusNode, onEditingComplete) {
+            return TextFormField(
+              controller: controller,
+              focusNode: focusNode,
+              decoration: InputDecoration(
+                labelText:
+                flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
+                suffixIcon: const Icon(Icons.search),
+              ),
+            );
+          },
         ),
       ),
       const SizedBox(width: 8),
@@ -714,27 +761,47 @@ class _TransactionScreenState extends State<TransactionScreen> {
             /// =========================
             /// PRODUCT SELECT
             /// =========================
-            DropdownButtonFormField<int>(
-              value: row.productId,
-              hint: const Text('Product'),
-              items: products
-                  .map((p) => DropdownMenuItem<int>(
-                value: p['id'],
-                child: Text(p['name']),
-              ))
-                  .toList(),
-              onChanged: (v) async {
-                row.productId = v;
+            Autocomplete<Map<String, dynamic>>(
+              optionsBuilder: (TextEditingValue textEditingValue) {
+                if (textEditingValue.text.isEmpty) {
+                  return const Iterable<Map<String, dynamic>>.empty();
+                }
+
+                final query = textEditingValue.text.toLowerCase();
+
+                return products.where((p) {
+                  final name = p['name'].toString().toLowerCase();
+                  return name.startsWith(query);
+                });
+              },
+              displayStringForOption: (option) => option['name'],
+              onSelected: (option) async {
+                row.productId = option['id'];
+                row.baseUnit = option['unit'];
+
                 row.supplierId = null;
                 row.batchId = null;
                 row.batches.clear();
 
-                if (flow == CashFlow.cashIn && v != null) {
+                if (flow == CashFlow.cashIn) {
                   row.suppliers =
-                  await StockBatchDao.getSuppliersByProduct(productId: v);
+                  await StockBatchDao.getSuppliersByProduct(
+                    productId: row.productId!,
+                  );
                 }
 
                 setState(() {});
+              },
+              fieldViewBuilder:
+                  (context, controller, focusNode, onEditingComplete) {
+                return TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  decoration: const InputDecoration(
+                    labelText: 'Product',
+                    suffixIcon: Icon(Icons.search),
+                  ),
+                );
               },
             ),
 

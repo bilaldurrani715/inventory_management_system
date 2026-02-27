@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../database/party_dao.dart';
+import '../../database/user_dao.dart';
 import '../routes/app_routes.dart';
 import '../widgets/sidebar.dart';
 
@@ -29,6 +30,73 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
   /// 🔥 NEW: stock summary per product
   List<Map<String, dynamic>> productStockSummary = [];
+
+  Future<void> _deleteAllCashEntries() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Delete ALL Cash Entries'),
+        content: const Text(
+          'This will permanently delete ALL cash received/paid entries '
+              'for this party.\n\n'
+              'Bills and products will remain, but outstanding will reset.\n\n'
+              'This action CANNOT be undone.\n\n'
+              'Are you absolutely sure?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('DELETE ALL'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    await PartyDao.deleteAllCashForParty(party!['id']);
+
+    loading = true;
+    await _load();
+  }
+
+  Future<void> _deleteSingleCashEntry(int transactionId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Delete Cash Entry'),
+        content: const Text(
+          'This will delete this cash entry only.\n'
+              'This action cannot be undone.\n\n'
+              'Do you want to continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    await PartyDao.deleteCashEntryByTransaction(transactionId);
+
+    loading = true;
+    await _load();
+  }
+
 
   Future<void> _showEditPartyDialog() async {
     final formKey = GlobalKey<FormState>();
@@ -125,6 +193,174 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       ),
     );
   }
+
+  Future<bool> _confirmDeleteWithPin(BuildContext context) async {
+    final pinCtrl = TextEditingController();
+    bool verified = false;
+
+    final hasPin = await UserDao.hasPin();
+    if (!hasPin) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PIN is not set')),
+      );
+      return false;
+    }
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: const Text('Confirm Delete'),
+        content: TextField(
+          controller: pinCtrl,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Enter PIN'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              final ok = await UserDao.login(pinCtrl.text.trim());
+              if (ok) {
+                verified = true;
+                Navigator.pop(context);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Invalid PIN')),
+                );
+              }
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    return verified;
+  }
+
+
+  Future<void> _showEditProductDialog(
+      Map<String, dynamic> row) async {
+    final formKey = GlobalKey<FormState>();
+
+    final qtyCtrl =
+    TextEditingController(text: row['quantity'].toString());
+    final priceCtrl =
+    TextEditingController(text: row['price'].toString());
+
+    final oldQty = (row['quantity'] as num).toDouble();
+    final transactionId = row['id'];
+    final productId = row['product_id'];
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Edit Sale'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: qtyCtrl,
+                keyboardType: TextInputType.number,
+                decoration:
+                const InputDecoration(labelText: 'Quantity'),
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Enter qty';
+                  if (double.tryParse(v) == null)
+                    return 'Invalid number';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: priceCtrl,
+                keyboardType: TextInputType.number,
+                decoration:
+                const InputDecoration(labelText: 'Price'),
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Enter price';
+                  if (double.tryParse(v) == null)
+                    return 'Invalid number';
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Save'),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              final newQty =
+              double.parse(qtyCtrl.text.trim());
+              final newPrice =
+              double.parse(priceCtrl.text.trim());
+
+              await PartyDao.updateProductTransaction(
+                transactionId: transactionId,
+                productId: productId,
+                oldQty: oldQty,
+                newQty: newQty,
+                newPrice: newPrice,
+              );
+
+              Navigator.pop(context);
+
+              loading = true;
+              await _load();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteProductTransaction(
+      int transactionId,
+      int productId,
+      double qty,
+      ) async {
+    final ok = await _confirmDeleteWithPin(context);
+    if (!ok) return;
+
+    final canDelete =
+    await PartyDao.canDeleteProductTransaction(
+        transactionId);
+
+    if (!canDelete) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Cannot delete. Product already used/sold.'),
+        ),
+      );
+      return;
+    }
+
+    await PartyDao.deleteProductTransaction(
+      transactionId: transactionId,
+      productId: productId,
+      qty: qty,
+    );
+
+    loading = true;
+    await _load();
+  }
+
 
   @override
   void didChangeDependencies() {
@@ -334,71 +570,99 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       return const Center(child: Text('No cash entries'));
     }
 
-    return _ledgerTableContainer(
-      context,
-      child: DataTable(
-        columnSpacing: 24,
-        columns: const [
-          DataColumn(label: Text('DATE')),
-          DataColumn(label: Text('MODE')),
-          DataColumn(label: Text('DETAIL')),
-          DataColumn(label: Text('AMOUNT')),
-        ],
-        rows: cashRows.map((r) {
-          final amount = (r['cash_amount'] as num).toDouble();
-          final isIn = r['cash_type'] == 'in';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        /// 🔥 DELETE ALL BUTTON
+        TextButton.icon(
+          icon: const Icon(Icons.delete_forever, color: Colors.red),
+          label: const Text(
+            'Delete All Cash Entries',
+            style: TextStyle(color: Colors.red),
+          ),
+          onPressed: _deleteAllCashEntries,
+        ),
 
-          final String paymentType = (r['payment_type'] ?? 'cash').toString();
-
-          /// 🔥 BUILD DETAIL TEXT (NOT HARDCODED)
-          String detail;
-          if (paymentType == 'cash') {
-            detail = 'Cash';
-          } else {
-            final bank = r['bank_name'];
-            final account = r['account'];
-            final ref = r['transaction_ref'];
-
-            final parts = <String>[];
-
-            if (bank != null && bank.toString().isNotEmpty) {
-              parts.add(bank.toString());
-            }
-            if (account != null && account.toString().isNotEmpty) {
-              parts.add('Acc: $account');
-            }
-            if (ref != null && ref.toString().isNotEmpty) {
-              parts.add('Ref: $ref');
-            }
-
-            detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
-          }
-
-          return DataRow(
-            cells: [
-              DataCell(
-                Text(
-                  (r['payment_date'] ?? r['created_at'])
-                      .toString()
-                      .split('T')
-                      .first,
-                ),
-              ),
-              DataCell(Text(paymentType.toUpperCase())),
-              DataCell(Text(detail)),
-              DataCell(
-                Text(
-                  'Rs ${amount.toStringAsFixed(0)}',
-                  style: TextStyle(
-                    color: isIn ? Colors.green : Colors.red,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+        const SizedBox(height: 8),
+        _ledgerTableContainer(
+          context,
+          child: DataTable(
+            columnSpacing: 24,
+            columns: const [
+              DataColumn(label: Text('DATE')),
+              DataColumn(label: Text('MODE')),
+              DataColumn(label: Text('BILL')),
+              DataColumn(label: Text('DETAIL')),
+              DataColumn(label: Text('AMOUNT')),
+              DataColumn(label: Text('ACTION')), // 🔥 NEW
             ],
-          );
-        }).toList(),
-      ),
+            rows: cashRows.map((r) {
+              final amount = (r['cash_amount'] as num).toDouble();
+              final isIn = r['cash_type'] == 'in';
+              final paymentType = (r['payment_type'] ?? 'cash').toString();
+
+              // 🔥 Settlement = editable/deletable
+              final bool isSettlement = (r['total'] ?? 0) == 0;
+              final int transactionId = r['id'];
+
+              String detail;
+              if (paymentType == 'cash') {
+                detail = 'Cash';
+              } else {
+                final parts = <String>[];
+                if (r['bank_name'] != null) parts.add(r['bank_name']);
+                if (r['account'] != null) parts.add('Acc: ${r['account']}');
+                if (r['transaction_ref'] != null) parts.add('Ref: ${r['transaction_ref']}');
+                detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
+              }
+
+              return DataRow(
+                cells: [
+                  DataCell(Text(
+                    (r['payment_date'] ?? r['created_at'])
+                        .toString()
+                        .split('T')
+                        .first,
+                  )),
+                  DataCell(Text(paymentType.toUpperCase())),
+                  DataCell(Text(r['bill_no'] ?? '-')),
+                  DataCell(Text(detail)),
+                  DataCell(
+                    Text(
+                      'Rs ${amount.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: isIn ? Colors.green : Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+
+                  /// 🔥 ACTION
+                  DataCell(
+                    isSettlement
+                        ? IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      tooltip: 'Delete entry',
+                      onPressed: () async {
+                        final ok = await _confirmDeleteWithPin(context);
+                        if (!ok) return;
+
+                        await _deleteSingleCashEntry(transactionId);
+                      },
+
+                    )
+                        : const Text(
+                      '-',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                ],
+              );
+            }).toList(),
+
+          ),
+        ),
+      ],
     );
   }
 
@@ -514,11 +778,16 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         columnSpacing: 24,
         columns: const [
           DataColumn(label: Text('PRODUCT')),
+          DataColumn(label: Text('BILL')),
           DataColumn(label: Text('SOLD QTY')),
           DataColumn(label: Text('UNIT PRICE')),
           DataColumn(label: Text('TOTAL')),
+          DataColumn(label: Text('ACTION')), // ✅ NEW
         ],
         rows: productRows.map((r) {
+          final int transactionId = r['transaction_item_id'];
+          final int productId = r['product_id'];
+
           final qty = (r['quantity'] as num).toDouble();
           final price = (r['price'] as num).toDouble();
           final total = qty * price;
@@ -526,12 +795,46 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
           return DataRow(
             cells: [
               DataCell(Text(r['product_name'])),
+
+              DataCell(
+                Text(
+                  r['bill_no'] != null ? '${r['bill_no']}' : '-',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+
               DataCell(Text(qty.toStringAsFixed(2))),
               DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
+
               DataCell(
                 Text(
                   'Rs ${total.toStringAsFixed(0)}',
                   style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+
+              /// ✅ ACTION COLUMN
+              DataCell(
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, size: 20),
+                      tooltip: 'Edit',
+                      onPressed: () =>
+                          _showEditProductDialog(r),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete,
+                          size: 20, color: Colors.red),
+                      tooltip: 'Delete',
+                      onPressed: () =>
+                          _deleteProductTransaction(
+                            transactionId,
+                            productId,
+                            qty,
+                          ),
+                    ),
+                  ],
                 ),
               ),
             ],

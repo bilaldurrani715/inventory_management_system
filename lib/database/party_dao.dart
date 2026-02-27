@@ -77,20 +77,22 @@ class PartyDao {
     // PRODUCT LEDGER (NO CASH JOIN)
     // -------------------------
     final products = await db.rawQuery('''
-    SELECT
-      t.id,
-      t.type,
-      t.bill_no,
-      t.created_at,
-      ti.quantity,
-      ti.price,
-      p.name AS product_name
-    FROM transactions t
-    JOIN transaction_items ti ON ti.transaction_id = t.id
-    JOIN products p ON p.id = ti.product_id
-    WHERE t.party_id = ?
-    ORDER BY t.created_at ASC
-  ''', [partyId]);
+  SELECT
+    ti.id AS transaction_item_id,
+    ti.product_id,
+    t.id AS transaction_id,
+    t.type,
+    t.bill_no,
+    t.created_at,
+    ti.quantity,
+    ti.price,
+    p.name AS product_name
+  FROM transactions t
+  JOIN transaction_items ti ON ti.transaction_id = t.id
+  JOIN products p ON p.id = ti.product_id
+  WHERE t.party_id = ?
+  ORDER BY t.created_at ASC
+''', [partyId]);
 
     // -------------------------
     // CASH LEDGER (NO ITEM JOIN)
@@ -119,6 +121,66 @@ class PartyDao {
       'cash': cash,
     };
   }
+
+  static Future<void> deleteAllCashForParty(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    // 1️⃣ Find all settlement transactions (total = 0)
+    final txs = await db.rawQuery('''
+    SELECT t.id
+    FROM transactions t
+    JOIN cash_entries c ON c.transaction_id = t.id
+    WHERE t.party_id = ?
+  ''', [partyId]);
+
+    for (final row in txs) {
+      final txId = row['id'];
+
+      await db.delete(
+        'cash_entries',
+        where: 'transaction_id = ?',
+        whereArgs: [txId],
+      );
+
+      await db.delete(
+        'payment_details',
+        where: 'transaction_id = ?',
+        whereArgs: [txId],
+      );
+
+      // 🔥 Only delete settlement transactions
+      await db.delete(
+        'transactions',
+        where: 'id = ? AND total = 0',
+        whereArgs: [txId],
+      );
+    }
+  }
+
+
+  static Future<void> deleteCashEntryByTransaction(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.delete(
+      'cash_entries',
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+    );
+
+    await db.delete(
+      'payment_details',
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+    );
+
+    // 🔥 Only settlement transaction
+    await db.delete(
+      'transactions',
+      where: 'id = ? AND total = 0',
+      whereArgs: [transactionId],
+    );
+  }
+
 
 
   static Future<Map<String, dynamic>?> getById(int partyId) async {
@@ -206,7 +268,86 @@ class PartyDao {
   }
 
 
+  static Future<void> updateProductTransaction({
+    required int transactionId,
+    required int productId,
+    required double oldQty,
+    required double newQty,
+    required double newPrice,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
 
+    await db.transaction((txn) async {
+      final diff = newQty - oldQty;
+
+      // Update transaction
+      await txn.update(
+        'transaction_items',
+        {
+          'quantity': newQty,
+          'price': newPrice,
+        },
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+
+      // Adjust stock
+      await txn.rawUpdate(
+        '''
+      UPDATE products
+      SET stock = stock - ?
+      WHERE id = ?
+      ''',
+        [diff, productId],
+      );
+    });
+  }
+
+
+  static Future<bool> canDeleteProductTransaction(
+      int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final result = await db.rawQuery(
+      '''
+    SELECT COUNT(*) as cnt
+    FROM sale_links
+    WHERE source_transaction_id = ?
+    ''',
+      [transactionId],
+    );
+
+    return (result.first['cnt'] as int) == 0;
+  }
+
+
+
+  static Future<void> deleteProductTransaction({
+    required int transactionId,
+    required int productId,
+    required double qty,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      // Restore stock
+      await txn.rawUpdate(
+        '''
+      UPDATE products
+      SET stock = stock + ?
+      WHERE id = ?
+      ''',
+        [qty, productId],
+      );
+
+      // Delete item
+      await txn.delete(
+        'transaction_items',
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+    });
+  }
 
 
 
@@ -263,21 +404,24 @@ class PartyDao {
     required int partyId,
     required double amount,
     required bool isCustomer,
-    required String paymentType, // 'cash' | 'bank'
+    required String paymentType,
     DateTime? paymentDate,
     String? bankName,
     String? account,
     String? ref,
+
+    String? billNo, // 🔥 ADD THIS (OPTIONAL)
   }) async {
     final db = await DatabaseHelper.instance.database;
 
     final now = DateTime.now().toIso8601String();
 
-    // 1️⃣ Create settlement transaction (NO ITEMS)
+    // 1️⃣ Create settlement transaction
     final txId = await db.insert('transactions', {
       'party_id': partyId,
-      'type': isCustomer ? 'sale' : 'purchase',
+      'type': 'cash', // ✅ THIS IS IMPORTANT
       'total': 0,
+      'bill_no': billNo, // 🔥 LINK TO ORIGINAL BILL
       'created_at': now,
     });
 
@@ -289,17 +433,19 @@ class PartyDao {
       'created_at': now,
     });
 
-    // 3️⃣ Payment details (audit)
+    // 3️⃣ Payment details
     await db.insert('payment_details', {
       'transaction_id': txId,
       'payment_type': paymentType,
       'bank_name': paymentType == 'bank' ? bankName : null,
       'account': paymentType == 'bank' ? account : null,
       'transaction_ref': paymentType == 'bank' ? ref : null,
-      'payment_date': (paymentDate ?? DateTime.now()).toIso8601String(),
+      'payment_date':
+      (paymentDate ?? DateTime.now()).toIso8601String(),
       'created_at': now,
     });
   }
+
 
 
 
@@ -390,6 +536,31 @@ class PartyDao {
       'cash': cash,
       'balance': total - cash,
     };
+  }
+
+
+
+  static Future<List<Map<String, dynamic>>> getPendingBills(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    return db.rawQuery('''
+    SELECT
+      t.bill_no,
+      IFNULL(SUM(t.total), 0) -
+      IFNULL((
+        SELECT SUM(c.amount)
+        FROM cash_entries c
+        JOIN transactions ct ON ct.id = c.transaction_id
+        WHERE ct.bill_no = t.bill_no
+      ), 0) AS pending
+    FROM transactions t
+    WHERE t.party_id = ?
+      AND t.bill_no IS NOT NULL
+      AND t.type IN ('sale','purchase')
+    GROUP BY t.bill_no
+    HAVING pending > 0
+    ORDER BY t.created_at
+  ''', [partyId]);
   }
 
 
