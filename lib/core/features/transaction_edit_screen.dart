@@ -125,6 +125,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     if (!await _confirmPin()) return;
 
     try {
+      if (items.isEmpty) {
+        throw Exception('At least one item is required');
+      }
       final newItems = items.map((e) {
         if (e.productId == null) {
           throw Exception('Product not selected');
@@ -153,7 +156,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         newItems: newItems,
         newTotal: newTotal,
         newBillNo: billNoCtrl.text.trim(),
-        newPartyId: selectedPartyId,
+        newPartyId: selectedPartyId!,
       );
 
       if (!mounted) return;
@@ -249,7 +252,38 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                   const SizedBox(height: 16),
 
-                  ...items.map(_itemRow),
+                  ...items.map(
+                        (row) => KeyedSubtree(
+                      key: ValueKey(row),
+                      child: _itemRow(row),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Item'),
+                      onPressed: () {
+                        setState(() {
+                          items.add(
+                            EditItemRow(
+                              itemId: null, // NEW ITEM
+                              productId: null,
+                              batchId: null,
+                              saleQty: 0,
+                              baseQty: 0,
+                              price: 0,
+                              saleUnit: '',
+                              baseUnit: '',
+                            ),
+                          );
+                        });
+                      },
+                    ),
+                  ),
 
                   const SizedBox(height: 24),
 
@@ -267,12 +301,26 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   }
 
   Widget _itemRow(EditItemRow row) {
+
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.red),
+                tooltip: 'Remove Item',
+                onPressed: () {
+                  setState(() {
+                    row.dispose();
+                    items.remove(row);
+                  });
+                },
+              ),
+            ),
             /// PRODUCT
             DropdownButtonFormField<int>(
               value: row.productId,
@@ -309,8 +357,15 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   }
 
                   final batches = snapshot.data!;
+                  final validBatchIds = batches.map((b) => b['id'] as int).toSet();
+
+                  final safeValue =
+                  validBatchIds.contains(row.batchId)
+                      ? row.batchId
+                      : null;
+
                   return DropdownButtonFormField<int>(
-                    value: row.batchId,
+                    value: safeValue,
                     items: batches
                         .map((b) => DropdownMenuItem<int>(
                       value: b['id'],

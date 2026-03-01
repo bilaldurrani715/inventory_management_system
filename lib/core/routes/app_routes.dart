@@ -12,6 +12,7 @@ import '../features/party_ledger_screen.dart';
 import '../features/cash_book_screen.dart';
 import '../features/reports/cash_flow_report_screen.dart';
 import '../features/reports/party_outstanding_report_screen.dart';
+import '../features/reports/party_statement_screen.dart';
 import '../features/reports/reports_home_screen.dart';
 
 import '../features/reports/sales_vs_purchase_report_screen.dart';
@@ -46,6 +47,7 @@ class AppRoutes {
   // app_routes.dart
   static const reservedSales = '/reserved-sales';
   static const directSales = '/direct-sales';
+  static const partyStatementReport = '/party-statement-screen';
 
   // ==========================
   // ROUTE MAP (NO PROVIDERS)
@@ -67,6 +69,7 @@ class AppRoutes {
     transactionEdit: (_) => const TransactionEditScreen(),
     directSales: (_) => const DirectSalesDashboardScreen(),
     reservedSales: (_) => const ReservedSalesScreen(),
+    partyStatementReport: (_)=> const PartyStatementScreen(),
 
   };
 

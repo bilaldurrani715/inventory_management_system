@@ -34,6 +34,184 @@ class TransactionDao {
   }
 
 
+  Future<List<Map<String, dynamic>>> fetchInvoiceItemsFromBatch(
+      int transactionId) async {
+
+    final db = await DatabaseHelper.instance.database;
+
+    final result = await db.rawQuery('''
+    SELECT 
+      ti.quantity,
+      ti.price,
+      p.name as product_name,
+      sb.container_no,
+      sb.purchase_rate,
+      sb.supplier_id
+    FROM transaction_items ti
+    LEFT JOIN products p ON p.id = ti.product_id
+    LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
+    WHERE ti.transaction_id = ?
+  ''', [transactionId]);
+
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchBills({
+    required int partyId,
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    String where = 'party_id = ?';
+    List<dynamic> args = [partyId];
+
+    if (fromDate != null && toDate != null) {
+      where += ' AND date(created_at) BETWEEN date(?) AND date(?)';
+      args.addAll([fromDate, toDate]);
+    }
+
+    return await db.rawQuery('''
+    SELECT 
+      id,
+      bill_no,
+      type,
+      total,
+      created_at
+    FROM transactions
+    WHERE $where
+    ORDER BY datetime(created_at) ASC
+  ''', args);
+  }
+
+
+  Future<List<Map<String, dynamic>>> fetchBillItems(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    return await db.rawQuery('''
+    SELECT 
+      p.name as product_name,
+      i.quantity,
+      i.price,
+      sb.container_no
+    FROM transaction_items i
+    LEFT JOIN products p ON p.id = i.product_id
+    LEFT JOIN stock_batches sb ON sb.id = i.batch_id
+    WHERE i.transaction_id = ?
+  ''', [transactionId]);
+  }
+
+
+
+  Future<Map<String, dynamic>?> fetchPaymentDetail(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final result = await db.query(
+      'payment_details',
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+
+    if (result.isEmpty) return null;
+
+    return result.first;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPartyLedger({
+    required int partyId,
+    required String partyType,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    // 🔹 Only REAL invoices (sale / purchase)
+    final tx = await db.rawQuery('''
+    SELECT 
+      id,
+      bill_no,
+      type,
+      total,
+      created_at,
+      'transaction' as entry_type
+    FROM transactions
+    WHERE party_id = ?
+      AND type IN ('sale','purchase')
+  ''', [partyId]);
+
+    // 🔹 Payments only from cash_entries
+    final cash = await db.rawQuery('''
+  SELECT 
+    ce.transaction_id as id,
+    t.bill_no,
+    ce.type,
+    ce.amount as total,
+    ce.created_at,
+
+    pd.payment_type,
+    pd.bank_name,
+    pd.account,
+    pd.transaction_ref,
+    pd.payment_date,
+
+    'cash' as entry_type
+
+  FROM cash_entries ce
+  LEFT JOIN transactions t 
+    ON t.id = ce.transaction_id
+
+  LEFT JOIN payment_details pd 
+    ON pd.transaction_id = ce.transaction_id
+
+  WHERE t.party_id = ?
+''', [partyId]);
+
+    final combined = [...tx, ...cash];
+
+    combined.sort((a, b) {
+      final aDate = DateTime.parse(a['created_at'] as String);
+      final bDate = DateTime.parse(b['created_at'] as String);
+      return aDate.compareTo(bDate);
+    });
+
+    return combined;
+  }
+
+
+  Future<List<Map<String, dynamic>>> fetchLedger({
+    required int partyId,
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    String where = 't.party_id = ?';
+    List<dynamic> args = [partyId];
+
+    if (fromDate != null && toDate != null) {
+      where += ' AND date(t.created_at) BETWEEN date(?) AND date(?)';
+      args.addAll([fromDate, toDate]);
+    }
+
+    return await db.rawQuery('''
+    SELECT 
+      t.id,
+      t.type,
+      t.total,
+      t.bill_no,
+      t.created_at,
+      t.sale_mode,
+      t.sale_status,
+      i.quantity,
+      i.price,
+      p.name as product_name
+    FROM transactions t
+    LEFT JOIN transaction_items i ON t.id = i.transaction_id
+    LEFT JOIN products p ON p.id = i.product_id
+    WHERE $where
+    ORDER BY datetime(t.created_at) ASC
+  ''', args);
+  }
+
   /// ==============================
   /// ADD TRANSACTION ITEM
   /// ==============================
@@ -448,4 +626,17 @@ class TransactionDao {
     });
   }
 
+
+  static Future<String> getNextPurchaseBillNo() async {
+    final db = await DatabaseHelper.instance.database;
+
+    final result = await db.rawQuery('''
+    SELECT MAX(CAST(bill_no AS INTEGER)) as max_no
+    FROM transactions
+    WHERE type = 'purchase'
+  ''');
+
+    final maxNo = result.first['max_no'] as int?;
+    return ((maxNo ?? 0) + 1).toString();
+  }
 }

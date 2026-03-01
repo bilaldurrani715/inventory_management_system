@@ -725,16 +725,62 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     return Column(
                       children: batches.map((b) {
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            'Batch: ${b['container_no'] ?? '-'}',
-                            style: const TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          subtitle: Text(
-                            'Purchased: ${b['purchased']}   '
-                                'Sold: ${b['sold']}   '
-                                'Remaining: ${b['remaining']}',
+                        final int transactionId =
+                        b['source_transaction_id'] as int;
+                        final double purchased =
+                            (b['purchased'] as num?)?.toDouble() ?? 0;
+                        final double sold =
+                            (b['sold'] as num?)?.toDouble() ?? 0;
+                        final double remaining =
+                            (b['remaining'] as num?)?.toDouble() ?? 0;
+                        final double rate =
+                            (b['purchase_rate'] as num?)?.toDouble() ?? 0;
+
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          child: ListTile(
+                            title: Text(
+                              'Container: ${b['container_no'] ?? '-'}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              'Purchased: $purchased   '
+                                  'Sold: $sold   '
+                                  'Remaining: $remaining   '
+                                  'Rate: Rs ${rate.toStringAsFixed(0)}',
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                /// EDIT
+                                IconButton(
+                                  icon: const Icon(Icons.edit, size: 20),
+                                  tooltip: 'Edit Purchase',
+                                  onPressed: () async {
+                                    await Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.transactionEdit,
+                                      arguments: transactionId,
+                                    );
+
+                                    setState(() => loading = true);
+                                    await _load();
+                                  },
+                                ),
+
+                                // /// DELETE
+                                // IconButton(
+                                //   icon: const Icon(
+                                //     Icons.delete,
+                                //     size: 20,
+                                //     color: Colors.red,
+                                //   ),
+                                //   tooltip: 'Delete Purchase',
+                                //   onPressed: () =>
+                                //       _deleteTransaction(transactionId),
+                                // ),
+                              ],
+                            ),
                           ),
                         );
                       }).toList(),

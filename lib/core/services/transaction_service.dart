@@ -8,7 +8,7 @@ class TransactionService {
     required List<Map<String, dynamic>> newItems,
     required double newTotal,
     required String? newBillNo,
-    required int? newPartyId,
+    required int newPartyId,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -37,102 +37,102 @@ class TransactionService {
       );
 
       /// ===============================
-      /// SALE UPDATE LOGIC
+      /// 1️⃣ SALE → Reverse FIFO
       /// ===============================
       if (isSale) {
-        // 1️⃣ Reverse FIFO
         for (final item in oldItems) {
           final productId = item['product_id'] as int;
-          final baseQty = (item['base_quantity'] as num).toDouble();
+          final baseQty =
+          (item['base_quantity'] as num).toDouble();
 
-          double remainingToRestore = baseQty;
+          double restoreQty = baseQty;
 
-          while (remainingToRestore > 0) {
-            final batch = await txn.rawQuery(
-              '''
+          while (restoreQty > 0) {
+            final batch = await txn.rawQuery('''
             SELECT id, remaining_qty, received_qty
             FROM stock_batches
             WHERE product_id = ?
               AND remaining_qty < received_qty
             ORDER BY received_at ASC
             LIMIT 1
-          ''',
-              [productId],
-            );
+          ''', [productId]);
 
             if (batch.isEmpty) break;
 
             final batchId = batch.first['id'] as int;
-            final remainingQty = (batch.first['remaining_qty'] as num)
-                .toDouble();
-            final receivedQty = (batch.first['received_qty'] as num).toDouble();
+            final remaining =
+            (batch.first['remaining_qty'] as num).toDouble();
+            final received =
+            (batch.first['received_qty'] as num).toDouble();
 
-            final canRestore = receivedQty - remainingQty;
-            final restoreQty = remainingToRestore > canRestore
-                ? canRestore
-                : remainingToRestore;
+            final canRestore = received - remaining;
+            final restore =
+            restoreQty > canRestore ? canRestore : restoreQty;
 
             await txn.rawUpdate(
               'UPDATE stock_batches SET remaining_qty = remaining_qty + ? WHERE id = ?',
-              [restoreQty, batchId],
+              [restore, batchId],
             );
 
-            remainingToRestore -= restoreQty;
+            restoreQty -= restore;
           }
         }
       }
 
       /// ===============================
-      /// PURCHASE UPDATE LOGIC
+      /// 2️⃣ PURCHASE → Validate & Delete old batches
       /// ===============================
       if (!isSale) {
-        for (final item in oldItems) {
-          final productId = item['product_id'] as int;
+        for (final old in oldItems) {
+          final productId = old['product_id'] as int;
 
           final batch = await txn.query(
             'stock_batches',
-            where: 'source_transaction_id = ? AND product_id = ?',
+            where:
+            'source_transaction_id = ? AND product_id = ?',
             whereArgs: [transactionId, productId],
             limit: 1,
           );
 
-          if (batch.isEmpty) {
-            throw Exception('Batch not found');
-          }
+          if (batch.isEmpty) continue;
 
-          final received = (batch.first['received_qty'] as num).toDouble();
-          final remaining = (batch.first['remaining_qty'] as num).toDouble();
+          final received =
+          (batch.first['received_qty'] as num).toDouble();
+          final remaining =
+          (batch.first['remaining_qty'] as num).toDouble();
 
           final soldQty = received - remaining;
 
           final newItem = newItems.firstWhere(
-            (e) => e['product_id'] == productId,
+                (e) => e['product_id'] == productId,
+            orElse: () => {},
           );
 
-          final newBase = (newItem['base_quantity'] as num).toDouble();
+          if (newItem.isEmpty) {
+            if (soldQty > 0) {
+              throw Exception(
+                  'Cannot remove product. Already sold $soldQty');
+            }
+          } else {
+            final newBase =
+            (newItem['base_quantity'] as num).toDouble();
 
-          if (newBase < soldQty) {
-            throw Exception(
-              'Cannot reduce purchase below sold quantity (${soldQty.toStringAsFixed(2)})',
-            );
+            if (newBase < soldQty) {
+              throw Exception(
+                  'Cannot reduce below sold quantity ($soldQty)');
+            }
           }
-
-          await txn.update(
-            'stock_batches',
-            {
-              'received_qty': newBase,
-              'remaining_qty': newBase - soldQty,
-              'purchase_rate': newItem['price'],
-              'container_no': newBillNo,
-            },
-            where: 'source_transaction_id = ? AND product_id = ?',
-            whereArgs: [transactionId, productId],
-          );
         }
+
+        await txn.delete(
+          'stock_batches',
+          where: 'source_transaction_id = ?',
+          whereArgs: [transactionId],
+        );
       }
 
       /// ===============================
-      /// REVERSE OLD PARTY BALANCE
+      /// 3️⃣ Reverse old party balance
       /// ===============================
       if (oldPartyId != null) {
         await txn.rawUpdate(
@@ -142,7 +142,7 @@ class TransactionService {
       }
 
       /// ===============================
-      /// DELETE OLD ITEMS
+      /// 4️⃣ Delete old items
       /// ===============================
       await txn.delete(
         'transaction_items',
@@ -151,89 +151,92 @@ class TransactionService {
       );
 
       /// ===============================
-      /// INSERT NEW ITEMS
+      /// 5️⃣ Insert new items + stock logic
       /// ===============================
       for (final item in newItems) {
+        final productId = item['product_id'] as int;
+        final baseQty =
+        (item['base_quantity'] as num).toDouble();
+        final price = (item['price'] as num).toDouble();
+
         await txn.insert('transaction_items', {
           'transaction_id': transactionId,
-          'product_id': item['product_id'],
+          'product_id': productId,
           'batch_id': item['batch_id'],
           'quantity': item['quantity'],
-          'base_quantity': item['base_quantity'],
-          'price': item['price'],
+          'base_quantity': baseQty,
+          'price': price,
           'sale_unit': item['sale_unit'],
           'base_unit': item['base_unit'],
         });
 
         if (isSale) {
-          double remainingToDeduct = (item['base_quantity'] as num).toDouble();
-          final productId = item['product_id'] as int;
+          double deductQty = baseQty;
 
-          while (remainingToDeduct > 0) {
-            final batch = await txn.rawQuery(
-              '''
+          while (deductQty > 0) {
+            final batch = await txn.rawQuery('''
             SELECT id, remaining_qty
             FROM stock_batches
             WHERE product_id = ?
               AND remaining_qty > 0
             ORDER BY received_at ASC
             LIMIT 1
-          ''',
-              [productId],
-            );
+          ''', [productId]);
 
             if (batch.isEmpty) {
               throw Exception('Insufficient stock');
             }
 
             final batchId = batch.first['id'] as int;
-            final remainingQty = (batch.first['remaining_qty'] as num)
-                .toDouble();
+            final remaining =
+            (batch.first['remaining_qty'] as num).toDouble();
 
-            final deduct = remainingToDeduct > remainingQty
-                ? remainingQty
-                : remainingToDeduct;
+            final deduct =
+            deductQty > remaining ? remaining : deductQty;
 
             await txn.rawUpdate(
               'UPDATE stock_batches SET remaining_qty = remaining_qty - ? WHERE id = ?',
               [deduct, batchId],
             );
 
-            remainingToDeduct -= deduct;
+            deductQty -= deduct;
           }
+        } else {
+          await txn.insert('stock_batches', {
+            'product_id': productId,
+            'supplier_id': newPartyId,
+            'source_transaction_id': transactionId,
+            'received_qty': baseQty,
+            'remaining_qty': baseQty,
+            'purchase_rate': price,
+            'container_no': newBillNo,
+            'received_at':
+            DateTime.now().toIso8601String(),
+          });
         }
       }
 
       /// ===============================
-      /// UPDATE HEADER
+      /// 6️⃣ Update header
       /// ===============================
       await txn.update(
         'transactions',
-        {'party_id': newPartyId, 'bill_no': newBillNo, 'total': newTotal},
+        {
+          'party_id': newPartyId,
+          'bill_no': newBillNo,
+          'total': newTotal
+        },
         where: 'id = ?',
         whereArgs: [transactionId],
       );
 
-      if (!isSale && newPartyId != null) {
-        await txn.rawUpdate(
-          '''
-    UPDATE stock_batches
-    SET supplier_id = ?
-    WHERE source_transaction_id = ?
-    ''',
-          [newPartyId, transactionId],
-        );
-      }
-
       /// ===============================
-      /// APPLY NEW PARTY BALANCE
+      /// 7️⃣ Apply new balance
       /// ===============================
-      if (newPartyId != null) {
-        await txn.rawUpdate(
-          'UPDATE parties SET balance = balance + ? WHERE id = ?',
-          [newTotal, newPartyId],
-        );
-      }
+      await txn.rawUpdate(
+        'UPDATE parties SET balance = balance + ? WHERE id = ?',
+        [newTotal, newPartyId],
+      );
     });
   }
 

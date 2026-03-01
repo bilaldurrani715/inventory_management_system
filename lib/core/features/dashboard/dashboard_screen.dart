@@ -311,6 +311,7 @@ class _RecentSection extends StatelessWidget {
         rows.isEmpty
             ? const Center(child: Text('No records'))
             : _ExpandableTxList(
+          title: title,
           rows: rows,
           onRefresh: onRefresh,
           isSale: isSale,
@@ -326,11 +327,13 @@ class _ExpandableTxList extends StatelessWidget {
   final List<Map<String, dynamic>> rows;
   final VoidCallback onRefresh;
   final bool isSale;
+  final String title;
 
   const _ExpandableTxList({
     required this.rows,
     required this.onRefresh,
     required this.isSale,
+    required this.title
   });
 
   @override
@@ -361,8 +364,13 @@ class _ExpandableTxList extends StatelessWidget {
                   isSale ? 'Customer' : 'Supplier'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            subtitle: Text(
-              'Bill: ${_s(head['bill_no'])}  •  '
+            subtitle: title != 'Recent Purchases'?
+            Text(
+              'Bill No: ${_s(head['bill_no'])}  •  '
+                  'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
+            )
+            : Text(
+              'Batch No: ${_s(head['bill_no'])}  •  '
                   'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
             ),
             trailing: PopupMenuButton<String>(

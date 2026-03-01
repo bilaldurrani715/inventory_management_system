@@ -68,9 +68,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Future<void> _loadBaseData() async {
     products = await ProductDao.getAll(businessId: currentBusinessId);
     await _loadParties();
-    if (flow == CashFlow.cashIn) {
+
       billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
-    }
+
 
     setState(() {});
   }
@@ -317,23 +317,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
     // =========================
     // PURCHASE VALIDATION (🔥 MUST BE FIRST)
     // =========================
-    // if (flow == CashFlow.cashOut) {
-    //   final billNo = billNoCtrl.text.trim();
-    //
-    //   // if (billNo.isEmpty) {
-    //   //   _msg('Bill number is required for purchase');
-    //   //   return;
-    //   // }
-    //
-    //   final exists = await StockBatchDao.batchExists(billNo);
-    //   print('-------------');
-    //   print(billNo);
-    //   print('-------------');
-    //   if (exists) {
-    //     _msg('This bill number already exists');
-    //     return;
-    //   }
-    // }
+    if (flow == CashFlow.cashOut) {
+      final billNo = billNoCtrl.text.trim();
+
+      if (billNo.isEmpty) {
+        _msg('Batch number is required for purchase');
+        return;
+      }
+
+      final exists = await StockBatchDao.batchExists(billNo);
+
+      if (exists) {
+        _msg('This Batch number already exists');
+        return;
+      }
+    }
 
     // =========================
     // SALE → CHECK STOCK
@@ -348,15 +346,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
         return;
       }
 
-      final exists = await TransactionDao.billExists(
+      final saleExists = await TransactionDao.billExists(
         billNo: billNo,
         type: 'sale',
       );
 
-      if (exists) {
+      if (saleExists) {
         _msg('This bill number already exists');
         return;
       }
+
       for (final i in items) {
         final stock = await StockBatchDao.getTotalStock(
           productId: i.productId!,
@@ -607,10 +606,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         ),
 
                       const SizedBox(height: 16),
-                      if (flow == CashFlow.cashIn)
+                      // if (flow == CashFlow.cashIn)
                       TextField(
                         controller: billNoCtrl,
-                        decoration: const InputDecoration(labelText: 'Bill Number'),
+                        decoration: InputDecoration(
+                            labelText: flow == CashFlow.cashIn
+                                ?'Bill Number'
+                                : 'Batch Number'
+                        ),
                       ),
                       const SizedBox(height: 20),
                       _itemsSection(),
@@ -654,8 +657,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
       await _loadParties();
       if (flow == CashFlow.cashIn) {
         billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
+
       } else {
-        billNoCtrl.clear();
+        billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo();
       }
       setState(() {});
     },

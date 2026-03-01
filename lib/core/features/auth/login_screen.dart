@@ -63,6 +63,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     }
 
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       body: Center(
         child: Container(
@@ -72,7 +74,10 @@ class _LoginScreenState extends State<LoginScreen> {
             color: AppColors.card,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 12),
+              BoxShadow(
+                color: AppColors.border.withOpacity(0.3),
+                blurRadius: 12,
+              ),
             ],
           ),
           child: Column(
@@ -81,15 +86,18 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               Text(
                 hasAccount ? 'Enter PIN' : 'Create PIN',
-                style:
-                const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                style: textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 hasAccount
                     ? 'Enter your 4-digit PIN to login'
                     : 'Create a 4-digit PIN to secure your system',
-                style: const TextStyle(color: AppColors.textLight),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textLight,
+                ),
               ),
               const SizedBox(height: 24),
 
@@ -120,7 +128,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
               if (error != null) ...[
                 const SizedBox(height: 12),
-                Text(error!, style: const TextStyle(color: Colors.red)),
+                Text(
+                  error!,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
               ],
 
               const SizedBox(height: 24),
@@ -130,16 +143,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 height: 52,
                 child: ElevatedButton(
                   onPressed: _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
                   child: Text(
                     hasAccount ? 'Login' : 'Register',
-                    style:
-                    const TextStyle(fontSize: 16, color: Colors.white),
+                    style: const TextStyle(fontSize: 16),
                   ),
                 ),
               ),

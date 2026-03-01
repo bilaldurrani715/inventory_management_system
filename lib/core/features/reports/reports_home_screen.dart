@@ -103,6 +103,14 @@ class ReportsHomeScreen extends StatelessWidget {
       subtitle: 'Debit & credit verification',
       route: AppRoutes.trialBalanceReport,
     ),
+
+    _tile(
+      context: context,
+      icon: Icons.group,
+      title: 'Party Ledger',
+      subtitle: 'Customer & Supplier full history',
+      route: AppRoutes.partyStatementReport,
+    ),
     // _tile(
     //   context: context,
     //   icon: Icons.group,

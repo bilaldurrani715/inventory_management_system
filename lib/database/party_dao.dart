@@ -13,6 +13,14 @@ class PartyDao {
     );
   }
 
+  Future<List<Map<String, dynamic>>> fetchAll() async {
+    final db = await DatabaseHelper.instance.database;
+    return await db.query(
+      'parties',
+      orderBy: 'name ASC',
+    );
+  }
+
   static Future<int> insertParty({
     required int businessId,
     required String name,
@@ -256,14 +264,23 @@ class PartyDao {
 
     return db.rawQuery('''
     SELECT
-      sb.container_no,
+      sb.id,
+      sb.product_id,
+      sb.source_transaction_id,
       sb.received_qty AS purchased,
       (sb.received_qty - sb.remaining_qty) AS sold,
-      sb.remaining_qty AS remaining
+      sb.remaining_qty AS remaining,
+      sb.purchase_rate,
+      t.bill_no AS container_no
+
     FROM stock_batches sb
+    JOIN transactions t 
+      ON t.id = sb.source_transaction_id
+
     WHERE sb.supplier_id = ?
       AND sb.product_id = ?
-    ORDER BY sb.received_at
+
+    ORDER BY sb.received_at ASC
   ''', [supplierId, productId]);
   }
 
