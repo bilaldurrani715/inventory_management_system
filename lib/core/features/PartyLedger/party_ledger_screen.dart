@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../../database/party_dao.dart';
-import '../../database/user_dao.dart';
-import '../routes/app_routes.dart';
-import '../services/transaction_service.dart';
-import '../widgets/sidebar.dart';
+import '../../../../database/party_dao.dart';
+import '../../../database/user_dao.dart';
+import '../../routes/app_routes.dart';
+import '../../services/transaction_service.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/dialogs/app_confirm_dialog.dart';
+import '../../widgets/dialogs/app_pin_dialog.dart';
+import '../../widgets/sidebar.dart';
 
 class PartyLedgerScreen extends StatefulWidget {
   const PartyLedgerScreen({super.key});
@@ -33,32 +37,16 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   List<Map<String, dynamic>> productStockSummary = [];
 
   Future<void> _deleteAllCashEntries() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Delete ALL Cash Entries'),
-        content: const Text(
-          'This will permanently delete ALL cash received/paid entries '
-              'for this party.\n\n'
-              'Bills and products will remain, but outstanding will reset.\n\n'
-              'This action CANNOT be undone.\n\n'
-              'Are you absolutely sure?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('DELETE ALL'),
-          ),
-        ],
-      ),
+    final confirm = await AppConfirmDialog.danger(
+      context,
+      title: 'Delete ALL Cash Entries',
+      message:
+      'This will permanently delete ALL cash entries.\n\n'
+          'This action CANNOT be undone.\n\n'
+          'Are you sure?',
     );
 
-    if (confirm != true) return;
+    if (!confirm) return;
 
     await PartyDao.deleteAllCashForParty(party!['id']);
 
@@ -67,37 +55,21 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _deleteSingleCashEntry(int transactionId) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Delete Cash Entry'),
-        content: const Text(
-          'This will delete this cash entry only.\n'
-              'This action cannot be undone.\n\n'
-              'Do you want to continue?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirm = await AppConfirmDialog.danger(
+      context,
+      title: 'Delete Cash Entry',
+      message:
+      'This will delete this entry.\n'
+          'This action cannot be undone.',
     );
 
-    if (confirm != true) return;
+    if (!confirm) return;
 
     await PartyDao.deleteCashEntryByTransaction(transactionId);
 
     loading = true;
     await _load();
   }
-
 
   Future<void> _showEditPartyDialog() async {
     final formKey = GlobalKey<FormState>();
@@ -195,143 +167,12 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
   }
 
-  Future<bool> _confirmDeleteWithPin(BuildContext context) async {
-    final pinCtrl = TextEditingController();
-    bool verified = false;
-
-    final hasPin = await UserDao.hasPin();
-    if (!hasPin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PIN is not set')),
-      );
-      return false;
-    }
-
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: const Text('Confirm Delete'),
-        content: TextField(
-          controller: pinCtrl,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Enter PIN'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () async {
-              final ok = await UserDao.login(pinCtrl.text.trim());
-              if (ok) {
-                verified = true;
-                Navigator.pop(context);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invalid PIN')),
-                );
-              }
-            },
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    return verified;
-  }
 
 
-  Future<void> _showEditProductDialog(
-      Map<String, dynamic> row) async {
-    final formKey = GlobalKey<FormState>();
 
-    final qtyCtrl =
-    TextEditingController(text: row['quantity'].toString());
-    final priceCtrl =
-    TextEditingController(text: row['price'].toString());
-
-    final oldQty = (row['quantity'] as num).toDouble();
-    final transactionId = row['id'];
-    final productId = row['product_id'];
-
-    await showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Edit Sale'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: qtyCtrl,
-                keyboardType: TextInputType.number,
-                decoration:
-                const InputDecoration(labelText: 'Quantity'),
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Enter qty';
-                  if (double.tryParse(v) == null)
-                    return 'Invalid number';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: priceCtrl,
-                keyboardType: TextInputType.number,
-                decoration:
-                const InputDecoration(labelText: 'Price'),
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Enter price';
-                  if (double.tryParse(v) == null)
-                    return 'Invalid number';
-                  return null;
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            child: const Text('Save'),
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-
-              final newQty =
-              double.parse(qtyCtrl.text.trim());
-              final newPrice =
-              double.parse(priceCtrl.text.trim());
-
-              await PartyDao.updateProductTransaction(
-                transactionId: transactionId,
-                productId: productId,
-                oldQty: oldQty,
-                newQty: newQty,
-                newPrice: newPrice,
-              );
-
-              Navigator.pop(context);
-
-              loading = true;
-              await _load();
-            },
-          ),
-        ],
-      ),
-    );
-  }
 
   Future<void> _deleteTransaction(int transactionId) async {
-    final ok = await _confirmDeleteWithPin(context);
+    final ok = await AppPinDialog.confirm(context);
     if (!ok) return;
 
     try {
@@ -349,15 +190,12 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red,
         ),
       );
     }
   }
-
 
   @override
   void didChangeDependencies() {
@@ -422,8 +260,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final isCustomer = party!['type'] == 'customer';
-
     return Scaffold(
       body: Row(
         children: [
@@ -439,12 +275,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     _summaryHeader(isCustomer),
                     const SizedBox(height: 24),
 
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFCFD7E7)),
-                      ),
+                    AppCard(
+                      padding: const EdgeInsets.all(16),
                       child: const TabBar(
                         labelColor: Colors.black,
                         unselectedLabelColor: Colors.black54,
@@ -480,13 +312,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   /// SUMMARY HEADER (UNCHANGED)
   /// =========================
   Widget _summaryHeader(bool isCustomer) {
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCFD7E7)),
-      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -544,10 +371,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 'Balance: Rs ${balance.abs().toStringAsFixed(0)}',
                 style: TextStyle(
                   color: balance == 0
-                      ? Colors.grey
+                      ? AppColors.textLight
                       : isCustomer
-                      ? Colors.green
-                      : Colors.red,
+                      ? AppColors.success
+                      : Theme.of(context).colorScheme.error,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -567,99 +394,99 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       return const Center(child: Text('No cash entries'));
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        /// 🔥 DELETE ALL BUTTON
-        TextButton.icon(
-          icon: const Icon(Icons.delete_forever, color: Colors.red),
-          label: const Text(
-            'Delete All Cash Entries',
-            style: TextStyle(color: Colors.red),
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          /// 🔥 DELETE ALL BUTTON
+          TextButton.icon(
+            icon: const Icon(Icons.delete_forever, color: Colors.red),
+            label: const Text(
+              'Delete All Cash Entries',
+              style: TextStyle(color: Colors.red),
+            ),
+            onPressed: _deleteAllCashEntries,
           ),
-          onPressed: _deleteAllCashEntries,
-        ),
-
-        const SizedBox(height: 8),
-        _ledgerTableContainer(
-          context,
-          child: DataTable(
-            columnSpacing: 24,
-            columns: const [
-              DataColumn(label: Text('DATE')),
-              DataColumn(label: Text('MODE')),
-              DataColumn(label: Text('BILL')),
-              DataColumn(label: Text('DETAIL')),
-              DataColumn(label: Text('AMOUNT')),
-              DataColumn(label: Text('ACTION')), // 🔥 NEW
-            ],
-            rows: cashRows.map((r) {
-              final amount = (r['cash_amount'] as num).toDouble();
-              final isIn = r['cash_type'] == 'in';
-              final paymentType = (r['payment_type'] ?? 'cash').toString();
-
-              // 🔥 Settlement = editable/deletable
-              final bool isSettlement = (r['total'] ?? 0) == 0;
-              final int transactionId = r['id'];
-
-              String detail;
-              if (paymentType == 'cash') {
-                detail = 'Cash';
-              } else {
-                final parts = <String>[];
-                if (r['bank_name'] != null) parts.add(r['bank_name']);
-                if (r['account'] != null) parts.add('Acc: ${r['account']}');
-                if (r['transaction_ref'] != null) parts.add('Ref: ${r['transaction_ref']}');
-                detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
-              }
-
-              return DataRow(
-                cells: [
-                  DataCell(Text(
-                    (r['payment_date'] ?? r['created_at'])
-                        .toString()
-                        .split('T')
-                        .first,
-                  )),
-                  DataCell(Text(paymentType.toUpperCase())),
-                  DataCell(Text(r['bill_no'] ?? '-')),
-                  DataCell(Text(detail)),
-                  DataCell(
-                    Text(
-                      'Rs ${amount.toStringAsFixed(0)}',
-                      style: TextStyle(
-                        color: isIn ? Colors.green : Colors.red,
-                        fontWeight: FontWeight.bold,
+      
+          const SizedBox(height: 8),
+          _ledgerTableContainer(
+            context,
+            child: DataTable(
+              columnSpacing: 24,
+              columns: const [
+                DataColumn(label: Text('DATE')),
+                DataColumn(label: Text('MODE')),
+                DataColumn(label: Text('BILL')),
+                DataColumn(label: Text('DETAIL')),
+                DataColumn(label: Text('AMOUNT')),
+                DataColumn(label: Text('ACTION')), // 🔥 NEW
+              ],
+              rows: cashRows.map((r) {
+                final amount = (r['cash_amount'] as num).toDouble();
+                final isIn = r['cash_type'] == 'in';
+                final paymentType = (r['payment_type'] ?? 'cash').toString();
+      
+                // 🔥 Settlement = editable/deletable
+                final bool isSettlement = (r['total'] ?? 0) == 0;
+                final int transactionId = r['id'];
+      
+                String detail;
+                if (paymentType == 'cash') {
+                  detail = 'Cash';
+                } else {
+                  final parts = <String>[];
+                  if (r['bank_name'] != null) parts.add(r['bank_name']);
+                  if (r['account'] != null) parts.add('Acc: ${r['account']}');
+                  if (r['transaction_ref'] != null)
+                    parts.add('Ref: ${r['transaction_ref']}');
+                  detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
+                }
+      
+                return DataRow(
+                  cells: [
+                    DataCell(
+                      Text(
+                        (r['payment_date'] ?? r['created_at'])
+                            .toString()
+                            .split('T')
+                            .first,
                       ),
                     ),
-                  ),
-
-                  /// 🔥 ACTION
-                  DataCell(
-                    isSettlement
-                        ? IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red),
-                      tooltip: 'Delete entry',
-                      onPressed: () async {
-                        final ok = await _confirmDeleteWithPin(context);
-                        if (!ok) return;
-
-                        await _deleteSingleCashEntry(transactionId);
-                      },
-
-                    )
-                        : const Text(
-                      '-',
-                      style: TextStyle(color: Colors.grey),
+                    DataCell(Text(paymentType.toUpperCase())),
+                    DataCell(Text(r['bill_no'] ?? '-')),
+                    DataCell(Text(detail)),
+                    DataCell(
+                      Text(
+                        'Rs ${amount.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          color: isIn ? Colors.green : Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              );
-            }).toList(),
-
+      
+                    /// 🔥 ACTION
+                    DataCell(
+                      isSettlement
+                          ? IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              tooltip: 'Delete entry',
+                              onPressed: () async {
+                                final ok = await AppPinDialog.confirm(context);
+                                if (!ok) return;
+      
+                                await _deleteSingleCashEntry(transactionId);
+                              },
+                            )
+                          : const Text('-', style: TextStyle(color: Colors.grey)),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -685,7 +512,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         final sold = (r['total_sold'] as num?)?.toDouble() ?? 0;
         final remaining = (r['remaining_stock'] as num?)?.toDouble() ?? 0;
 
-        return Card(
+        return AppCard(
           margin: const EdgeInsets.only(bottom: 12),
           child: ExpansionTile(
             initiallyExpanded: _expandedProductId == productId,
@@ -700,9 +527,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             ),
             subtitle: Row(
               children: [
-                _qtyChip('Purchased', purchased, Colors.blue),
-                _qtyChip('Sold', sold, Colors.red),
-                _qtyChip('Remaining', remaining, Colors.green),
+                _qtyChip('Purchased', purchased, AppColors.primary),
+                _qtyChip('Sold', sold, Theme.of(context).colorScheme.error),
+                _qtyChip('Remaining', remaining, AppColors.success),
               ],
             ),
             children: [
@@ -726,7 +553,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     return Column(
                       children: batches.map((b) {
                         final int transactionId =
-                        b['source_transaction_id'] as int;
+                            b['source_transaction_id'] as int;
                         final double purchased =
                             (b['purchased'] as num?)?.toDouble() ?? 0;
                         final double sold =
@@ -736,18 +563,20 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         final double rate =
                             (b['purchase_rate'] as num?)?.toDouble() ?? 0;
 
-                        return Card(
+                        return AppCard(
                           margin: const EdgeInsets.symmetric(vertical: 6),
                           child: ListTile(
                             title: Text(
                               'Container: ${b['container_no'] ?? '-'}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             subtitle: Text(
                               'Purchased: $purchased   '
-                                  'Sold: $sold   '
-                                  'Remaining: $remaining   '
-                                  'Rate: Rs ${rate.toStringAsFixed(0)}',
+                              'Sold: $sold   '
+                              'Remaining: $remaining   '
+                              'Rate: Rs ${rate.toStringAsFixed(0)}',
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -808,7 +637,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       ),
     );
   }
-
 
   Widget _customerProductTable() {
     if (productRows.isEmpty) {
@@ -875,8 +703,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       },
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete,
-                          size: 20, color: Colors.red),
+                      icon: const Icon(
+                        Icons.delete,
+                        size: 20,
+                        color: Colors.red,
+                      ),
                       tooltip: 'Delete',
                       onPressed: () => _deleteTransaction(transactionId),
                     ),
@@ -891,13 +722,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Widget _ledgerTableContainer(BuildContext context, {required Widget child}) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCFD7E7)),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(12),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Padding(padding: const EdgeInsets.all(12), child: child),

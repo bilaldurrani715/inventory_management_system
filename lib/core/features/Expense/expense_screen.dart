@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../Provider/expense_provider.dart';
 import '../../routes/app_routes.dart';
 import '../../Models/daily_expense.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/sidebar.dart';
 import '../../widgets/add_expense_dialog.dart';
 
@@ -55,11 +57,10 @@ class ExpenseScreen extends StatelessWidget {
 
                             Expanded(
                               child: vm.expenses.isEmpty
-                                  ? const Center(
+                                  ? Center(
                                 child: Text(
                                   'No expenses for this date',
-                                  style: TextStyle(
-                                      color: Colors.grey),
+                                  style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               )
                                   : _ExpenseTable(
@@ -78,9 +79,9 @@ class ExpenseScreen extends StatelessWidget {
 
           /* ========================= FAB ========================= */
 
-          floatingActionButton: FloatingActionButton.extended(
-            icon: const Icon(Icons.add),
-            label: const Text('Add Expense'),
+          floatingActionButton: AppButton(
+            text: 'Add Expense',
+            icon: Icons.add,
             onPressed: () {
               final provider = context.read<ExpenseProvider>();
               showDialog(
@@ -104,21 +105,26 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: scheme.outlineVariant),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text(
+          Text(
             'Expenses',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
-          IconButton(
-            tooltip: 'Select Date',
-            icon: const Icon(Icons.calendar_today),
+          AppButton(
+            text: 'Select Date',
+            icon: Icons.calendar_today,
+            variant: AppButtonVariant.text,
             onPressed: () async {
               final picked = await showDatePicker(
                 context: context,
@@ -144,27 +150,22 @@ class _TotalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withOpacity(0.3)),
-      ),
+    final scheme = Theme.of(context).colorScheme;
+
+    return AppCard(
+      padding: const EdgeInsets.all(20),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text(
+          Text(
             'Total Expense',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           Text(
             'Rs ${total.toStringAsFixed(2)}',
-            style: const TextStyle(
-              fontSize: 20,
+            style: Theme.of(context).textTheme.titleLarge!.copyWith(
               fontWeight: FontWeight.bold,
-              color: Colors.red,
+              color: scheme.error,
             ),
           ),
         ],
@@ -182,19 +183,16 @@ class _ExpenseTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SingleChildScrollView(
           child: DataTable(
             columnSpacing: 24,
-            headingRowColor:
-            WidgetStateProperty.all(Colors.grey.shade100),
+            headingRowColor: WidgetStateProperty.all(
+              Theme.of(context).colorScheme.surfaceVariant,
+            ),
             columns: const [
               DataColumn(label: Text('DATE')),
               DataColumn(label: Text('TITLE')),
@@ -236,9 +234,9 @@ class _ExpenseTable extends StatelessWidget {
                       alignment: Alignment.centerRight,
                       child: Text(
                         e.amount.toStringAsFixed(2),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: Colors.red,
+                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
                     ),

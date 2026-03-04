@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import '../../../database/database_helper.dart';
 import '../../../database/transaction_dao.dart';
 import '../routes/app_routes.dart';
+import '../services/transaction_service.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_textfield.dart';
+import '../widgets/dialogs/app_confirm_dialog.dart';
 import '../widgets/sidebar.dart';
+import 'completed_reserved_sales_screen.dart';
 
 /* =========================
  * BREAKPOINT
@@ -30,6 +36,43 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
   void initState() {
     super.initState();
     _loadReservedSales();
+  }
+
+  Future<void> _deleteSale(int txId) async {
+    final ok = await AppConfirmDialog.show(
+      context: context,
+      title: 'Delete Reserved Sale',
+      message:
+      'Are you sure you want to delete this reserved sale?\n\n'
+          'This will restore reserved stock.',
+      confirmText: 'Delete',
+      icon: Icons.delete_outline,
+    );
+
+    if (ok != true) return;
+
+    try {
+      await TransactionService.deleteTransaction(txId);
+
+      if (!mounted) return;
+
+      await _loadReservedSales();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reserved sale deleted successfully')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   /* =========================
@@ -62,26 +105,18 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
    * ========================= */
 
   Future<void> _confirmRelease(int txId) async {
-    final ok = await showDialog<bool>(
+    final ok = await AppConfirmDialog.show(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Release Product'),
-        content: const Text(
-          'Are you sure you want to release this reserved sale?\n\n'
-              'This will mark the sale as completed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Release'),
-          ),
-        ],
-      ),
+      title: 'Release Product',
+      message:
+      'Are you sure you want to release this reserved sale?\n\n'
+          'This will mark the sale as completed.',
+      confirmText: 'Release',
+      icon: Icons.inventory,
+      confirmColor: null,
     );
+
+    if (!ok) return;
 
     if (ok != true) return;
 
@@ -129,24 +164,29 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Release ${item['product_name']}'),
-        content: TextField(
+        title: Column(
+          children: [
+            Text('Release ${item['product_name']}'),
+            Text('Remaning ${item['quantity']}',
+              style: Theme.of(context).textTheme.bodySmall,)
+          ],
+        ),
+        content: AppTextField(
           controller: qtyCtrl,
+          label: 'Release Quantity',
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Release Quantity',
-            helperText:
-            'Reserved: ${item['quantity']} ${item['sale_unit']}',
-          ),
+          helperText:
+          'Reserved: ${item['quantity']} ${item['sale_unit']}',
         ),
         actions: [
-          TextButton(
+          AppButton(
+            text: 'Cancel',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          AppButton(
+            text: 'Release',
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Release'),
           ),
         ],
       ),
@@ -198,11 +238,11 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                     children: [
                       Text(
                         i['product_name'],
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: Theme.of(context).textTheme.titleSmall!
                       ),
                       Text(
                         'Reserved: ${i['quantity']} ${i['sale_unit']}',
-                        style: const TextStyle(color: Colors.black54),
+                          style: Theme.of(context).textTheme.bodySmall
                       ),
                       TextField(
                         controller: ctrls[i['item_id']],
@@ -269,70 +309,65 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
     await showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Reserved Sale Details'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: AppCard(
+          padding: const EdgeInsets.all(20),
+          child: SizedBox(
+            width: 420,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  'Reserved Sale Details',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
                 _row('Transaction ID', '$txId'),
-                _row(
-                  'Date',
-                  data['created_at'].toString().split('T').first,
-                ),
+                _row('Date', data['created_at'].toString().split('T').first),
                 _row('Total', 'Rs ${data['total']}'),
-
                 const Divider(height: 24),
-
-                const Text(
+                Text(
                   'Products',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 8),
-
+                const SizedBox(height: 12),
                 ...items.map((i) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              i['product_name'],
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              'Qty: ${i['quantity']} ${i['sale_unit']}',
-                              style: const TextStyle(color: Colors.black54),
-                            ),
-                          ],
-                        ),
+                      Text(
+                        i['product_name'],
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        'Qty: ${i['quantity']} ${i['sale_unit']}',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
                         'Rs ${i['price']}',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
                   ),
                 )),
-
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AppButton(
+                    text: 'Close',
+                    variant: AppButtonVariant.text,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
               ],
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
@@ -366,12 +401,27 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                       /// =========================
                       /// PAGE HEADER (MATCHES OTHER SCREENS)
                       /// =========================
-                      const Text(
-                        'Reserved Sales',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Reserved Sales',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                  const CompletedReservedSalesScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text('Completed'),
+                          ),
+                        ],
                       ),
 
                       const SizedBox(height: 16),
@@ -398,30 +448,75 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                           itemBuilder: (context, i) {
                             final sale = reservedSales[i];
 
-                            return Card(
-                              elevation: 2,
-                              child: ListTile(
-                                onTap: () => _showSaleDetails(sale['id'] as int),
-                                title: Text(
-                                  sale['customer_name'] ?? 'Unknown Customer',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    'Total: Rs ${sale['total']}\n'
-                                        'Date: ${sale['created_at'].toString().split('T').first}',
+                            return AppCard(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () => _showSaleDetails(sale['id'] as int),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            sale['customer_name'] ?? 'Unknown Customer',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium!
+                                                .copyWith(fontWeight: FontWeight.bold),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            'Total: Rs ${sale['total']}',
+                                            style: Theme.of(context).textTheme.bodyMedium,
+                                          ),
+                                          Text(
+                                            'Date: ${sale['created_at'].toString().split('T').first}',
+                                            style: Theme.of(context).textTheme.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                trailing: ElevatedButton(
-                                  onPressed: releasing
-                                      ? null
-                                      : () => _handleReleaseFlow(sale['id'] as int),
 
-                                  child: const Text('Release'),
-                                ),
+                                  const SizedBox(width: 12),
+
+                                  /// 🔹 ACTION BUTTONS
+                                  Column(
+                                    children: [
+                                      AppButton(
+                                        text: 'Release',
+                                        isLoading: releasing,
+                                        onPressed: releasing
+                                            ? null
+                                            : () => _handleReleaseFlow(sale['id'] as int),
+                                      ),
+                                      const SizedBox(height: 6),
+
+                                      AppButton(
+                                        text: 'Edit',
+                                        variant: AppButtonVariant.outline,
+                                        onPressed: () async {
+                                          await Navigator.pushNamed(
+                                            context,
+                                            AppRoutes.transactionEdit,
+                                            arguments: sale['id'],
+                                          );
+                                          _loadReservedSales();
+                                        },
+                                      ),
+                                      const SizedBox(height: 6),
+
+                                      AppButton(
+                                        text: 'Delete',
+                                        variant: AppButtonVariant.text,
+                                        onPressed: () => _deleteSale(sale['id'] as int),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-
                             );
                           },
                         ),
@@ -436,25 +531,33 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
       },
     );
   }
-}
 
-Widget _row(String label, String value) {
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 120,
-          child: Text(
-            '$label:',
-            style: const TextStyle(fontWeight: FontWeight.w600),
+
+  Widget _row(String label, String value) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              '$label:',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
           ),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
-
-
+          Expanded(
+            child: Text(
+              value,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+
 

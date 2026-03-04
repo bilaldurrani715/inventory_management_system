@@ -1,3 +1,5 @@
+import 'package:sqflite_common/sqlite_api.dart';
+
 import '../../../database/database_helper.dart';
 
 class StockBatchDao {
@@ -5,17 +7,18 @@ class StockBatchDao {
   /// CREATE STOCK BATCH (ON PURCHASE)
   /// =========================================================
   static Future<int> createBatch({
+    DatabaseExecutor? db,
     required int productId,
     required int supplierId,
     required String containerNo,
-    required double quantityBaseUnit, // ALWAYS base unit (KG)
+    required double quantityBaseUnit,
     required double purchaseRate,
     required int sourceTransactionId,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
-    return db.insert('stock_batches', {
+    return executor.insert('stock_batches', {
       'product_id': productId,
       'supplier_id': supplierId,
       'container_no': containerNo,
@@ -28,10 +31,14 @@ class StockBatchDao {
     });
   }
 
-  static Future<String> getNextBatchNo(int productId) async {
-    final db = await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+  static Future<String> getNextBatchNo(
+      int productId, {
+        DatabaseExecutor? db,
+      }) async {
+    final executor = db ?? await DatabaseHelper.instance.database;
+
+    final res = await executor.rawQuery('''
     SELECT MAX(CAST(container_no AS INTEGER)) AS max_no
     FROM stock_batches
     WHERE product_id = ?
@@ -42,10 +49,13 @@ class StockBatchDao {
   }
 
 
-  static Future<bool> batchExists(String containerNo) async {
-    final db = await DatabaseHelper.instance.database;
+  static Future<bool> batchExists(
+      String containerNo, {
+        DatabaseExecutor? db,
+      }) async {
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    final res = await db.query(
+    final res = await executor.query(
       'stock_batches',
       where: 'container_no = ?',
       whereArgs: [containerNo],
@@ -61,31 +71,38 @@ class StockBatchDao {
   /// =========================================================
   static Future<List<Map<String, dynamic>>> getAvailableBatches({
     required int productId,
+    DatabaseExecutor? db,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    return db.query(
+    return executor.query(
       'stock_batches',
       where: 'product_id = ? AND remaining_qty > 0',
       whereArgs: [productId],
-      orderBy: 'received_at ASC', // FIFO
+      orderBy: 'received_at ASC',
     );
   }
+
 
   /// =========================================================
   /// DEDUCT STOCK FROM A SPECIFIC BATCH
   /// =========================================================
   static Future<void> deductFromBatch({
+    DatabaseExecutor? db,
     required int batchId,
     required double quantityBaseUnit,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    await db.rawUpdate('''
-      UPDATE stock_batches
-      SET remaining_qty = remaining_qty - ?
-      WHERE id = ? AND remaining_qty >= ?
-    ''', [quantityBaseUnit, batchId, quantityBaseUnit]);
+    final updated = await executor.rawUpdate('''
+    UPDATE stock_batches
+    SET remaining_qty = remaining_qty - ?
+    WHERE id = ? AND remaining_qty >= ?
+  ''', [quantityBaseUnit, batchId, quantityBaseUnit]);
+
+    if (updated == 0) {
+      throw Exception('Insufficient batch stock');
+    }
   }
 
   /// =========================================================
@@ -128,17 +145,20 @@ class StockBatchDao {
   /// =========================================================
   static Future<double> getTotalStock({
     required int productId,
+    DatabaseExecutor? db,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    final result = await db.rawQuery('''
-      SELECT IFNULL(SUM(remaining_qty), 0) AS stock
-      FROM stock_batches
-      WHERE product_id = ?
-    ''', [productId]);
+    final result = await executor.rawQuery('''
+    SELECT IFNULL(SUM(remaining_qty), 0) AS stock
+    FROM stock_batches
+    WHERE product_id = ?
+  ''', [productId]);
 
     return (result.first['stock'] as num).toDouble();
   }
+
+
 
   /// =========================================================
   /// GET STOCK BY SUPPLIER (OPTIONAL REPORT)
@@ -164,10 +184,11 @@ class StockBatchDao {
   // StockBatchDao
   static Future<List<Map<String, dynamic>>> getSuppliersByProduct({
     required int productId,
+    DatabaseExecutor? db,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return executor.rawQuery('''
     SELECT DISTINCT p.id, p.name
     FROM stock_batches sb
     JOIN parties p ON p.id = sb.supplier_id
@@ -178,10 +199,11 @@ class StockBatchDao {
   static Future<List<Map<String, dynamic>>> getBatchesForSale({
     required int productId,
     required int supplierId,
+    DatabaseExecutor? db,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    return db.query(
+    return executor.query(
       'stock_batches',
       where: 'product_id = ? AND supplier_id = ? AND remaining_qty > 0',
       whereArgs: [productId, supplierId],

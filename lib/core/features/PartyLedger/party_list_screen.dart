@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../database/party_dao.dart';
-import '../routes/app_routes.dart';
-import '../widgets/sidebar.dart';
+import '../../../../database/party_dao.dart';
+import '../../routes/app_routes.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_textfield.dart';
+import '../../widgets/sidebar.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -51,15 +55,13 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final bool showSidebar = width >= kTabletWidth;
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final showSidebar = width >= kTabletWidth;
 
-        return Scaffold(
-          drawer:
-          showSidebar ? null : const Sidebar(activeRoute: AppRoutes.parties),
-          body: Row(
+          return Row(
             children: [
               if (showSidebar)
                 const Sidebar(activeRoute: AppRoutes.parties),
@@ -69,44 +71,48 @@ class _PartyListScreenState extends State<PartyListScreen>
                   padding: EdgeInsets.all(width < 600 ? 16 : 24),
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
-                      : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Khata (Accounts)',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      TabBar(
-                        controller: _tabController,
-                        tabs: const [
-                          Tab(text: 'Customers'),
-                          Tab(text: 'Suppliers'),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      Expanded(
-                        child: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            _table(customers, isCustomer: true),
-                            _table(suppliers, isCustomer: false),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                      : _content(),
                 ),
               ),
             ],
+          );
+        },
+      ),
+    );
+  }
+
+
+  Widget _content() {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Khata (Accounts)',
+          style: textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.bold,
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 16),
+        TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(text: 'Customers'),
+            Tab(text: 'Suppliers'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _table(customers, isCustomer: true),
+              _table(suppliers, isCustomer: false),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -122,14 +128,12 @@ class _PartyListScreenState extends State<PartyListScreen>
       );
     }
 
-    final Color color = isCustomer ? Colors.green : Colors.red;
+    final Color color = isCustomer
+        ? AppColors.success
+        : Theme.of(context).colorScheme.error;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SingleChildScrollView(
@@ -161,7 +165,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                 DataCell(
                   Text(
                     'Rs ${settled.toStringAsFixed(0)}',
-                    style: const TextStyle(color: Colors.blue),
+                    style: TextStyle(color: AppColors.primary),
                   ),
                 ),
 
@@ -246,6 +250,19 @@ class _PartyListScreenState extends State<PartyListScreen>
     final pendingBills = await PartyDao.getPendingBills(party['id']);
 
 
+    print('---- DEBUG START ----');
+    print('Party Id: ${party['id']}');
+    print('Party Total: $total');
+    print('Party Settled: $settled');
+    print('Party Pending: $pending');
+
+    double billSum = 0;
+    for (var b in pendingBills) {
+      print('Bill ${b['bill_no']} -> ${b['pending']}');
+      billSum += (b['pending'] as num).toDouble();
+    }
+    print('Total of Bills Pending: $billSum');
+    print('---- DEBUG END ----');
     await showDialog(
       context: context,
       builder: (_) => FocusScope(
@@ -262,33 +279,37 @@ class _PartyListScreenState extends State<PartyListScreen>
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: selectedBillNo,
-                    decoration: const InputDecoration(
-                      labelText: 'Against Bill',
-                    ),
-                    items: pendingBills.map((b) {
-                      final billPending = (b['pending'] as num).toDouble();
+              SizedBox(
+                width: 350, // important inside dialog
+                child: AppDropdown<String>(
+                  value: selectedBillNo,
+                  label: 'Against Bill',
+                  items: pendingBills.map((b) {
+                    final billPending = (b['pending'] as num).toDouble();
 
-                      return DropdownMenuItem<String>(
-                        value: b['bill_no'],
-                        child: Text(
-                          'Bill #${b['bill_no']}  (Pending Rs ${billPending.toStringAsFixed(0)})',
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (v) {
-                      final bill = pendingBills.firstWhere(
-                            (b) => b['bill_no'] == v,
-                      );
+                    return DropdownMenuItem<String>(
+                      value: b['bill_no'] as String?,
+                      child: Text(
+                        'Bill #${b['bill_no']}  '
+                            '(Pending Rs ${billPending.toStringAsFixed(0)})',
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
 
-                      setM(() {
-                        selectedBillNo = v;
-                        selectedBillPending =
-                            (bill['pending'] as num).toDouble();
-                      });
-                    },
-                  ),
+                    final bill = pendingBills.firstWhere(
+                          (b) => b['bill_no'] == v,
+                    );
+
+                    setM(() {
+                      selectedBillNo = v;
+                      selectedBillPending =
+                          (bill['pending'] as num).toDouble();
+                    });
+                  },
+                ),
+              ),
 
 
                   const SizedBox(height: 8),
@@ -310,15 +331,12 @@ class _PartyListScreenState extends State<PartyListScreen>
 
                   const SizedBox(height: 8),
 
-
-                  TextField(
+                  AppTextField(
                     controller: amountCtrl,
+                    label: 'Amount',
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: 'Rs ',
-                    ),
                   ),
+
 
                   const SizedBox(height: 12),
 
@@ -420,7 +438,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     bankName: bankCtrl.text.trim(),
                     account: accCtrl.text.trim(),
                     ref: refCtrl.text.trim(),
-                    billNo: selectedBillNo, // 🔥 THIS IS THE KEY
+                    billNo: selectedBillNo!, // 🔥 THIS IS THE KEY
                   );
 
                   if (!mounted) return;

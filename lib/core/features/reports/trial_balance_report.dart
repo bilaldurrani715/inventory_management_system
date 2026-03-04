@@ -3,6 +3,8 @@ import 'package:inventory_management_system/core/features/reports/reports_dao.da
 import 'package:provider/provider.dart';
 
 import '../../Models/trial_balance_row.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/page_header.dart';
 import '../../widgets/sidebar.dart';
 import '../../routes/app_routes.dart';
 
@@ -72,7 +74,10 @@ class TrialBalanceReport extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const _Header(),
+                        PageHeader(
+                          title: 'Trial Balance',
+                          onBack: () => Navigator.pop(context),
+                        ),
                         const SizedBox(height: 20),
                         const Expanded(child: _TrialBalanceTable()),
                       ],
@@ -124,58 +129,101 @@ class _TrialBalanceTable extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
 
-        return Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE5E7EB)),
-          ),
+        final scheme = Theme.of(context).colorScheme;
+        final textTheme = Theme.of(context).textTheme;
+
+        return AppCard(
+          padding: EdgeInsets.zero,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: DataTable(
               headingRowHeight: 48,
               dataRowHeight: 46,
-              columns: const [
-                DataColumn(label: Text('Ledger')),
-                DataColumn(label: Text('Debit')),
-                DataColumn(label: Text('Credit')),
+              headingRowColor: WidgetStateProperty.all(
+                scheme.surfaceVariant,
+              ),
+              columns: [
+                DataColumn(
+                  label: Text(
+                    'Ledger',
+                    style: textTheme.labelLarge,
+                  ),
+                ),
+                DataColumn(
+                  label: Text(
+                    'Debit',
+                    style: textTheme.labelLarge,
+                  ),
+                ),
+                DataColumn(
+                  label: Text(
+                    'Credit',
+                    style: textTheme.labelLarge,
+                  ),
+                ),
               ],
               rows: [
                 ...vm.rows.map(
-                      (r) => DataRow(cells: [
-                    DataCell(Text(r.accountName)),
-                    DataCell(
-                      Text(
-                        r.debit == 0 ? '' : r.debit.toStringAsFixed(2),
+                      (r) => DataRow(
+                    cells: [
+                      DataCell(Text(r.accountName)),
+                      DataCell(
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            r.debit == 0
+                                ? ''
+                                : r.debit.toStringAsFixed(2),
+                            style: textTheme.bodyMedium,
+                          ),
+                        ),
                       ),
-                    ),
-                    DataCell(
-                      Text(
-                        r.credit == 0 ? '' : r.credit.toStringAsFixed(2),
+                      DataCell(
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            r.credit == 0
+                                ? ''
+                                : r.credit.toStringAsFixed(2),
+                            style: textTheme.bodyMedium,
+                          ),
+                        ),
                       ),
-                    ),
-                  ]),
+                    ],
+                  ),
                 ),
 
                 /// TOTAL ROW
                 DataRow(
+                  color: WidgetStateProperty.all(
+                    scheme.primary.withOpacity(0.05),
+                  ),
                   cells: [
-                    const DataCell(
+                    DataCell(
                       Text(
                         'TOTAL',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: textTheme.titleSmall!
+                            .copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
                     DataCell(
-                      Text(
-                        vm.totalDebit.toStringAsFixed(2),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          vm.totalDebit.toStringAsFixed(2),
+                          style: textTheme.titleSmall!
+                              .copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                     DataCell(
-                      Text(
-                        vm.totalCredit.toStringAsFixed(2),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          vm.totalCredit.toStringAsFixed(2),
+                          style: textTheme.titleSmall!
+                              .copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],

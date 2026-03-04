@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/core/features/products/product_dao.dart';
 
 import '../../routes/app_routes.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_textfield.dart';
 import '../../widgets/sidebar.dart';
 
 /* ========================= BREAKPOINTS ========================= */
@@ -93,25 +97,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              AppTextField(
                 controller: nameCtrl,
-                decoration:
-                const InputDecoration(labelText: 'Product Name'),
+                label: 'Product Name',
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: unitCtrl,
-                decoration: const InputDecoration(labelText: 'Unit'),
+                label: 'Unit',
               ),
+
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: priceCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Sale Price',
-                  prefixText: 'Rs ',
-                ),
+                label: 'Sale Price',
               ),
+              // TextField(
+              //   controller: priceCtrl,
+              //   keyboardType: TextInputType.number,
+              //   decoration: const InputDecoration(
+              //     labelText: 'Sale Price',
+              //     prefixText: 'Rs ',
+              //   ),
+              // ),
             ],
           ),
         ),
@@ -163,10 +171,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
               Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const _Header(),
-
-                    /// SEARCH & FILTER (RESPONSIVE)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                       child: _FilterBar(
@@ -178,17 +186,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         },
                       ),
                     ),
-
                     Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.all(width < 600 ? 16 : 24),
-                        child: loading
-                            ? const Center(
-                          child: CircularProgressIndicator(),
-                        )
-                            : _ProductsTable(
-                          products: _filteredProducts,
-                          onEdit: _editProduct,
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                          child: loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : _ProductsTable(
+                            products: _filteredProducts,
+                            onEdit: _editProduct,
+                          ),
                         ),
                       ),
                     ),
@@ -210,22 +217,30 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: AppColors.border),
+        ),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Products',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+            style: textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             'Master product list & stock overview',
-            style: TextStyle(color: Colors.black54),
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppColors.textLight,
+            ),
           ),
         ],
       ),
@@ -255,33 +270,26 @@ class _FilterBar extends StatelessWidget {
         return isSmall
             ? Column(
           children: [
-            TextField(
-              controller: searchController,
-              decoration: const InputDecoration(
-                hintText: 'Search product...',
+            Expanded(
+              child: AppTextField(
+                controller: searchController,
+                label: 'Search product...',
                 prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-                isDense: true,
               ),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: stockFilter,
-              items: const [
-                DropdownMenuItem(
-                    value: 'All', child: Text('All')),
-                DropdownMenuItem(
-                    value: 'In Stock', child: Text('In Stock')),
-                DropdownMenuItem(
-                    value: 'Low Stock', child: Text('Low Stock')),
-                DropdownMenuItem(
-                    value: 'Out of Stock',
-                    child: Text('Out of Stock')),
-              ],
-              onChanged: (v) => onFilterChanged(v!),
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                isDense: true,
+            SizedBox(
+              width: 220,
+              child: AppDropdown<String>(
+                value: stockFilter,
+                label: 'Stock Filter',
+                items: const [
+                  DropdownMenuItem(value: 'All', child: Text('All')),
+                  DropdownMenuItem(value: 'In Stock', child: Text('In Stock')),
+                  DropdownMenuItem(value: 'Low Stock', child: Text('Low Stock')),
+                  DropdownMenuItem(value: 'Out of Stock', child: Text('Out of Stock')),
+                ],
+                onChanged: (v) => onFilterChanged(v!),
               ),
             ),
           ],
@@ -289,31 +297,26 @@ class _FilterBar extends StatelessWidget {
             : Row(
           children: [
             Expanded(
-              child: TextField(
+              child: AppTextField(
                 controller: searchController,
-                decoration: const InputDecoration(
-                  hintText: 'Search product by name...',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+                label: 'Search product...',
+                prefixIcon: Icon(Icons.search),
               ),
             ),
             const SizedBox(width: 16),
-            DropdownButton<String>(
-              value: stockFilter,
-              items: const [
-                DropdownMenuItem(
-                    value: 'All', child: Text('All')),
-                DropdownMenuItem(
-                    value: 'In Stock', child: Text('In Stock')),
-                DropdownMenuItem(
-                    value: 'Low Stock', child: Text('Low Stock')),
-                DropdownMenuItem(
-                    value: 'Out of Stock',
-                    child: Text('Out of Stock')),
-              ],
-              onChanged: (v) => onFilterChanged(v!),
+            SizedBox(
+              width: 200,
+              child: AppDropdown<String>(
+                value: stockFilter,
+                label: 'Stock Filter',
+                items: const [
+                  DropdownMenuItem(value: 'All', child: Text('All')),
+                  DropdownMenuItem(value: 'In Stock', child: Text('In Stock')),
+                  DropdownMenuItem(value: 'Low Stock', child: Text('Low Stock')),
+                  DropdownMenuItem(value: 'Out of Stock', child: Text('Out of Stock')),
+                ],
+                onChanged: (v) => onFilterChanged(v!),
+              ),
             ),
           ],
         );
@@ -336,15 +339,16 @@ class _ProductsTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (products.isEmpty) {
-      return const Center(child: Text('No products found'));
+      return Center(
+        child: Text(
+          'No products found',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SingleChildScrollView(
@@ -364,10 +368,10 @@ class _ProductsTable extends StatelessWidget {
               final price = (p['sale_price'] as num).toDouble();
 
               final Color statusColor = stock <= 0
-                  ? Colors.red
+                  ? Theme.of(context).colorScheme.error
                   : stock < 20
-                  ? Colors.orange
-                  : Colors.green;
+                  ? AppColors.warning
+                  : AppColors.success;
 
               final String statusText = stock <= 0
                   ? 'Out of Stock'
@@ -419,10 +423,9 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
           color: color,
           fontWeight: FontWeight.w600,
-          fontSize: 12,
         ),
       ),
     );

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../../../database/party_dao.dart';
 import '../../../database/transaction_dao.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_textfield.dart';
+import '../../widgets/page_header.dart';
 import '../../widgets/sidebar.dart';
 import 'package:intl/intl.dart';
 
@@ -157,56 +161,61 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
             child: Column(
               children: [
                 // 🔹 TOP HEADER WITH PARTY TYPE FILTER
-                Container(
+                Padding(
                   padding: const EdgeInsets.all(16),
-                  color: Colors.white,
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Customer Button
-                      ElevatedButton(
-                        onPressed: () {
-                          _filterByType('customer');
-                        },
-                        child: const Text("Customers"),
+                      PageHeader(
+                        title: 'Party Statement',
+                        actions: [
+                          AppButton(
+                            text: 'Customers',
+                            variant: AppButtonVariant.outline,
+                            onPressed: () => _filterByType('customer'),
+                          ),
+                          const SizedBox(width: 8),
+                          AppButton(
+                            text: 'Suppliers',
+                            variant: AppButtonVariant.outline,
+                            onPressed: () => _filterByType('supplier'),
+                          ),
+                        ],
                       ),
 
-                      const SizedBox(width: 12),
-
-                      // Supplier Button
-                      ElevatedButton(
-                        onPressed: () {
-                          _filterByType('supplier');
-                        },
-                        child: const Text("Suppliers"),
-                      ),
-
-                      const Spacer(),
-
-                      if (_selectedParty != null)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              _selectedParty!['name'],
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
+                      if (_selectedParty != null) ...[
+                        const SizedBox(height: 16),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: AppCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  _selectedParty!['name'],
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium!
+                                      .copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 8),
+                                Text('Total: ${totalDebit.toStringAsFixed(2)}'),
+                                Text('Paid: ${totalCredit.toStringAsFixed(2)}'),
+                                Text(
+                                  'Remaining: ${(totalDebit - totalCredit).toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: (totalDebit - totalCredit) == 0
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.error,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text("Total: ${totalDebit.toStringAsFixed(2)}"),
-                            Text("Paid: ${totalCredit.toStringAsFixed(2)}"),
-                            Text(
-                              "Remaining: ${(totalDebit - totalCredit).toStringAsFixed(2)}",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: (totalDebit - totalCredit) == 0
-                                    ? Colors.green
-                                    : Colors.red,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -223,13 +232,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           children: [
                             Padding(
                               padding: const EdgeInsets.all(12),
-                              child: TextField(
-                                decoration: const InputDecoration(
-                                  hintText: "Search party...",
-                                  prefixIcon: Icon(Icons.search),
-                                  border: OutlineInputBorder(),
-                                ),
+                              child: AppTextField(
+                                helperText: 'Search party...',
+                                prefixIcon: Icon(Icons.search),
                                 onChanged: _searchParty,
+                                label: '',
                               ),
                             ),
                             Expanded(
@@ -277,6 +284,10 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
                             TabBar(
                               controller: _tabController,
+                              indicatorColor: Theme.of(context).colorScheme.primary,
+                              labelColor: Theme.of(context).colorScheme.primary,
+                              unselectedLabelColor:
+                              Theme.of(context).colorScheme.onSurfaceVariant,
                               tabs: const [
                                 Tab(text: "Invoices"),
                                 Tab(text: "Payments"),
@@ -384,7 +395,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                     tx['type'] == 'sale'
                         ? Icons.arrow_upward
                         : Icons.arrow_downward,
-                    color: tx['type'] == 'sale' ? Colors.green : Colors.red,
+                    color: tx['type'] == 'sale'
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.error,
                   ),
                   title: Text(
                     "Invoice #${tx['bill_no'] ?? '-'}",

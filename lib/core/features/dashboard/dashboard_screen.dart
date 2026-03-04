@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../database/transaction_dao.dart';
 import '../../../database/user_dao.dart';
 import '../../routes/app_routes.dart';
 import '../../services/transaction_service.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_textfield.dart';
+import '../../widgets/dialogs/app_pin_dialog.dart';
 import '../../widgets/sidebar.dart';
 import 'dashboard_dao.dart';
 
@@ -63,9 +68,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return LayoutBuilder(
@@ -79,8 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               : const Sidebar(activeRoute: AppRoutes.dashboard),
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.dashboard),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.dashboard),
 
               Expanded(
                 child: Padding(
@@ -109,44 +111,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       width >= kDesktopWidth
                           ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _RecentSection(
-                              title: 'Recent Sales',
-                              rows: recentSales,
-                              onRefresh: _loadDashboard,
-                              isSale: true,
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: _RecentSection(
-                              title: 'Recent Purchases',
-                              rows: recentPurchases,
-                              onRefresh: _loadDashboard,
-                              isSale: false,
-                            ),
-                          ),
-                        ],
-                      )
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _RecentSection(
+                                    title: 'Recent Sales',
+                                    rows: recentSales,
+                                    onRefresh: _loadDashboard,
+                                    isSale: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  child: _RecentSection(
+                                    title: 'Recent Purchases',
+                                    rows: recentPurchases,
+                                    onRefresh: _loadDashboard,
+                                    isSale: false,
+                                  ),
+                                ),
+                              ],
+                            )
                           : Column(
-                        children: [
-                          _RecentSection(
-                            title: 'Recent Sales',
-                            rows: recentSales,
-                            onRefresh: _loadDashboard,
-                            isSale: true,
-                          ),
-                          const SizedBox(height: 24),
-                          _RecentSection(
-                            title: 'Recent Purchases',
-                            rows: recentPurchases,
-                            onRefresh: _loadDashboard,
-                            isSale: false,
-                          ),
-                        ],
-                      ),
+                              children: [
+                                _RecentSection(
+                                  title: 'Recent Sales',
+                                  rows: recentSales,
+                                  onRefresh: _loadDashboard,
+                                  isSale: true,
+                                ),
+                                const SizedBox(height: 24),
+                                _RecentSection(
+                                  title: 'Recent Purchases',
+                                  rows: recentPurchases,
+                                  onRefresh: _loadDashboard,
+                                  isSale: false,
+                                ),
+                              ],
+                            ),
                     ],
                   ),
                 ),
@@ -166,13 +168,19 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Dashboard',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        SizedBox(height: 4),
-        Text('Business overview'),
+        Text(
+          'Dashboard',
+          style: textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text('Business overview', style: textTheme.bodyMedium),
       ],
     );
   }
@@ -207,38 +215,72 @@ class _StatsGrid extends StatelessWidget {
         childAspectRatio: 1.4,
       ),
       children: [
-        _card('Total Products', '$totalProducts', Icons.inventory_2, Colors.blue),
-        _card('Receivable', 'Rs ${_currency.format(receivable)}',
-            Icons.arrow_downward, Colors.green),
-        _card('Payable', 'Rs ${_currency.format(payable)}',
-            Icons.arrow_upward, Colors.red),
-        _card('Stock Value', 'Rs ${_currency.format(stockValue)}',
-            Icons.store, Colors.deepPurple),
+        _card(
+          context,
+          'Total Products',
+          '$totalProducts',
+          Icons.inventory_2,
+          AppColors.primary,
+        ),
+        _card(
+          context,
+          'Receivable',
+          'Rs ${_currency.format(receivable)}',
+          Icons.arrow_downward,
+          AppColors.success,
+        ),
+        _card(
+          context,
+          'Payable',
+          'Rs ${_currency.format(payable)}',
+          Icons.arrow_upward,
+          Theme.of(context).colorScheme.error,
+        ),
+        _card(
+          context,
+          'Stock Value',
+          'Rs ${_currency.format(stockValue)}',
+          Icons.store,
+          AppColors.textDark,
+        ),
       ],
     );
   }
 
-  Widget _card(String title, String value, IconData icon, Color color) {
-    return Container(
+  Widget _card(
+    BuildContext context,
+    String title,
+    String value,
+    IconData icon,
+    Color accentColor,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return AppCard(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCFD7E7)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(color: Colors.black54)),
-              Icon(icon, color: color),
+              Text(
+                title,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textLight,
+                ),
+              ),
+              Icon(icon, color: accentColor),
             ],
           ),
           const SizedBox(height: 12),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.bold, color: color)),
+          Text(
+            value,
+            style: textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: accentColor,
+            ),
+          ),
         ],
       ),
     );
@@ -257,28 +299,47 @@ class _DailyStats extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: _miniCard('Today Sales', sales, Colors.green)),
+        Expanded(
+          child: _miniCard(context, 'Today Sales', sales, AppColors.success),
+        ),
         const SizedBox(width: 16),
-        Expanded(child: _miniCard('Today Purchases', purchases, Colors.red)),
+        Expanded(
+          child: _miniCard(
+            context,
+            'Today Purchases',
+            purchases,
+            Theme.of(context).colorScheme.error,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _miniCard(String title, double value, Color color) {
-    return Container(
+  Widget _miniCard(
+    BuildContext context,
+    String title,
+    double value,
+    Color accentColor,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return AppCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFCFD7E7)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(color: Colors.black54)),
+          Text(
+            title,
+            style: textTheme.bodyMedium?.copyWith(color: AppColors.textLight),
+          ),
           const SizedBox(height: 6),
-          Text('Rs ${_currency.format(value)}',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+          Text(
+            'Rs ${_currency.format(value)}',
+            style: textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: accentColor,
+            ),
+          ),
         ],
       ),
     );
@@ -302,20 +363,23 @@ class _RecentSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(
+          title,
+          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 12),
         rows.isEmpty
             ? const Center(child: Text('No records'))
             : _ExpandableTxList(
-          title: title,
-          rows: rows,
-          onRefresh: onRefresh,
-          isSale: isSale,
-        ),
+                title: title,
+                rows: rows,
+                onRefresh: onRefresh,
+                isSale: isSale,
+              ),
       ],
     );
   }
@@ -333,7 +397,7 @@ class _ExpandableTxList extends StatelessWidget {
     required this.rows,
     required this.onRefresh,
     required this.isSale,
-    required this.title
+    required this.title,
   });
 
   @override
@@ -345,34 +409,60 @@ class _ExpandableTxList extends StatelessWidget {
       grouped.putIfAbsent(txId, () => []).add(r);
     }
 
+    final entries = grouped.entries.toList();
+
+    // print('the entries are: $entries');
+
     return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: grouped.length,
+      itemCount: entries.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        final txId = grouped.keys.elementAt(index);
-        final items = grouped[txId]!;
+        final entry = entries[index];
+        final txId = entry.key;
+        final items = entry.value;
         final head = items.first;
 
-        return Card(
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+
+        final saleMode = head['sale_mode'] as String?;
+        final saleStatus = head['sale_status'] as String?;
+
+        final isReserved = saleMode == 'RESERVED';
+        final isCompletedReserved =
+            saleMode == 'RESERVED' && saleStatus == 'COMPLETED';
+
+        return AppCard(
+          padding: EdgeInsets.zero,
           child: ExpansionTile(
-            title: Text(
-              _s(head['party_name'],
-                  isSale ? 'Customer' : 'Supplier'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _s(head['party_name'], isSale ? 'Customer' : 'Supplier'),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if(head['sale_mode'] == 'RESERVED')
+                _statusBadge(head['sale_mode'] as String?),
+                // const SizedBox(height: 8),
+                // if(head['sale_mode'] == 'RESERVED')
+                // _statusBadge(head['sale_status'] as String?)
+
+              ],
             ),
-            subtitle: title != 'Recent Purchases'?
-            Text(
-              'Bill No: ${_s(head['bill_no'])}  •  '
-                  'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
-            )
-            : Text(
-              'Batch No: ${_s(head['bill_no'])}  •  '
-                  'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
-            ),
+            subtitle: title != 'Recent Purchases'
+                ? Text(
+                    'Bill No: ${_s(head['bill_no'])}  •  '
+                    'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
+                  )
+                : Text(
+                    'Batch No: ${_s(head['bill_no'])}  •  '
+                    'Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
+                  ),
             trailing: PopupMenuButton<String>(
               onSelected: (v) async {
                 if (v == 'edit') {
@@ -383,8 +473,9 @@ class _ExpandableTxList extends StatelessWidget {
                   );
                   onRefresh();
                 }
+
                 if (v == 'delete') {
-                  final ok = await _confirmDeleteWithPin(context);
+                  final ok = await AppPinDialog.confirm(context);
                   if (!ok) return;
 
                   try {
@@ -392,9 +483,9 @@ class _ExpandableTxList extends StatelessWidget {
                     onRefresh();
 
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Transaction deleted successfully'),
-                        backgroundColor: Colors.green,
+                      SnackBar(
+                        content: const Text('Transaction deleted successfully'),
+                        backgroundColor: AppColors.success,
                       ),
                     );
                   } catch (e) {
@@ -403,36 +494,52 @@ class _ExpandableTxList extends StatelessWidget {
                         content: Text(
                           e.toString().replaceFirst('Exception: ', ''),
                         ),
-                        backgroundColor: Colors.red,
+                        backgroundColor: Theme.of(context).colorScheme.error,
                       ),
                     );
                   }
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
+              itemBuilder: (_) {
+                // 🚫 BLOCK EDIT FOR RESERVED SALES
+                if (isReserved) {
+                  return const [];
+                }
+
+                return const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ];
+              },
             ),
             children: items.map((i) {
               return Padding(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 8),
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_s(i['product_name']),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w600)),
                     Text(
-                      'Qty: ${_s(i['quantity'])} ${_s(i['sale_unit'])}  |  '
-                          'Price: Rs ${_s(i['price'])}',
+                      _s(i['product_name']),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+
+                    Text(title != 'Recent Purchases'
+                      ?'Qty: ${_s(i['base_quantity'])} ${_s(i['sale_unit'])}  |  '
+                      'Price: Rs ${_s(i['price'])}'
+                      :'Qty: ${_s(i['quantity'])} ${_s(i['sale_unit'])}  |  '
+                        'Price: Rs ${_s(i['price'])}',
                     ),
                     if (isSale)
                       Text(
                         'Container: ${_s(i['container_no'])}',
-                        style:
-                        const TextStyle(color: Colors.black54),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textLight,
+                        ),
                       ),
                   ],
                 ),
@@ -453,51 +560,39 @@ String _s(dynamic v, [String fallback = '-']) {
   return v.toString();
 }
 
-Future<bool> _confirmDeleteWithPin(BuildContext context) async {
-  final pinCtrl = TextEditingController();
-  bool verified = false;
+Widget _statusBadge(String? status) {
+  final s = (status ?? '').toUpperCase();
 
-  final hasPin = await UserDao.hasPin();
-  if (!hasPin) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PIN is not set')),
-    );
-    return false;
+  late Color bg;
+  late Color fg;
+  late String label;
+
+  switch (s) {
+    case 'RESERVED':
+      bg = Colors.orange.shade100;
+      fg = Colors.orange.shade800;
+      label = 'RESERVED';
+      break;
+    case 'COMPLETED':
+      bg = Colors.green.shade100;
+      fg = Colors.green.shade800;
+      label = 'COMPLETED';
+      break;
+    default:
+      bg = Colors.grey.shade200;
+      fg = Colors.grey.shade800;
+      label = s.isEmpty ? 'UNKNOWN' : s;
   }
 
-  await showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => AlertDialog(
-      title: const Text('Confirm Delete'),
-      content: TextField(
-        controller: pinCtrl,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Enter PIN'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: () async {
-            final ok = await UserDao.login(pinCtrl.text.trim());
-            if (ok) {
-              verified = true;
-              Navigator.pop(context);
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Invalid PIN')),
-              );
-            }
-          },
-          child: const Text('Delete'),
-        ),
-      ],
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      "$label Transection",
+      style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold),
     ),
   );
-
-  return verified;
 }

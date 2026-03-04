@@ -1,5 +1,5 @@
 import 'package:sqflite_common/sqlite_api.dart';
-
+import '../core/domain/enums/payment_type.dart';
 import '../core/Models/edit_item_row.dart';
 import '../core/features/transactions/transaction_screen.dart';
 import 'database_helper.dart';
@@ -9,19 +9,18 @@ class TransactionDao {
   /// CREATE TRANSACTION
   /// ==============================
   static Future<int> createTransaction({
+    DatabaseExecutor? db,
     required int businessId,
     int? partyId,
-    required String type, // sale | purchase
+    required String type,
     required double total,
     String? billNo,
-
-    // 🔥 NEW (OPTIONAL, SALE ONLY)
-    String saleMode = 'DIRECT',      // DIRECT | RESERVED
-    String saleStatus = 'COMPLETED', // RESERVED | COMPLETED
+    String saleMode = 'DIRECT',
+    String saleStatus = 'COMPLETED',
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    return db.insert('transactions', {
+    return executor.insert('transactions', {
       'business_id': businessId,
       'party_id': partyId,
       'type': type,
@@ -141,35 +140,36 @@ class TransactionDao {
     // 🔹 Payments only from cash_entries
     final cash = await db.rawQuery('''
   SELECT 
-    ce.transaction_id as id,
-    t.bill_no,
-    ce.type,
-    ce.amount as total,
-    ce.created_at,
+  ce.transaction_id as id,
+  t.bill_no,
+  ce.type,
+  ce.amount as total,
+  ce.created_at as payment_date,
 
-    pd.payment_type,
-    pd.bank_name,
-    pd.account,
-    pd.transaction_ref,
-    pd.payment_date,
+  'cash' as entry_type
 
-    'cash' as entry_type
+FROM cash_entries ce
 
-  FROM cash_entries ce
-  LEFT JOIN transactions t 
-    ON t.id = ce.transaction_id
+LEFT JOIN transactions t 
+  ON t.id = ce.transaction_id
 
-  LEFT JOIN payment_details pd 
-    ON pd.transaction_id = ce.transaction_id
-
-  WHERE t.party_id = ?
+WHERE t.party_id = ?
 ''', [partyId]);
 
     final combined = [...tx, ...cash];
 
     combined.sort((a, b) {
-      final aDate = DateTime.parse(a['created_at'] as String);
-      final bDate = DateTime.parse(b['created_at'] as String);
+      final aDateStr = (a['created_at'] ?? a['payment_date'])?.toString();
+      final bDateStr = (b['created_at'] ?? b['payment_date'])?.toString();
+
+      final aDate = aDateStr != null
+          ? DateTime.parse(aDateStr)
+          : DateTime.fromMillisecondsSinceEpoch(0);
+
+      final bDate = bDateStr != null
+          ? DateTime.parse(bDateStr)
+          : DateTime.fromMillisecondsSinceEpoch(0);
+
       return aDate.compareTo(bDate);
     });
 
@@ -216,39 +216,41 @@ class TransactionDao {
   /// ADD TRANSACTION ITEM
   /// ==============================
   static Future<void> addItem({
+    DatabaseExecutor? db,
     required int transactionId,
     required int productId,
-    required double saleQty,   // what user enters (FT)
-    required double baseQty,   // converted (KG)
+    required double saleQty,
+    required double baseQty,
     required double price,
     required String saleUnit,
     required String baseUnit,
     required int batchId,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    await db.insert('transaction_items', {
+    await executor.insert('transaction_items', {
       'transaction_id': transactionId,
       'product_id': productId,
-      'quantity': saleQty,          // keep old column for UI
-      'base_quantity': baseQty,     // 🔥 NEW (stock truth)
+      'quantity': saleQty,
+      'base_quantity': baseQty,
       'sale_unit': saleUnit,
       'base_unit': baseUnit,
       'price': price,
-      'batch_id' : batchId
+      'batch_id': batchId,
     });
   }
 
 
   static Future<void> reserveProductStock({
+    DatabaseExecutor? db,
     required int productId,
     required double quantity,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
     // ⚠️ Do NOT validate stock here
     // Batch validation already happened in UI
-    await db.rawUpdate('''
+    await executor.rawUpdate('''
     UPDATE products
     SET
       reserved_qty = reserved_qty + ?
@@ -362,12 +364,13 @@ class TransactionDao {
   }
 
   static Future<bool> billExists({
+    DatabaseExecutor? db,
     required String billNo,
     required String type,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    final res = await db.query(
+    final res = await executor.query(
       'transactions',
       where: 'bill_no = ? AND type = ?',
       whereArgs: [billNo, type],
@@ -378,6 +381,72 @@ class TransactionDao {
   }
 
 
+  // static Future<void> releaseReservedItem({
+  //   required int transactionId,
+  //   required int itemId,
+  //   required double releaseQty, // SALE UNIT
+  // }) async {
+  //   final db = await DatabaseHelper.instance.database;
+  //
+  //   await db.transaction((txn) async {
+  //     // 1️⃣ Read base_quantity ratio
+  //     final row = (await txn.rawQuery('''
+  //     SELECT
+  //       product_id,
+  //       quantity,
+  //       base_quantity
+  //     FROM transaction_items
+  //     WHERE id = ?
+  //   ''', [itemId]))
+  //         .first;
+  //
+  //     final productId = row['product_id'] as int;
+  //
+  //     final double saleQty = (row['quantity'] as num).toDouble();
+  //     final double baseQty = (row['base_quantity'] as num).toDouble();
+  //
+  //     final double factor = baseQty / saleQty; // conversion factor
+  //     final double releaseBaseQty = releaseQty * factor;
+  //
+  //     // 2️⃣ Reduce sale + base quantity
+  //     await txn.rawUpdate('''
+  //     UPDATE transaction_items
+  //     SET
+  //       quantity = quantity - ?,
+  //       base_quantity = base_quantity - ?
+  //     WHERE id = ?
+  //   ''', [releaseQty, releaseBaseQty, itemId]);
+  //
+  //     // 3️⃣ Unlock stock
+  //     await txn.rawUpdate('''
+  //     UPDATE products
+  //     SET reserved_qty = reserved_qty - ?
+  //     WHERE id = ?
+  //   ''', [releaseBaseQty, productId]);
+  //
+  //     // 4️⃣ Complete sale if nothing left
+  //     final remaining = await txn.rawQuery('''
+  //     SELECT COUNT(*) AS cnt
+  //     FROM transaction_items
+  //     WHERE transaction_id = ?
+  //       AND quantity > 0
+  //   ''', [transactionId]);
+  //
+  //     if ((remaining.first['cnt'] as int) == 0) {
+  //       await txn.update(
+  //         'transactions',
+  //         {
+  //           'sale_status': 'COMPLETED',
+  //           'release_date': DateTime.now().toIso8601String(),
+  //         },
+  //         where: 'id = ?',
+  //         whereArgs: [transactionId],
+  //       );
+  //     }
+  //   });
+  // }
+
+
   static Future<void> releaseReservedItem({
     required int transactionId,
     required int itemId,
@@ -386,42 +455,51 @@ class TransactionDao {
     final db = await DatabaseHelper.instance.database;
 
     await db.transaction((txn) async {
-      // 1️⃣ Read base_quantity ratio
       final row = (await txn.rawQuery('''
-      SELECT
-        product_id,
-        quantity,
-        base_quantity
+      SELECT product_id, quantity, base_quantity
       FROM transaction_items
       WHERE id = ?
-    ''', [itemId]))
-          .first;
+    ''', [itemId])).first;
 
       final productId = row['product_id'] as int;
 
-      final double saleQty = (row['quantity'] as num).toDouble();
-      final double baseQty = (row['base_quantity'] as num).toDouble();
+      final double remainingSaleQty =
+      (row['quantity'] as num).toDouble();
 
-      final double factor = baseQty / saleQty; // conversion factor
-      final double releaseBaseQty = releaseQty * factor;
+      final double originalBaseQty =
+      (row['base_quantity'] as num).toDouble();
 
-      // 2️⃣ Reduce sale + base quantity
+      if (releaseQty <= 0 || releaseQty > remainingSaleQty) {
+        throw Exception('Invalid release quantity');
+      }
+
+      // conversion factor must use ORIGINAL ratio
+      final double originalSaleQty =
+      originalBaseQty == 0
+          ? 0
+          : (originalBaseQty / remainingSaleQty) * remainingSaleQty;
+
+      final double factor = originalBaseQty /
+          (remainingSaleQty + (originalBaseQty - remainingSaleQty));
+
+      final double releaseBaseQty =
+          (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
+
+      // 1️⃣ Reduce ONLY remaining quantity
       await txn.rawUpdate('''
       UPDATE transaction_items
-      SET
-        quantity = quantity - ?,
-        base_quantity = base_quantity - ?
+      SET quantity = quantity - ?
       WHERE id = ?
-    ''', [releaseQty, releaseBaseQty, itemId]);
+    ''', [releaseQty, itemId]);
 
-      // 3️⃣ Unlock stock
+      // 2️⃣ Reduce reserved stock
       await txn.rawUpdate('''
       UPDATE products
       SET reserved_qty = reserved_qty - ?
       WHERE id = ?
     ''', [releaseBaseQty, productId]);
 
-      // 4️⃣ Complete sale if nothing left
+      // 3️⃣ Complete sale if all items fully released
       final remaining = await txn.rawQuery('''
       SELECT COUNT(*) AS cnt
       FROM transaction_items
@@ -451,13 +529,14 @@ class TransactionDao {
   /// CASH ENTRY
   /// ==============================
   static Future<void> cashEntry({
+    DatabaseExecutor? db,
     required int transactionId,
-    required String type, // in | out
+    required String type,
     required double amount,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    await db.insert('cash_entries', {
+    await executor.insert('cash_entries', {
       'transaction_id': transactionId,
       'type': type,
       'amount': amount,
@@ -469,23 +548,25 @@ class TransactionDao {
   /// PARTY BALANCE
   /// ==============================
   static Future<void> updatePartyBalance({
+    DatabaseExecutor? db,
     required int partyId,
     required double amount,
     required bool increase,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    await db.rawUpdate('''
-      UPDATE parties
-      SET balance = balance ${increase ? '+' : '-'} ?
-      WHERE id = ?
-    ''', [amount, partyId]);
+    await executor.rawUpdate('''
+    UPDATE parties
+    SET balance = balance ${increase ? '+' : '-'} ?
+    WHERE id = ?
+  ''', [amount, partyId]);
   }
 
   /// ==============================
   /// PAYMENT DETAILS
   /// ==============================
   static Future<void> savePaymentDetails({
+    DatabaseExecutor? db,
     required int transactionId,
     required PaymentType paymentType,
     String? bankName,
@@ -493,9 +574,9 @@ class TransactionDao {
     String? ref,
     required DateTime date,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    await db.insert('payment_details', {
+    await executor.insert('payment_details', {
       'transaction_id': transactionId,
       'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
       'bank_name': bankName,
@@ -615,9 +696,9 @@ class TransactionDao {
         await txn.insert('transaction_items', {
           'transaction_id': transactionId,
           'product_id': i.productId,
-          'quantity': i.saleQty,
-          'base_quantity': i.baseQty,
-          'price': i.price,
+          'quantity': i.qty,
+          'base_quantity': i.qty,
+          'price': i.unitPrice,
           'sale_unit': i.saleUnit,
           'base_unit': i.baseUnit,
           'batch_id': isSale ? i.batchId : null,

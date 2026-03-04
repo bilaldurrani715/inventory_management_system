@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/core/features/reports/reports_dao.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/sidebar.dart';
 import '../../widgets/page_header.dart';
 
@@ -29,6 +31,7 @@ class _SalesVsPurchaseReportScreenState
   bool loading = true;
 
   DateTimeRange? range;
+  late final scheme = Theme.of(context).colorScheme;
 
   @override
   void initState() {
@@ -157,10 +160,10 @@ class _SalesVsPurchaseReportScreenState
                               ? Column(
                             children: [
                               _stat('Total Sales', sales,
-                                  Colors.green),
+                                scheme.primary,),
                               const SizedBox(height: 12),
                               _stat('Total Purchases', purchases,
-                                  Colors.red),
+                                scheme.error,),
                             ],
                           )
                               : Row(
@@ -195,25 +198,21 @@ class _SalesVsPurchaseReportScreenState
                                 sections: [
                                   PieChartSectionData(
                                     value: sales == 0 ? 1 : sales,
-                                    title:
-                                    'Sales\nRs ${_currency.format(sales)}',
-                                    color: Colors.green,
+                                    title: 'Sales\nRs ${_currency.format(sales)}',
+                                    color: scheme.primary,
                                     radius: 90,
-                                    titleStyle: const TextStyle(
-                                      color: Colors.white,
+                                    titleStyle: TextStyle(
+                                      color: scheme.onPrimary,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   PieChartSectionData(
-                                    value: purchases == 0
-                                        ? 1
-                                        : purchases,
-                                    title:
-                                    'Purchases\nRs ${_currency.format(purchases)}',
-                                    color: Colors.red,
+                                    value: purchases == 0 ? 1 : purchases,
+                                    title: 'Purchases\nRs ${_currency.format(purchases)}',
+                                    color: scheme.error,
                                     radius: 80,
-                                    titleStyle: const TextStyle(
-                                      color: Colors.white,
+                                    titleStyle: TextStyle(
+                                      color: scheme.onError,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -237,37 +236,44 @@ class _SalesVsPurchaseReportScreenState
   /* ========================= WIDGETS ========================= */
 
   List<Widget> _filterWidgets() => [
-    OutlinedButton.icon(
-      icon: const Icon(Icons.date_range),
-      label: Text(_rangeLabel()),
+    AppButton(
+      text: _rangeLabel(),
+      icon: Icons.date_range,
+      variant: AppButtonVariant.outline,
       onPressed: _pickRange,
     ),
     if (range != null)
-      TextButton(
+      AppButton(
+        text: 'Clear',
+        variant: AppButtonVariant.text,
         onPressed: _clearRange,
-        child: const Text('Clear'),
       ),
   ];
 
-  Widget _stat(String label, double value, Color color) {
-    return Container(
+  Widget _stat(String label, double value, Color semanticColor) {
+    final scheme = Theme.of(context).colorScheme;
+
+    final displayColor =
+    semanticColor == Colors.green ? scheme.primary : scheme.error;
+
+    return AppCard(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.black54)),
+          Text(
+            label,
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium!
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 8),
           Text(
             'Rs ${_currency.format(value)}',
-            style: TextStyle(
-              fontSize: 22,
+            style: Theme.of(context).textTheme.titleLarge!.copyWith(
               fontWeight: FontWeight.bold,
-              color: color,
+              color: displayColor,
             ),
           ),
         ],

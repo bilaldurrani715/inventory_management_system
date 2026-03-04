@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../database/cash_book_dao.dart';
-import '../routes/app_routes.dart';
-import '../widgets/sidebar.dart';
+import '../../../database/cash_book_dao.dart';
+import '../../routes/app_routes.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_segmented_button.dart';
+import '../../widgets/sidebar.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -157,10 +160,9 @@ class _CashBookScreenState extends State<CashBookScreen> {
                       : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Cash Book',
-                        style: TextStyle(
-                            fontSize: 26, fontWeight: FontWeight.bold),
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 16),
 
@@ -171,22 +173,18 @@ class _CashBookScreenState extends State<CashBookScreen> {
                           return isSmall
                               ? Column(
                             children: [
-                              _stat(
-                                  'Cash In', cashIn, Colors.green),
+                              _stat(context, 'Cash In', cashIn, true),
                               const SizedBox(height: 12),
-                              _stat(
-                                  'Cash Out', cashOut, Colors.red),
+                              _stat(context, 'Cash Out', cashOut, false)
                             ],
                           )
                               : Row(
                             children: [
                               Expanded(
-                                  child: _stat('Cash In', cashIn,
-                                      Colors.green)),
+                                  child: _stat(context, 'Cash In', cashIn, true)),
                               const SizedBox(width: 16),
                               Expanded(
-                                  child: _stat('Cash Out', cashOut,
-                                      Colors.red)),
+                                  child: _stat(context, 'Cash Out', cashOut, false)),
                             ],
                           );
                         },
@@ -230,54 +228,73 @@ class _CashBookScreenState extends State<CashBookScreen> {
   /* ========================= WIDGETS ========================= */
 
   List<Widget> _filterWidgets() => [
-    DropdownButton<String>(
-      value: filterType,
-      items: const [
-        DropdownMenuItem(value: 'all', child: Text('All')),
-        DropdownMenuItem(value: 'in', child: Text('Cash In')),
-        DropdownMenuItem(value: 'out', child: Text('Cash Out')),
-      ],
-      onChanged: (v) {
-        filterType = v!;
-        _load();
-      },
-    ),
-    OutlinedButton(
+        _typeFilter(),
+
+
+    AppButton(
+      text: 'Today',
       onPressed: _setToday,
-      child: const Text('Today'),
+      variant: AppButtonVariant.outline,
     ),
-    OutlinedButton.icon(
-      icon: const Icon(Icons.date_range),
-      label: Text(_rangeLabel()),
-      onPressed: _pickRange,
+    AppButton(
+      icon: Icons.clear,
+      text: 'Clear Filters',
+      onPressed: _clearAllFilters,
+      variant: AppButtonVariant.outline,
     ),
     if (filterType != 'all' || singleDate != null || range != null)
-      TextButton.icon(
+      AppButton(
+        text: 'Clear Filters',
+        icon: Icons.clear,
+        variant: AppButtonVariant.text,
         onPressed: _clearAllFilters,
-        icon: const Icon(Icons.clear, size: 18),
-        label: const Text('Clear Filters'),
-      ),
+      )
   ];
 
-  Widget _stat(String label, double value, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+  Widget _typeFilter() {
+    return AppSegmentedButton<String>(
+      selected: {filterType},
+      segments: const [
+        ButtonSegment(value: 'all', label: Text('All')),
+        ButtonSegment(value: 'in', label: Text('Cash In')),
+        ButtonSegment(value: 'out', label: Text('Cash Out')),
+      ],
+      onSelectionChanged: (value) {
+        setState(() => filterType = value);
+        _load();
+      },
+    );
+  }
+
+  Widget _stat(
+      BuildContext context,
+      String label,
+      double value,
+      bool isPositive,
+      ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    final valueColor = isPositive
+        ? scheme.primary
+        : scheme.error;
+
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.black54)),
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             'Rs ${_currency.format(value)}',
-            style: TextStyle(
-              fontSize: 20,
+            style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
-              color: color,
+              color: valueColor,
             ),
           ),
         ],
@@ -286,16 +303,13 @@ class _CashBookScreenState extends State<CashBookScreen> {
   }
 
   Widget _table() {
+    final scheme = Theme.of(context).colorScheme;
     if (entries.isEmpty) {
       return const Center(child: Text('No cash entries'));
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: ListView.separated(
         itemCount: entries.length,
         separatorBuilder: (_, __) => const Divider(height: 1),
@@ -306,11 +320,15 @@ class _CashBookScreenState extends State<CashBookScreen> {
           return ListTile(
             leading: Icon(
               isIn ? Icons.call_received : Icons.call_made,
-              color: isIn ? Colors.green : Colors.red,
+
+            color: isIn ? scheme.primary : scheme.error,
             ),
             title: Text(
               'Rs ${_currency.format(e['amount'])}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(e['transaction_type'] ?? 'Cash'),
             trailing: Text(

@@ -1,5 +1,5 @@
+import 'package:sqflite_common/sqlite_api.dart';
 import '../../../database/database_helper.dart';
-
 
 class JournalLine {
   final int accountId;
@@ -15,15 +15,28 @@ class JournalLine {
 
 class JournalService {
   static Future<void> post({
+    DatabaseExecutor? db,
     required int businessId,
     required String description,
     required String source,
     required int sourceId,
     required List<JournalLine> lines,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    Future<void> action(DatabaseExecutor txn) async {
+      double totalDebit = 0;
+      double totalCredit = 0;
 
-    await db.transaction((txn) async {
+      for (final line in lines) {
+        totalDebit += line.debit;
+        totalCredit += line.credit;
+      }
+
+      if (totalDebit != totalCredit) {
+        throw Exception(
+          'Journal not balanced: DR=$totalDebit CR=$totalCredit',
+        );
+      }
+
       final entryId = await txn.insert('journal_entries', {
         'business_id': businessId,
         'date': DateTime.now().toIso8601String(),
@@ -33,13 +46,7 @@ class JournalService {
         'created_at': DateTime.now().toIso8601String(),
       });
 
-      double totalDebit = 0;
-      double totalCredit = 0;
-
       for (final line in lines) {
-        totalDebit += line.debit;
-        totalCredit += line.credit;
-
         await txn.insert('journal_lines', {
           'journal_entry_id': entryId,
           'account_id': line.accountId,
@@ -47,12 +54,19 @@ class JournalService {
           'credit': line.credit,
         });
       }
+    }
 
-      if (totalDebit != totalCredit) {
-        throw Exception(
-          'Journal not balanced: DR=$totalDebit CR=$totalCredit',
-        );
-      }
+    // 🔥 CASE 1: Already inside transaction
+    if (db != null) {
+      await action(db);
+      return;
+    }
+
+    // 🔥 CASE 2: Standalone call
+    final database = await DatabaseHelper.instance.database;
+
+    await database.transaction((txn) async {
+      await action(txn);
     });
   }
 }

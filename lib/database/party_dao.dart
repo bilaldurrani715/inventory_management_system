@@ -7,18 +7,12 @@ class PartyDao {
   static Future<List<Map<String, dynamic>>> getAll() async {
     final db = await DatabaseHelper.instance.database;
 
-    return await db.query(
-      'parties',
-      orderBy: 'name',
-    );
+    return await db.query('parties', orderBy: 'name');
   }
 
   Future<List<Map<String, dynamic>>> fetchAll() async {
     final db = await DatabaseHelper.instance.database;
-    return await db.query(
-      'parties',
-      orderBy: 'name ASC',
-    );
+    return await db.query('parties', orderBy: 'name ASC');
   }
 
   static Future<int> insertParty({
@@ -56,10 +50,7 @@ class PartyDao {
 
     await db.update(
       'parties',
-      {
-        'name': name,
-        'phone': contact!.isEmpty ? null : contact,
-      },
+      {'name': name, 'phone': contact!.isEmpty ? null : contact},
       where: 'id = ?',
       whereArgs: [partyId],
     );
@@ -75,16 +66,16 @@ class PartyDao {
     return (res.first['count'] as int?) ?? 0;
   }
 
-
-
   static Future<Map<String, List<Map<String, dynamic>>>> ledgerDetailed(
-      int partyId) async {
+    int partyId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
     // -------------------------
     // PRODUCT LEDGER (NO CASH JOIN)
     // -------------------------
-    final products = await db.rawQuery('''
+    final products = await db.rawQuery(
+      '''
   SELECT
     ti.id AS transaction_item_id,
     ti.product_id,
@@ -100,12 +91,15 @@ class PartyDao {
   JOIN products p ON p.id = ti.product_id
   WHERE t.party_id = ?
   ORDER BY t.created_at ASC
-''', [partyId]);
+''',
+      [partyId],
+    );
 
     // -------------------------
     // CASH LEDGER (NO ITEM JOIN)
     // -------------------------
-    final cash = await db.rawQuery('''
+    final cash = await db.rawQuery(
+      '''
     SELECT
       t.id,
       t.bill_no,
@@ -122,24 +116,26 @@ class PartyDao {
     LEFT JOIN payment_details pd ON pd.transaction_id = t.id
     WHERE t.party_id = ?
     ORDER BY c.created_at ASC
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
 
-    return {
-      'products': products,
-      'cash': cash,
-    };
+    return {'products': products, 'cash': cash};
   }
 
   static Future<void> deleteAllCashForParty(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
     // 1️⃣ Find all settlement transactions (total = 0)
-    final txs = await db.rawQuery('''
+    final txs = await db.rawQuery(
+      '''
     SELECT t.id
     FROM transactions t
     JOIN cash_entries c ON c.transaction_id = t.id
     WHERE t.party_id = ?
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
 
     for (final row in txs) {
       final txId = row['id'];
@@ -165,7 +161,6 @@ class PartyDao {
     }
   }
 
-
   static Future<void> deleteCashEntryByTransaction(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -189,8 +184,6 @@ class PartyDao {
     );
   }
 
-
-
   static Future<Map<String, dynamic>?> getById(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -205,11 +198,12 @@ class PartyDao {
   }
 
   static Future<List<Map<String, dynamic>>> partyProductStockSummary(
-      int supplierId,
-      ) async {
+    int supplierId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       p.id AS product_id,
       p.name AS product_name,
@@ -228,10 +222,10 @@ class PartyDao {
     WHERE sb.supplier_id = ?
     GROUP BY p.id
     ORDER BY p.name
-  ''', [supplierId]);
+  ''',
+      [supplierId],
+    );
   }
-
-
 
   static Future<bool> partyExists({
     required int businessId,
@@ -243,26 +237,21 @@ class PartyDao {
     final res = await db.query(
       'parties',
       where: 'business_id = ? AND LOWER(name) = ? AND type = ?',
-      whereArgs: [
-        businessId,
-        name.trim().toLowerCase(),
-        type,
-      ],
+      whereArgs: [businessId, name.trim().toLowerCase(), type],
       limit: 1,
     );
 
     return res.isNotEmpty;
   }
 
-
-
   static Future<List<Map<String, dynamic>>> supplierBatchStock(
-      int supplierId,
-      int productId,
-      ) async {
+    int supplierId,
+    int productId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       sb.id,
       sb.product_id,
@@ -281,9 +270,10 @@ class PartyDao {
       AND sb.product_id = ?
 
     ORDER BY sb.received_at ASC
-  ''', [supplierId, productId]);
+  ''',
+      [supplierId, productId],
+    );
   }
-
 
   static Future<void> updateProductTransaction({
     required int transactionId,
@@ -300,10 +290,7 @@ class PartyDao {
       // Update transaction
       await txn.update(
         'transaction_items',
-        {
-          'quantity': newQty,
-          'price': newPrice,
-        },
+        {'quantity': newQty, 'price': newPrice},
         where: 'id = ?',
         whereArgs: [transactionId],
       );
@@ -320,9 +307,7 @@ class PartyDao {
     });
   }
 
-
-  static Future<bool> canDeleteProductTransaction(
-      int transactionId) async {
+  static Future<bool> canDeleteProductTransaction(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
 
     final result = await db.rawQuery(
@@ -336,8 +321,6 @@ class PartyDao {
 
     return (result.first['cnt'] as int) == 0;
   }
-
-
 
   static Future<void> deleteProductTransaction({
     required int transactionId,
@@ -366,15 +349,14 @@ class PartyDao {
     });
   }
 
-
-
   /// ------------------------------------
   /// PARTY LEDGER
   /// ------------------------------------
   static Future<List<Map<String, dynamic>>> ledger(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
-    return await db.rawQuery('''
+    return await db.rawQuery(
+      '''
     SELECT
       t.id,
       t.type,
@@ -395,7 +377,9 @@ class PartyDao {
 
     WHERE t.party_id = ?
     ORDER BY t.created_at ASC
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
   }
 
   /// ------------------------------------
@@ -407,11 +391,14 @@ class PartyDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    await db.rawUpdate('''
+    await db.rawUpdate(
+      '''
       UPDATE parties
       SET balance = balance + ?
       WHERE id = ?
-    ''', [amount, partyId]);
+    ''',
+      [amount, partyId],
+    );
   }
 
   /// ------------------------------------
@@ -426,45 +413,47 @@ class PartyDao {
     String? bankName,
     String? account,
     String? ref,
-
-    String? billNo, // 🔥 ADD THIS (OPTIONAL)
+    required String billNo,
   }) async {
     final db = await DatabaseHelper.instance.database;
-
     final now = DateTime.now().toIso8601String();
 
-    // 1️⃣ Create settlement transaction
-    final txId = await db.insert('transactions', {
-      'party_id': partyId,
-      'type': 'cash', // ✅ THIS IS IMPORTANT
-      'total': 0,
-      'bill_no': billNo, // 🔥 LINK TO ORIGINAL BILL
-      'created_at': now,
-    });
+    await db.transaction((txn) async {
+      // 1️⃣ Find the original invoice transaction
+      final invoice = await txn.query(
+        'transactions',
+        where: 'party_id = ? AND bill_no = ? AND type IN (?, ?)',
+        whereArgs: [partyId, billNo, 'sale', 'purchase'],
+        limit: 1,
+      );
 
-    // 2️⃣ Cash entry
-    await db.insert('cash_entries', {
-      'transaction_id': txId,
-      'type': isCustomer ? 'in' : 'out',
-      'amount': amount,
-      'created_at': now,
-    });
+      if (invoice.isEmpty) {
+        throw Exception('Invoice not found for settlement');
+      }
 
-    // 3️⃣ Payment details
-    await db.insert('payment_details', {
-      'transaction_id': txId,
-      'payment_type': paymentType,
-      'bank_name': paymentType == 'bank' ? bankName : null,
-      'account': paymentType == 'bank' ? account : null,
-      'transaction_ref': paymentType == 'bank' ? ref : null,
-      'payment_date':
-      (paymentDate ?? DateTime.now()).toIso8601String(),
-      'created_at': now,
+      final int invoiceId = invoice.first['id'] as int;
+
+      // 2️⃣ Insert payment entry directly linked to invoice
+      await txn.insert('cash_entries', {
+        'transaction_id': invoiceId,
+        'type': isCustomer ? 'in' : 'out',
+        'amount': amount,
+        'created_at': (paymentDate ?? DateTime.now()).toIso8601String(),
+      });
+
+      // 3️⃣ Save payment metadata (linked to invoice)
+      await txn.insert('payment_details', {
+        'transaction_id': invoiceId,
+        'payment_type': paymentType,
+        'bank_name': paymentType == 'bank' ? bankName : null,
+        'account': paymentType == 'bank' ? account : null,
+        'transaction_ref': paymentType == 'bank' ? ref : null,
+        'payment_date':
+        (paymentDate ?? DateTime.now()).toIso8601String(),
+        'created_at': now,
+      });
     });
   }
-
-
-
 
   /// ------------------------------------
   /// FILTER BY TYPE
@@ -487,7 +476,8 @@ class PartyDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    return await db.rawQuery('''
+    return await db.rawQuery(
+      '''
     SELECT
       p.id,
       p.name,
@@ -518,68 +508,65 @@ class PartyDao {
     FROM parties p
     WHERE p.type = ?
     ORDER BY p.name
-  ''', [type, type, type]);
+  ''',
+      [type, type, type],
+    );
   }
-
 
   static Future<Map<String, double>> partySummaryByItems(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
     // TOTAL BUSINESS (SALE / PURCHASE) — ITEM BASED
-    final totalRes = await db.rawQuery('''
+    final totalRes = await db.rawQuery(
+      '''
     SELECT IFNULL(SUM(ti.quantity * ti.price), 0) AS total
     FROM transaction_items ti
     JOIN transactions t ON t.id = ti.transaction_id
     WHERE t.party_id = ?
       AND t.type IN ('sale','purchase')
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
 
-    final double total =
-    (totalRes.first['total'] as num).toDouble();
+    final double total = (totalRes.first['total'] as num).toDouble();
 
     // TOTAL CASH (PAID / RECEIVED)
-    final cashRes = await db.rawQuery('''
+    final cashRes = await db.rawQuery(
+      '''
     SELECT IFNULL(SUM(c.amount), 0) AS cash
     FROM cash_entries c
     JOIN transactions t ON t.id = c.transaction_id
     WHERE t.party_id = ?
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
 
-    final double cash =
-    (cashRes.first['cash'] as num).toDouble();
+    final double cash = (cashRes.first['cash'] as num).toDouble();
 
-    return {
-      'total': total,
-      'cash': cash,
-      'balance': total - cash,
-    };
+    return {'total': total, 'cash': cash, 'balance': total - cash};
   }
-
-
 
   static Future<List<Map<String, dynamic>>> getPendingBills(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
-    SELECT
-      t.bill_no,
-      IFNULL(SUM(t.total), 0) -
-      IFNULL((
-        SELECT SUM(c.amount)
-        FROM cash_entries c
-        JOIN transactions ct ON ct.id = c.transaction_id
-        WHERE ct.bill_no = t.bill_no
-      ), 0) AS pending
-    FROM transactions t
-    WHERE t.party_id = ?
-      AND t.bill_no IS NOT NULL
-      AND t.type IN ('sale','purchase')
-    GROUP BY t.bill_no
-    HAVING pending > 0
-    ORDER BY t.created_at
-  ''', [partyId]);
+    return db.rawQuery(
+      '''
+      SELECT
+  t.id,
+  t.bill_no,
+  t.total -
+  IFNULL(SUM(c.amount), 0) AS pending
+FROM transactions t
+LEFT JOIN cash_entries c
+  ON c.transaction_id = t.id
+WHERE t.party_id = ?
+  AND t.bill_no IS NOT NULL
+  AND t.type IN ('sale','purchase')
+GROUP BY t.id, t.bill_no, t.total
+HAVING pending > 0.01
+ORDER BY t.created_at;
+  ''',
+      [partyId],
+    );
   }
-
-
-
 }

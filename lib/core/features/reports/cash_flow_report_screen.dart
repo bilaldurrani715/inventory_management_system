@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/core/features/reports/reports_dao.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/sidebar.dart';
 import '../../widgets/page_header.dart';
 
@@ -12,6 +14,7 @@ import '../../widgets/page_header.dart';
 const double kTabletWidth = 900;
 final NumberFormat _currency =
 NumberFormat.decimalPattern('en_PK');
+enum CashFlowStatType { income, expense, net }
 
 /* ========================= CASH FLOW REPORT ========================= */
 
@@ -99,6 +102,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -158,17 +162,31 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                           if (isSmall) {
                             return Column(
                               children: [
-                                _stat('Cash In', cashIn, Colors.green),
-                                const SizedBox(height: 12),
-                                _stat('Cash Out', cashOut, Colors.red),
-                                const SizedBox(height: 12),
-                                _stat(
-                                  'Net Flow',
-                                  balance,
-                                  balance >= 0
-                                      ? Colors.blue
-                                      : Colors.orange,
+                                Expanded(
+                                  child: _stat(
+                                    'Cash In',
+                                    cashIn,
+                                    type: CashFlowStatType.income,
+                                  ),
                                 ),
+                                Expanded(
+                                  child: _stat(
+                                    'Cash Out',
+                                    cashOut,
+                                    type: CashFlowStatType.expense,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _stat(
+                                    'Net Flow',
+                                    balance,
+                                    type: CashFlowStatType.net,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                _stat('Cash In', cashIn, type: CashFlowStatType.income),
+                                const SizedBox(height: 12),
+                                _stat('Cash Out', cashOut, type: CashFlowStatType.expense),
                               ],
                             );
                           }
@@ -177,21 +195,23 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                             children: [
                               Expanded(
                                 child: _stat(
-                                    'Cash In', cashIn, Colors.green),
+                                  'Cash In',
+                                  cashIn,
+                                  type: CashFlowStatType.income,
+                                ),
                               ),
-                              const SizedBox(width: 16),
                               Expanded(
                                 child: _stat(
-                                    'Cash Out', cashOut, Colors.red),
+                                  'Cash Out',
+                                  cashOut,
+                                  type: CashFlowStatType.expense,
+                                ),
                               ),
-                              const SizedBox(width: 16),
                               Expanded(
                                 child: _stat(
                                   'Net Flow',
                                   balance,
-                                  balance >= 0
-                                      ? Colors.blue
-                                      : Colors.orange,
+                                  type: CashFlowStatType.net,
                                 ),
                               ),
                             ],
@@ -213,23 +233,21 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                                 sections: [
                                   PieChartSectionData(
                                     value: cashIn == 0 ? 1 : cashIn,
-                                    title:
-                                    'In\nRs ${_currency.format(cashIn)}',
-                                    color: Colors.green,
+                                    title: 'In\nRs ${_currency.format(cashIn)}',
+                                    color: scheme.primary,
                                     radius: 90,
-                                    titleStyle: const TextStyle(
-                                      color: Colors.white,
+                                    titleStyle: TextStyle(
+                                      color: scheme.onPrimary,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   PieChartSectionData(
                                     value: cashOut == 0 ? 1 : cashOut,
-                                    title:
-                                    'Out\nRs ${_currency.format(cashOut)}',
-                                    color: Colors.red,
+                                    title: 'Out\nRs ${_currency.format(cashOut)}',
+                                    color: scheme.error,
                                     radius: 80,
-                                    titleStyle: const TextStyle(
-                                      color: Colors.white,
+                                    titleStyle: TextStyle(
+                                      color: scheme.onError,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -253,37 +271,55 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
   /* ========================= WIDGETS ========================= */
 
   List<Widget> _filterWidgets() => [
-    OutlinedButton.icon(
-      icon: const Icon(Icons.date_range),
-      label: Text(_rangeLabel()),
+    AppButton(
+      text: _rangeLabel(),
+      icon: Icons.date_range,
+      variant: AppButtonVariant.outline,
       onPressed: _pickRange,
     ),
     if (range != null)
-      TextButton(
+      AppButton(
+        text: 'Clear',
+        variant: AppButtonVariant.text,
         onPressed: _clearRange,
-        child: const Text('Clear'),
       ),
   ];
 
-  Widget _stat(String label, double value, Color color) {
-    return Container(
+  Widget _stat(String label, double value, {required CashFlowStatType type}) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    Color resolvedColor;
+
+    switch (type) {
+      case CashFlowStatType.income:
+        resolvedColor = scheme.primary;
+        break;
+      case CashFlowStatType.expense:
+        resolvedColor = scheme.error;
+        break;
+      case CashFlowStatType.net:
+        resolvedColor =
+        value >= 0 ? scheme.primary : scheme.error;
+        break;
+    }
+
+    return AppCard(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.black54)),
+          Text(
+            label,
+            style: textTheme.bodyMedium!
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 8),
           Text(
             'Rs ${_currency.format(value)}',
-            style: TextStyle(
-              fontSize: 22,
+            style: textTheme.titleLarge!.copyWith(
               fontWeight: FontWeight.bold,
-              color: color,
+              color: resolvedColor,
             ),
           ),
         ],

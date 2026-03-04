@@ -156,12 +156,15 @@ class DashboardDao {
       t.bill_no               AS bill_no,
       t.total                 AS total,
       t.created_at            AS created_at,
+      t.sale_mode             AS sale_mode,
+      t.sale_status           AS sale_status,
 
       pr.name                 AS party_name,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
       ti.quantity             AS quantity,
+      ti.base_quantity        AS base_quantity,
       ti.sale_unit            AS sale_unit,
       ti.price                AS price,
 
@@ -193,10 +196,6 @@ class DashboardDao {
   ''');
   }
 
-
-
-
-
   /// ===============================
   /// RECENT PURCHASES
   /// ===============================
@@ -210,7 +209,7 @@ class DashboardDao {
       t.total                 AS total,
       t.created_at            AS created_at,
 
-      pr.name                 AS party_name,   -- supplier
+      pr.name                 AS party_name,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -234,11 +233,14 @@ class DashboardDao {
       ON p.id = ti.product_id
 
     LEFT JOIN stock_batches sb
-      ON sb.source_transaction_id = t.id
-     AND sb.product_id = ti.product_id   -- 🔥 IMPORTANT
+      ON sb.id = ti.batch_id
 
-    LEFT JOIN payment_details pd
-      ON pd.transaction_id = t.id
+    LEFT JOIN (
+  SELECT transaction_id, MAX(payment_date) AS payment_date
+  FROM payment_details
+  GROUP BY transaction_id
+) pd
+ON pd.transaction_id = t.id
 
     WHERE t.type = 'purchase'
 
@@ -246,9 +248,6 @@ class DashboardDao {
     LIMIT 50
   ''');
   }
-
-
-
 
   // static Future<void> deleteTransaction(int transactionId) async {
   //   final db = await DatabaseHelper.instance.database;
@@ -399,7 +398,6 @@ class DashboardDao {
   //   });
   // }
 
-
   static Future<List<Map<String, dynamic>>> recentSalesDetailed() async {
     final db = await DatabaseHelper.instance.database;
 
@@ -432,9 +430,4 @@ class DashboardDao {
     LIMIT 30
   ''');
   }
-
-
-
-
-
 }

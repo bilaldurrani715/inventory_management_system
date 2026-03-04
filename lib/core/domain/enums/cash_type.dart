@@ -1,0 +1,4 @@
+enum CashFlow {
+  cashIn,
+  cashOut
+}

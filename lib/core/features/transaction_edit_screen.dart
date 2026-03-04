@@ -4,14 +4,16 @@ import 'package:inventory_management_system/core/features/products/product_dao.d
 import '../../../database/transaction_dao.dart';
 import '../../../database/party_dao.dart';
 import '../../../database/stockBatchDao.dart';
-import '../../../database/user_dao.dart';
 
-import '../../database/database_helper.dart';
 import '../Models/edit_item_row.dart';
 import '../routes/app_routes.dart';
 import '../services/transaction_service.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_dropdown.dart';
+import '../widgets/app_textfield.dart';
+import '../widgets/dialogs/app_pin_dialog.dart';
 import '../widgets/sidebar.dart';
-import 'dashboard/dashboard_dao.dart';
 
 class TransactionEditScreen extends StatefulWidget {
   const TransactionEditScreen({super.key});
@@ -26,15 +28,30 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   bool loading = true;
   late int transactionId;
 
-  String txType = 'sale'; // sale | purchase
+  String txType = 'sale';
+
   int? selectedPartyId;
 
+
+
+
   final billNoCtrl = TextEditingController();
+
+  final paidCtrl = TextEditingController();
+
+  final bankCtrl = TextEditingController();
+  final accountCtrl = TextEditingController();
+  final refCtrl = TextEditingController();
+
+  DateTime paymentDate = DateTime.now();
+
+  String paymentType = 'cash';
 
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
 
   final List<EditItemRow> items = [];
+
   bool _loaded = false;
 
   @override
@@ -54,8 +71,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     await TransactionDao.getTransactionWithItems(transactionId);
 
     txType = tx['type'];
+
     selectedPartyId = tx['party_id'];
+
     billNoCtrl.text = tx['bill_no'] ?? '';
+
+    paidCtrl.text = (tx['paid_amount'] ?? 0).toString();
+
+    paymentType = tx['payment_type'] ?? 'cash';
+
+    paymentDate = DateTime.tryParse(tx['payment_date'] ?? '') ??
+        DateTime.now();
+
+    bankCtrl.text = tx['bank_name'] ?? '';
+    accountCtrl.text = tx['account'] ?? '';
+    refCtrl.text = tx['ref'] ?? '';
 
     products = await ProductDao.getAll(businessId: businessId);
 
@@ -65,91 +95,80 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
 
     items.clear();
+
     for (final i in tx['items']) {
-      items.add(EditItemRow(
-        itemId: i['item_id'],
-        productId: i['product_id'],
-        batchId: i['batch_id'],
-        saleQty: (i['quantity'] as num).toDouble(),
-        baseQty:
-        (i['base_quantity'] as num?)?.toDouble() ??
-            (i['quantity'] as num).toDouble(),
-        price: (i['price'] as num).toDouble(),
-        saleUnit: i['sale_unit'] ?? '',
-        baseUnit: i['base_unit'] ?? '',
-      ));
+      items.add(
+        EditItemRow(
+          itemId: i['item_id'],
+          productId: i['product_id'],
+          batchId: i['batch_id'],
+          saleQty: (i['quantity'] as num).toDouble(),
+          baseQty: (i['base_quantity'] as num?)?.toDouble() ??
+              (i['quantity'] as num).toDouble(),
+          price: (i['price'] as num).toDouble(),
+          saleUnit: i['sale_unit'] ?? '',
+          baseUnit: i['base_unit'] ?? '',
+        ),
+      );
     }
 
     setState(() => loading = false);
   }
 
-  /* ===================== PIN ===================== */
-
-  Future<bool> _confirmPin() async {
-    if (!await UserDao.hasPin()) return true;
-
-    final ctrl = TextEditingController();
-    return await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Enter PIN'),
-        content: TextField(
-          controller: ctrl,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final ok =
-              await UserDao.login(ctrl.text.trim());
-              Navigator.pop(context, ok);
-            },
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
-    ) ==
-        true;
-  }
-
-  /* ===================== SAVE ===================== */
-
+  /* ================= SAVE ================= */
 
   Future<void> _save() async {
-    if (!await _confirmPin()) return;
+    if (!await AppPinDialog.confirm(context)) return;
 
     try {
-      if (items.isEmpty) {
-        throw Exception('At least one item is required');
+      if (selectedPartyId == null) {
+        throw Exception('Select a party');
       }
+
+      if (items.isEmpty) {
+        throw Exception('Add at least one item');
+      }
+
       final newItems = items.map((e) {
+
+        final qty = double.tryParse(e.qtyCtrl.text) ?? 0;
+        final price = double.tryParse(e.priceCtrl.text) ?? 0;
+
         if (e.productId == null) {
           throw Exception('Product not selected');
         }
 
+        if (qty <= 0) {
+          throw Exception('Quantity must be greater than zero');
+        }
+
+        if (price <= 0) {
+          throw Exception('Price must be greater than zero');
+        }
+
         if (txType == 'sale' && e.batchId == null) {
-          throw Exception('Batch not selected');
+          throw Exception('Batch must be selected for sale');
         }
 
         return {
           'product_id': e.productId!,
           'batch_id': e.batchId,
-          'quantity': e.saleQty,
-          'base_quantity': e.baseQty,
-          'price': e.price,
+          'quantity': qty,
+          'base_quantity': qty,
+          'price': price,
           'sale_unit': e.saleUnit,
           'base_unit': e.baseUnit,
         };
       }).toList();
 
-      final newTotal =
-      items.fold<double>(0, (sum, i) => sum + i.total);
+      final newTotal = items.fold<double>(0, (sum, i) {
+        final qty = double.tryParse(i.qtyCtrl.text) ?? 0;
+        final price = double.tryParse(i.priceCtrl.text) ?? 0;
+        return sum + (qty * price);
+      });
+
+      final paidAmount =
+          double.tryParse(paidCtrl.text.trim()) ?? 0;
 
       await TransactionService.updateTransaction(
         transactionId: transactionId,
@@ -162,31 +181,39 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       if (!mounted) return;
 
       Navigator.pushReplacementNamed(
-          context, AppRoutes.dashboard);
+        context,
+        AppRoutes.dashboard,
+      );
     } catch (e) {
       if (!mounted) return;
-      print(e);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content:
-          Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red,
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     }
   }
 
-
   @override
   void dispose() {
     billNoCtrl.dispose();
+    paidCtrl.dispose();
+    bankCtrl.dispose();
+    accountCtrl.dispose();
+    refCtrl.dispose();
+
     for (final i in items) {
       i.dispose();
     }
+
     super.dispose();
   }
 
-  /* ===================== UI ===================== */
+  /* ================= UI ================= */
 
   @override
   Widget build(BuildContext context) {
@@ -201,6 +228,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       body: Row(
         children: [
           const Sidebar(activeRoute: AppRoutes.dashboard),
+
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -213,45 +241,58 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                         onPressed: () =>
                             Navigator.pop(context),
                       ),
-                      const Text(
+                      Text(
                         'Edit Transaction',
-                        style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold),
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 16),
 
                   /// PARTY
-                  DropdownButtonFormField<int>(
+                  AppDropdown<int>(
                     value: selectedPartyId,
+                    label: 'Party',
                     items: parties
-                        .map((p) => DropdownMenuItem<int>(
-                      value: p['id'],
-                      child: Text(p['name']),
-                    ))
+                        .map(
+                          (p) => DropdownMenuItem<int>(
+                        value: p['id'],
+                        child: Text(p['name']),
+                      ),
+                    )
                         .toList(),
                     onChanged: (v) =>
                         setState(() => selectedPartyId = v),
-                    decoration: const InputDecoration(
-                        labelText: 'Party'),
                   ),
 
                   const SizedBox(height: 16),
 
-                  /// BILL / CONTAINER
-                  TextField(
+                  /// BILL
+                  AppTextField(
                     controller: billNoCtrl,
-                    decoration: InputDecoration(
-                      labelText: txType == 'sale'
-                          ? 'Bill Number'
-                          : 'Container Number',
-                    ),
+                    label: txType == 'sale'
+                        ? 'Bill Number'
+                        : 'Container Number',
                   ),
 
                   const SizedBox(height: 16),
 
+                  /// PAID AMOUNT
+                  AppTextField(
+                    controller: paidCtrl,
+                    label: 'Paid Amount',
+                    keyboardType: TextInputType.number,
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  /// ITEMS
                   ...items.map(
                         (row) => KeyedSubtree(
                       key: ValueKey(row),
@@ -270,7 +311,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                         setState(() {
                           items.add(
                             EditItemRow(
-                              itemId: null, // NEW ITEM
+                              itemId: null,
                               productId: null,
                               batchId: null,
                               saleQty: 0,
@@ -287,9 +328,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                   const SizedBox(height: 24),
 
-                  ElevatedButton(
+                  AppButton(
+                    text: 'Update Transaction',
                     onPressed: _save,
-                    child: const Text('Update Transaction'),
                   ),
                 ],
               ),
@@ -300,122 +341,133 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
   }
 
-  Widget _itemRow(EditItemRow row) {
+  int? supplierId;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.red),
-                tooltip: 'Remove Item',
-                onPressed: () {
-                  setState(() {
-                    row.dispose();
-                    items.remove(row);
-                  });
-                },
-              ),
-            ),
-            /// PRODUCT
-            DropdownButtonFormField<int>(
-              value: row.productId,
-              items: products
-                  .map((p) => DropdownMenuItem<int>(
-                value: p['id'],
-                child: Text(p['name']),
-              ))
-                  .toList(),
-              onChanged: (v) {
+  List<Map<String, dynamic>> suppliers = [];
+  List<Map<String, dynamic>> batches = [];
+
+  Widget _itemRow(EditItemRow row) {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+
+          /// REMOVE
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              icon: Icon(Icons.close,
+                  color: Theme.of(context).colorScheme.error),
+              onPressed: () {
                 setState(() {
-                  row.productId = v;
-                  row.batchId = null; // reset batch
+                  row.dispose();
+                  items.remove(row);
                 });
               },
-              decoration:
-              const InputDecoration(labelText: 'Product'),
             ),
+          ),
 
-            const SizedBox(height: 8),
+          /// PRODUCT
+          AppDropdown<int>(
+            value: row.productId,
+            label: 'Product',
+            items: products
+                .map((p) => DropdownMenuItem<int>(
+              value: p['id'],
+              child: Text(p['name']),
+            ))
+                .toList(),
+            onChanged: (v) async {
+              row.productId = v;
+              row.supplierId = null;
+              row.batchId = null;
 
-            /// BATCH (SALE ONLY, PER PRODUCT)
-            if (txType == 'sale' && row.productId != null)
-              FutureBuilder<List<Map<String, dynamic>>>(
-                future: StockBatchDao.getAvailableBatches(
-                  productId: row.productId!,
-                ),
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData) {
-                    return const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: LinearProgressIndicator(),
-                    );
-                  }
+              row.suppliers.clear();
+              row.batches.clear();
 
-                  final batches = snapshot.data!;
-                  final validBatchIds = batches.map((b) => b['id'] as int).toSet();
+              /// SALE → load suppliers
+              if (txType == 'sale' && v != null) {
+                row.suppliers = List<Map<String, dynamic>>.from(
+                  await StockBatchDao.getSuppliersByProduct(
+                    productId: v,
+                  ),
+                );
+              }
 
-                  final safeValue =
-                  validBatchIds.contains(row.batchId)
-                      ? row.batchId
-                      : null;
+              setState(() {});
+            },
+          ),
 
-                  return DropdownButtonFormField<int>(
-                    value: safeValue,
-                    items: batches
-                        .map((b) => DropdownMenuItem<int>(
-                      value: b['id'],
-                      child: Text(
-                          'Batch ${b['id']} | ${b['container_no']}'),
-                    ))
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => row.batchId = v),
-                    decoration:
-                    const InputDecoration(labelText: 'Batch'),
+          const SizedBox(height: 12),
+
+          /// SUPPLIER (SALE ONLY)
+          if (txType == 'sale' && row.suppliers.isNotEmpty)
+            AppDropdown<int>(
+              value: row.supplierId,
+              label: 'Supplier',
+              items: row.suppliers
+                  .map((s) => DropdownMenuItem<int>(
+                value: s['id'],
+                child: Text(s['name']),
+              ))
+                  .toList(),
+              onChanged: (v) async {
+                row.supplierId = v;
+                row.batchId = null;
+
+                if (v != null) {
+                  row.batches = List<Map<String, dynamic>>.from(
+                    await StockBatchDao.getBatchesForSale(
+                      productId: row.productId!,
+                      supplierId: v,
+                    ),
                   );
-                },
-              ),
+                }
 
-            const SizedBox(height: 8),
-
-            /// QTY + PRICE
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: row.qtyCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Quantity'),
-                    keyboardType: TextInputType.number,
-                    onChanged: (v) {
-                      row.saleQty =
-                          double.tryParse(v) ?? 0;
-                      row.baseQty = row.saleQty;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: row.priceCtrl,
-                    decoration:
-                    const InputDecoration(labelText: 'Price'),
-                    keyboardType: TextInputType.number,
-                    onChanged: (v) {
-                      row.price =
-                          double.tryParse(v) ?? 0;
-                    },
-                  ),
-                ),
-              ],
+                setState(() {});
+              },
             ),
-          ],
-        ),
+
+          const SizedBox(height: 12),
+
+          /// BATCH (SALE ONLY)
+          if (txType == 'sale' && row.batches.isNotEmpty)
+            AppDropdown<int>(
+              value: row.batchId,
+              label: 'Batch / Container',
+              items: row.batches
+                  .map((b) => DropdownMenuItem<int>(
+                value: b['id'],
+                child: Text(
+                    '${b['container_no']} (Qty: ${b['remaining_qty']})'),
+              ))
+                  .toList(),
+              onChanged: (v) => setState(() => row.batchId = v),
+            ),
+
+          const SizedBox(height: 12),
+
+          /// QTY + PRICE
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  controller: row.qtyCtrl,
+                  label: 'Quantity',
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppTextField(
+                  controller: row.priceCtrl,
+                  label: 'Price',
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

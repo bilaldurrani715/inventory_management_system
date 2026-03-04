@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../database/database_helper.dart';
 import '../../../database/user_dao.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_textfield.dart';
+import '../../widgets/dialogs/app_confirm_dialog.dart';
 import '../../widgets/sidebar.dart';
 import '../../routes/app_routes.dart';
 import 'direct_sale_form.dart';
@@ -52,58 +56,84 @@ class _DirectSalesDashboardScreenState
   /* ========================= PIN CONFIRM ========================= */
 
   Future<bool> _confirmActionWithPin({
-    required BuildContext context,
-    required String actionLabel, // Update / Delete
+    required String actionLabel,
   }) async {
     final pinCtrl = TextEditingController();
-    bool verified = false;
 
-    final hasPin = await UserDao.hasPin();
-    if (!hasPin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PIN is not set')),
-      );
-      return false;
-    }
-
-    await showDialog(
+    final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
         title: Text('Confirm $actionLabel'),
-        content: TextField(
+        content: AppTextField(
           controller: pinCtrl,
+          label: 'Enter PIN',
           obscureText: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Enter PIN',
-          ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+          AppButton(
+            text: 'Cancel',
+            variant: AppButtonVariant.text,
+            onPressed: () => Navigator.pop(context, false),
           ),
-          ElevatedButton(
+          AppButton(
+            text: actionLabel,
             onPressed: () async {
-              final ok = await UserDao.login(pinCtrl.text.trim());
-              if (ok) {
-                verified = true;
-                Navigator.pop(context);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invalid PIN')),
-                );
-              }
+              final valid = await UserDao.login(pinCtrl.text.trim());
+              Navigator.pop(context, valid);
             },
-            child: Text(actionLabel),
           ),
         ],
       ),
     );
 
-    return verified;
+    return ok ?? false;
   }
+
+
+  // Future<bool> _confirmActionWithPin({
+  //   required BuildContext context,
+  //   required String actionLabel, // Update / Delete
+  // }) async {
+  //   final pinCtrl = TextEditingController();
+  //   bool verified = false;
+  //
+  //   final hasPin = await UserDao.hasPin();
+  //   if (!hasPin) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text('PIN is not set')),
+  //     );
+  //     return false;
+  //   }
+  //
+  //   await showDialog(
+  //     context: context,
+  //     barrierDismissible: false,
+  //     builder: (_) => AppConfirmDialog(
+  //       title: 'Confirm $actionLabel',
+  //       confirmText: actionLabel,
+  //       onConfirm: () async {
+  //         final ok = await UserDao.login(pinCtrl.text.trim());
+  //         if (ok) {
+  //           Navigator.pop(context, true);
+  //         } else {
+  //           ScaffoldMessenger.of(context).showSnackBar(
+  //             const SnackBar(content: Text('Invalid PIN')),
+  //           );
+  //         }
+  //       },
+  //       child: AppTextField(
+  //         controller: pinCtrl,
+  //         label: 'Enter PIN',
+  //         obscureText: true,
+  //         keyboardType: TextInputType.number,
+  //       ),
+  //     ),
+  //   );
+  //
+  //   return verified;
+  // }
 
   /* ========================= UI ========================= */
 
@@ -135,11 +165,11 @@ class _DirectSalesDashboardScreenState
                       Expanded(child: _table()),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: ElevatedButton.icon(
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Direct Sale'),
+                        child: AppButton(
+                          text: 'Add Direct Sale',
+                          icon: Icons.add,
                           onPressed: _openAddDialog,
-                        ),
+                        )
                       ),
                     ],
                   ),
@@ -152,11 +182,11 @@ class _DirectSalesDashboardScreenState
     );
   }
 
-  Widget _header() => const Align(
+  Widget _header() => Align(
     alignment: Alignment.centerLeft,
     child: Text(
       'Direct Sales',
-      style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+        style: Theme.of(context).textTheme.headlineMedium!
     ),
   );
 
@@ -180,27 +210,36 @@ class _DirectSalesDashboardScreenState
         bool isProfit = false,
       }) {
     final v = value ?? 0;
+    final scheme = Theme.of(context).colorScheme;
+
+    Color? valueColor;
+
+    if (isProfit) {
+      valueColor = v >= 0 ? scheme.primary : scheme.error;
+    }
 
     return Expanded(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Text(title),
-              const SizedBox(height: 6),
-              Text(
-                isMoney ? 'Rs ${v.toStringAsFixed(0)}' : v.toString(),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isProfit
-                      ? (v >= 0 ? Colors.green : Colors.red)
-                      : null,
-                ),
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium!
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              isMoney ? 'Rs ${v.toStringAsFixed(0)}' : v.toString(),
+              style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                fontWeight: FontWeight.bold,
+                color: valueColor,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -209,12 +248,15 @@ class _DirectSalesDashboardScreenState
   /* ========================= FILTERS ========================= */
 
   Widget _filters() {
-    return Row(
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
       children: [
-        TextButton(
-          child: Text(from == null
+        AppButton(
+          text: from == null
               ? 'From Date'
-              : from!.toIso8601String().split('T').first),
+              : from!.toIso8601String().split('T').first,
+          variant: AppButtonVariant.outline,
           onPressed: () async {
             from = await showDatePicker(
               context: context,
@@ -225,10 +267,11 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
-        TextButton(
-          child: Text(to == null
+        AppButton(
+          text: to == null
               ? 'To Date'
-              : to!.toIso8601String().split('T').first),
+              : to!.toIso8601String().split('T').first,
+          variant: AppButtonVariant.outline,
           onPressed: () async {
             to = await showDatePicker(
               context: context,
@@ -239,8 +282,10 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
-        IconButton(
-          icon: const Icon(Icons.clear),
+        AppButton(
+          text: 'Clear',
+          icon: Icons.clear,
+          variant: AppButtonVariant.text,
           onPressed: () {
             from = null;
             to = null;
@@ -286,9 +331,8 @@ class _DirectSalesDashboardScreenState
                   'Rs ${r['profit']}',
                   style: TextStyle(
                     color: (r['profit'] as num) >= 0
-                        ? Colors.green
-                        : Colors.red,
-                    fontWeight: FontWeight.bold,
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.error,
                   ),
                 ),
               ),
@@ -302,7 +346,7 @@ class _DirectSalesDashboardScreenState
                       icon: const Icon(Icons.edit, color: Colors.blue),
                       onPressed: () async {
                         final allowed = await _confirmActionWithPin(
-                          context: context,
+                          // context: context,
                           actionLabel: 'Update',
                         );
                         if (!allowed) return;
@@ -326,7 +370,7 @@ class _DirectSalesDashboardScreenState
                       icon: const Icon(Icons.delete, color: Colors.red),
                       onPressed: () async {
                         final allowed = await _confirmActionWithPin(
-                          context: context,
+                          // context: context,
                           actionLabel: 'Delete',
                         );
                         if (!allowed) return;

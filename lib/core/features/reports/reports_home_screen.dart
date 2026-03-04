@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_card.dart';
 import '../../widgets/sidebar.dart';
 
 /* ========================= BREAKPOINT ========================= */
@@ -34,12 +35,9 @@ class ReportsHomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Reports',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 24),
 
@@ -61,7 +59,7 @@ class ReportsHomeScreen extends StatelessWidget {
                               crossAxisCount: c.maxWidth > 1200 ? 3 : 2,
                               crossAxisSpacing: 16,
                               mainAxisSpacing: 16,
-                              childAspectRatio: 2.6,
+                              childAspectRatio: 2.2,
                               children: _reportTiles(context),
                             );
                           },
@@ -127,22 +125,26 @@ class ReportsHomeScreen extends StatelessWidget {
     required String subtitle,
     required String route,
   }) {
+    final scheme = Theme.of(context).colorScheme;
+
     return InkWell(
+      borderRadius: BorderRadius.circular(16),
       onTap: () => Navigator.pushNamed(context, route),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
+      child: AppCard(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-        ),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
-              child: Icon(icon, color: Theme.of(context).primaryColor),
+            Container(
+              height: 44,
+              width: 44,
+              decoration: BoxDecoration(
+                color: scheme.primary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                color: scheme.primary,
+              ),
             ),
             const SizedBox(width: 16),
 
@@ -153,21 +155,30 @@ class ReportsHomeScreen extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium!
+                        .copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: Colors.black54),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall!
+                        .copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
             ),
 
-            const Icon(Icons.arrow_forward_ios, size: 16),
+            Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
           ],
         ),
       ),

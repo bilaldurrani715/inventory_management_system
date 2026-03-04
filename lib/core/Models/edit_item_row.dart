@@ -1,37 +1,46 @@
 import 'package:flutter/material.dart';
+
 class EditItemRow {
-  final int? itemId;
+
+  int? itemId;
+
   int? productId;
+
+  int? supplierId;
+
   int? batchId;
 
-  double saleQty;
-  double baseQty;
-  double price;
+  /// UI DATA
+  List<Map<String, dynamic>> suppliers = [];
+  List<Map<String, dynamic>> batches = [];
 
+  /// UNITS
   String saleUnit;
   String baseUnit;
 
-  // 🔥 CONTROLLERS
-  final TextEditingController qtyCtrl;
-  final TextEditingController priceCtrl;
+  /// CONTROLLERS
+  late TextEditingController qtyCtrl;
+  late TextEditingController priceCtrl;
 
   EditItemRow({
     required this.itemId,
-    this.productId,
-    this.batchId,
-    required this.saleQty,
-    required this.baseQty,
-    required this.price,
+    required this.productId,
+    required this.batchId,
+    required double saleQty,
+    required double baseQty,
+    required double price,
     required this.saleUnit,
     required this.baseUnit,
-  })  : qtyCtrl = TextEditingController(
-    text: saleQty.toStringAsFixed(2),
-  ),
-        priceCtrl = TextEditingController(
-          text: price.toStringAsFixed(2),
-        );
+  }) {
+    qtyCtrl = TextEditingController(text: saleQty.toString());
+    priceCtrl = TextEditingController(text: price.toString());
+  }
 
-  double get total => saleQty * price;
+  double get qty => double.tryParse(qtyCtrl.text) ?? 0;
+
+  double get unitPrice => double.tryParse(priceCtrl.text) ?? 0;
+
+  double get total => qty * unitPrice;
 
   void dispose() {
     qtyCtrl.dispose();

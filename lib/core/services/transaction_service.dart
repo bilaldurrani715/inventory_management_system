@@ -1,7 +1,283 @@
 import '../../database/database_helper.dart';
+import '../../database/stockBatchDao.dart';
+import '../../database/transaction_dao.dart';
+import '../domain/enums/cash_type.dart';
+import '../domain/enums/payment_type.dart';
+import '../features/Services/account_service.dart';
+import '../features/Services/journal_service.dart';
 
 class TransactionService {
   TransactionService._();
+
+
+  static Future<void> createTransaction({
+    required int businessId,
+    required CashFlow flow,
+    required PaymentType paymentType,
+    required int partyId,
+    required String billNo,
+    required List<TransactionItemInput> items,
+    required double paidAmount,
+    required DateTime paymentDate,
+    required bool isReservedSale,
+    String? bank,
+    String? account,
+    String? ref,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+    if (billNo.isEmpty) {
+      throw Exception('Bill number is required');
+    }
+
+    if (items.isEmpty) {
+      throw Exception('Add at least one product');
+    }
+
+    final totalAmount =
+    items.fold<double>(0, (s, i) => s + i.total);
+
+    // =========================
+    // VALIDATION
+    // =========================
+    for (final i in items) {
+      if (i.saleQty <= 0 || i.price <= 0) {
+        throw Exception('Invalid quantity or price');
+      }
+    }
+
+    if (flow == CashFlow.cashIn) {
+      final exists = await TransactionDao.billExists(
+        db: txn,
+        billNo: billNo,
+        type: 'sale',
+      );
+      if (exists) {
+        throw Exception('Bill number already exists');
+      }
+
+      for (final i in items) {
+        if (i.batchId == null) {
+          throw Exception('Select batch for all products');
+        }
+
+        final stock = await StockBatchDao.getTotalStock(
+          db: txn,
+          productId: i.productId,
+        );
+
+        if (i.baseQty > stock) {
+          throw Exception('Not enough stock');
+        }
+      }
+    } else {
+      final exists = await StockBatchDao.batchExists(
+        db: txn,
+          billNo);
+      if (exists) {
+        throw Exception('Batch number already exists');
+      }
+    }
+
+    // =========================
+    // CREATE TRANSACTION
+    // =========================
+    final txId = await TransactionDao.createTransaction(
+      db: txn,
+      businessId: businessId,
+      partyId: partyId,
+      type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
+      total: totalAmount,
+      billNo: billNo,
+      saleMode: isReservedSale ? 'RESERVED' : 'DIRECT',
+      saleStatus: isReservedSale ? 'RESERVED' : 'COMPLETED',
+    );
+
+
+      // =========================
+      // ITEMS + STOCK
+      // =========================
+      for (final i in items) {
+        if (flow == CashFlow.cashOut) {
+          final autoBatchNo =
+          await StockBatchDao.getNextBatchNo(
+            db: txn,
+              i.productId);
+
+          final batchId = await StockBatchDao.createBatch(
+            db: txn,
+            productId: i.productId,
+            supplierId: partyId,
+            containerNo: autoBatchNo,
+            quantityBaseUnit: i.baseQty,
+            purchaseRate: i.price,
+            sourceTransactionId: txId,
+          );
+
+          await TransactionDao.addItem(
+            db: txn,
+            transactionId: txId,
+            productId: i.productId,
+            saleQty: i.saleQty,
+            baseQty: i.baseQty,
+            saleUnit: i.saleUnit,
+            baseUnit: i.baseUnit,
+            price: i.price,
+            batchId: batchId,
+          );
+        } else {
+          await TransactionDao.addItem(
+            db: txn,
+            transactionId: txId,
+            productId: i.productId,
+            saleQty: i.saleQty,
+            baseQty: i.baseQty,
+            saleUnit: i.saleUnit,
+            baseUnit: i.baseUnit,
+            price: i.price,
+            batchId: i.batchId!,
+          );
+
+          await StockBatchDao.deductFromBatch(
+            db: txn,
+            batchId: i.batchId!,
+            quantityBaseUnit: i.baseQty,
+          );
+
+          if (isReservedSale) {
+            await TransactionDao.reserveProductStock(
+              db: txn,
+              productId: i.productId,
+              quantity: i.baseQty,
+            );
+          }
+        }
+      }
+
+      // =========================
+      // CASH
+      // =========================
+      final remaining = totalAmount - paidAmount;
+
+      if (paidAmount > 0) {
+        await TransactionDao.cashEntry(
+          db: txn,
+          transactionId: txId,
+          type: flow == CashFlow.cashIn ? 'in' : 'out',
+          amount: paidAmount,
+        );
+      }
+
+      if (remaining > 0) {
+        await TransactionDao.updatePartyBalance(
+          db: txn,
+          partyId: partyId,
+          amount: remaining,
+          increase: flow == CashFlow.cashIn,
+        );
+      }
+
+      // =========================
+      // PAYMENT DETAILS
+      // =========================
+      await TransactionDao.savePaymentDetails(
+        db: txn,
+        transactionId: txId,
+        paymentType: paymentType,
+        bankName: paymentType == PaymentType.credit ? bank : null,
+        account: paymentType == PaymentType.credit ? account : null,
+        ref: paymentType == PaymentType.credit ? ref : null,
+        date: paymentDate,
+      );
+
+    // =========================
+// ACCOUNTING
+// =========================
+
+      final partyRow = await txn.query(
+        'parties',
+        where: 'id = ?',
+        whereArgs: [partyId],
+        limit: 1,
+      );
+
+      if (partyRow.isEmpty) {
+        throw Exception('Party not found');
+      }
+
+      final partyName = partyRow.first['name'] as String;
+
+      final accounts = await AccountService.ensureDefaultAccounts(
+        businessId,
+        db: txn,
+      );
+
+      final journalLines = <JournalLine>[];
+
+      if (flow == CashFlow.cashIn) {
+        if (paidAmount > 0) {
+          journalLines.add(
+            JournalLine(accountId: accounts['Cash']!, debit: paidAmount),
+          );
+        }
+
+        if (remaining > 0) {
+          final partyAccountId =
+          await AccountService.getOrCreatePartyAccount(
+            db: txn,
+            businessId: businessId,
+            partyId: partyId,
+            partyName: partyName,
+            type: 'asset',
+          );
+
+          journalLines.add(
+            JournalLine(accountId: partyAccountId, debit: remaining),
+          );
+        }
+
+        journalLines.add(
+          JournalLine(accountId: accounts['Sales']!, credit: totalAmount),
+        );
+      } else {
+        journalLines.add(
+          JournalLine(accountId: accounts['Purchases']!, debit: totalAmount),
+        );
+
+        if (paidAmount > 0) {
+          journalLines.add(
+            JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
+          );
+        }
+
+        if (remaining > 0) {
+          final partyAccountId =
+          await AccountService.getOrCreatePartyAccount(
+            db: txn,
+            businessId: businessId,
+            partyId: partyId,
+            partyName: partyName,
+            type: 'liability',
+          );
+
+          journalLines.add(
+            JournalLine(accountId: partyAccountId, credit: remaining),
+          );
+        }
+      }
+
+      await JournalService.post(
+        db: txn,
+        businessId: businessId,
+        description:
+        flow == CashFlow.cashIn ? 'Sale Transaction' : 'Purchase Transaction',
+        source: flow == CashFlow.cashIn ? 'sale' : 'purchase',
+        sourceId: txId,
+        lines: journalLines,
+      );
+    });
+  }
+
 
   static Future<void> updateTransaction({
     required int transactionId,
@@ -25,11 +301,26 @@ class TransactionService {
       }
 
       final type = tx.first['type'] as String;
+      final saleMode = tx.first['sale_mode'] as String?;
+      final saleStatus = tx.first['sale_status'] as String?;
       final oldPartyId = tx.first['party_id'] as int?;
       final oldTotal = (tx.first['total'] as num).toDouble();
 
       final isSale = type == 'sale';
+      final isPurchase = type == 'purchase';
 
+      /// 🔒 BLOCK editing of released reserved sales
+      if (isSale &&
+          saleMode == 'RESERVED' &&
+          saleStatus == 'COMPLETED') {
+        throw Exception(
+          'Released reserved sale cannot be edited.',
+        );
+      }
+
+      /// ===============================
+      /// 1️⃣ LOAD OLD ITEMS
+      /// ===============================
       final oldItems = await txn.query(
         'transaction_items',
         where: 'transaction_id = ?',
@@ -37,7 +328,7 @@ class TransactionService {
       );
 
       /// ===============================
-      /// 1️⃣ SALE → Reverse FIFO
+      /// 2️⃣ REVERSE OLD STOCK (SALE)
       /// ===============================
       if (isSale) {
         for (final item in oldItems) {
@@ -80,9 +371,9 @@ class TransactionService {
       }
 
       /// ===============================
-      /// 2️⃣ PURCHASE → Validate & Delete old batches
+      /// 3️⃣ VALIDATE PURCHASE REDUCTION
       /// ===============================
-      if (!isSale) {
+      if (isPurchase) {
         for (final old in oldItems) {
           final productId = old['product_id'] as int;
 
@@ -103,23 +394,25 @@ class TransactionService {
 
           final soldQty = received - remaining;
 
-          final newItem = newItems.firstWhere(
-                (e) => e['product_id'] == productId,
-            orElse: () => {},
-          );
+          final newItem = newItems
+              .where((e) => e['product_id'] == productId)
+              .toList();
 
           if (newItem.isEmpty) {
             if (soldQty > 0) {
               throw Exception(
-                  'Cannot remove product. Already sold $soldQty');
+                'Cannot remove product. Already sold $soldQty',
+              );
             }
           } else {
             final newBase =
-            (newItem['base_quantity'] as num).toDouble();
+            (newItem.first['base_quantity'] as num)
+                .toDouble();
 
             if (newBase < soldQty) {
               throw Exception(
-                  'Cannot reduce below sold quantity ($soldQty)');
+                'Cannot reduce below sold quantity ($soldQty)',
+              );
             }
           }
         }
@@ -132,7 +425,7 @@ class TransactionService {
       }
 
       /// ===============================
-      /// 3️⃣ Reverse old party balance
+      /// 4️⃣ REVERSE OLD PARTY BALANCE
       /// ===============================
       if (oldPartyId != null) {
         await txn.rawUpdate(
@@ -142,7 +435,7 @@ class TransactionService {
       }
 
       /// ===============================
-      /// 4️⃣ Delete old items
+      /// 5️⃣ DELETE OLD ITEMS
       /// ===============================
       await txn.delete(
         'transaction_items',
@@ -151,13 +444,14 @@ class TransactionService {
       );
 
       /// ===============================
-      /// 5️⃣ Insert new items + stock logic
+      /// 6️⃣ INSERT NEW ITEMS
       /// ===============================
       for (final item in newItems) {
         final productId = item['product_id'] as int;
         final baseQty =
         (item['base_quantity'] as num).toDouble();
-        final price = (item['price'] as num).toDouble();
+        final price =
+        (item['price'] as num).toDouble();
 
         await txn.insert('transaction_items', {
           'transaction_id': transactionId,
@@ -170,6 +464,7 @@ class TransactionService {
           'base_unit': item['base_unit'],
         });
 
+        /// SALE → Deduct FIFO again
         if (isSale) {
           double deductQty = baseQty;
 
@@ -189,7 +484,8 @@ class TransactionService {
 
             final batchId = batch.first['id'] as int;
             final remaining =
-            (batch.first['remaining_qty'] as num).toDouble();
+            (batch.first['remaining_qty'] as num)
+                .toDouble();
 
             final deduct =
             deductQty > remaining ? remaining : deductQty;
@@ -201,7 +497,10 @@ class TransactionService {
 
             deductQty -= deduct;
           }
-        } else {
+        }
+
+        /// PURCHASE → Recreate batch
+        if (isPurchase) {
           await txn.insert('stock_batches', {
             'product_id': productId,
             'supplier_id': newPartyId,
@@ -217,21 +516,21 @@ class TransactionService {
       }
 
       /// ===============================
-      /// 6️⃣ Update header
+      /// 7️⃣ UPDATE HEADER
       /// ===============================
       await txn.update(
         'transactions',
         {
           'party_id': newPartyId,
           'bill_no': newBillNo,
-          'total': newTotal
+          'total': newTotal,
         },
         where: 'id = ?',
         whereArgs: [transactionId],
       );
 
       /// ===============================
-      /// 7️⃣ Apply new balance
+      /// 8️⃣ APPLY NEW BALANCE
       /// ===============================
       await txn.rawUpdate(
         'UPDATE parties SET balance = balance + ? WHERE id = ?',
@@ -259,6 +558,15 @@ class TransactionService {
       final type = tx.first['type'] as String;
       final partyId = tx.first['party_id'] as int?;
       final total = (tx.first['total'] as num).toDouble();
+      final saleMode = tx.first['sale_mode'] as String?;
+
+      // 🔒 Block only released reserved sales
+      if (type == 'sale' &&
+          saleMode == 'RESERVED') {
+        throw Exception(
+          'Released reserved sale cannot be deleted from dashboard.',
+        );
+      }
 
       // 2️⃣ Get transaction items
       final items = await txn.query(
@@ -266,6 +574,8 @@ class TransactionService {
         where: 'transaction_id = ?',
         whereArgs: [transactionId],
       );
+
+
 
       // 3️⃣ STOCK REVERSAL
       for (final item in items) {
@@ -279,6 +589,7 @@ class TransactionService {
           double remainingToRestore = baseQty;
 
           while (remainingToRestore > 0) {
+
             final batch = await txn.rawQuery(
               '''
             SELECT id, remaining_qty, received_qty
@@ -398,4 +709,35 @@ class TransactionService {
       );
     });
   }
+}
+
+
+
+
+
+
+
+
+class TransactionItemInput {
+  final int productId;
+  final int? supplierId;
+  final int? batchId;
+  final double saleQty;
+  final double baseQty;
+  final String saleUnit;
+  final String baseUnit;
+  final double price;
+
+  TransactionItemInput({
+    required this.productId,
+    required this.saleQty,
+    required this.baseQty,
+    required this.saleUnit,
+    required this.baseUnit,
+    required this.price,
+    this.supplierId,
+    this.batchId,
+  });
+
+  double get total => saleQty * price;
 }
