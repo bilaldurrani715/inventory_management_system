@@ -3,7 +3,7 @@
 ; Non-commercial use only
 
 #define MyAppName "Inventory Management System"
-#define MyAppVersion "1.1.4"
+#define MyAppVersion "1.1.7"
 #define MyAppPublisher "JabiruLabs"
 #define MyAppURL "www.jabirulabs.com"
 #define MyAppExeName "inventory_management_system.exe"
@@ -20,6 +20,8 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={autopf}\{#MyAppName}
+CloseApplications=yes
+RestartApplications=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ; "ArchitecturesAllowed=x64compatible" specifies that Setup cannot run
 ; on anything but x64 and Windows 11 on Arm.
@@ -33,9 +35,10 @@ DisableProgramGroupPage=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers
-OutputBaseFilename=setupv6
+OutputBaseFilename=setupv9
 SolidCompression=yes
 WizardStyle=modern dynamic
+SetupMutex=InventoryManagementSystemSetup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -44,11 +47,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\flutter_windows.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\screen_retriever_windows_plugin.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\window_manager_plugin.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "D:\RND projects\StudioProjects\inventory_management_system\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]

@@ -127,6 +127,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PageHeader(
+                        onBack: ()=> Navigator.pop(context),
                         title: 'Cash Flow',
                         subtitle: _rangeLabel(),
                       ),

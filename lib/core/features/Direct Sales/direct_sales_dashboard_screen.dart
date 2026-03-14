@@ -34,6 +34,8 @@ class _DirectSalesDashboardScreenState
 
   DateTime? from;
   DateTime? to;
+  final TextEditingController _customerSearchCtrl = TextEditingController();
+  String? customerSearch;
 
   @override
   void initState() {
@@ -48,8 +50,18 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _load() async {
-    summary = await dao.getSummary(from: from, to: to);
-    rows = await dao.getList(from: from, to: to);
+    summary = await dao.getSummary(
+      from: from,
+      to: to,
+      customer: customerSearch,
+    );
+
+    rows = await dao.getList(
+      from: from,
+      to: to,
+      customer: customerSearch,
+    );
+
     if (mounted) setState(() {});
   }
 
@@ -92,48 +104,6 @@ class _DirectSalesDashboardScreenState
   }
 
 
-  // Future<bool> _confirmActionWithPin({
-  //   required BuildContext context,
-  //   required String actionLabel, // Update / Delete
-  // }) async {
-  //   final pinCtrl = TextEditingController();
-  //   bool verified = false;
-  //
-  //   final hasPin = await UserDao.hasPin();
-  //   if (!hasPin) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text('PIN is not set')),
-  //     );
-  //     return false;
-  //   }
-  //
-  //   await showDialog(
-  //     context: context,
-  //     barrierDismissible: false,
-  //     builder: (_) => AppConfirmDialog(
-  //       title: 'Confirm $actionLabel',
-  //       confirmText: actionLabel,
-  //       onConfirm: () async {
-  //         final ok = await UserDao.login(pinCtrl.text.trim());
-  //         if (ok) {
-  //           Navigator.pop(context, true);
-  //         } else {
-  //           ScaffoldMessenger.of(context).showSnackBar(
-  //             const SnackBar(content: Text('Invalid PIN')),
-  //           );
-  //         }
-  //       },
-  //       child: AppTextField(
-  //         controller: pinCtrl,
-  //         label: 'Enter PIN',
-  //         obscureText: true,
-  //         keyboardType: TextInputType.number,
-  //       ),
-  //     ),
-  //   );
-  //
-  //   return verified;
-  // }
 
   /* ========================= UI ========================= */
 
@@ -252,6 +222,20 @@ class _DirectSalesDashboardScreenState
       spacing: 12,
       runSpacing: 8,
       children: [
+
+        SizedBox(
+          width: 250,
+          child: AppTextField(
+            controller: _customerSearchCtrl,
+            label: 'Search Customer',
+            prefixIcon: const Icon(Icons.search),
+            onChanged: (v) async {
+              customerSearch = v.trim().isEmpty ? null : v.trim();
+              await _load();
+            },
+          ),
+        ),
+
         AppButton(
           text: from == null
               ? 'From Date'
@@ -267,6 +251,7 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
+
         AppButton(
           text: to == null
               ? 'To Date'
@@ -282,6 +267,7 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
+
         AppButton(
           text: 'Clear',
           icon: Icons.clear,
@@ -289,6 +275,8 @@ class _DirectSalesDashboardScreenState
           onPressed: () {
             from = null;
             to = null;
+            customerSearch = null;
+            _customerSearchCtrl.clear();
             _load();
           },
         ),
@@ -298,117 +286,141 @@ class _DirectSalesDashboardScreenState
 
   /* ========================= TABLE ========================= */
 
+  final ScrollController _verticalController = ScrollController();
+  final ScrollController _horizontalController = ScrollController();
+
   Widget _table() {
     if (rows.isEmpty) {
       return const Center(child: Text('No direct sales found'));
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columns: const [
-          DataColumn(label: Text('Supplier')),
-          DataColumn(label: Text('Customer')),
-          DataColumn(label: Text('Product')),
-          DataColumn(label: Text('Qty')),
-          DataColumn(label: Text('Buy Price')),
-          DataColumn(label: Text('Sale Price')),
-          DataColumn(label: Text('Profit')),
-          DataColumn(label: Text('Date')),
-          DataColumn(label: Text('Actions')),
-        ],
-        rows: rows.map((r) {
-          return DataRow(
-            cells: [
-              DataCell(Text(r['supplier'] ?? '')),
-              DataCell(Text(r['customer'] ?? '')),
-              DataCell(Text(r['product'] ?? '')),
-              DataCell(Text('${r['quantity']}')),
-              DataCell(Text('Rs ${r['total_buy']}')),
-              DataCell(Text('Rs ${r['total_sale']}')),
-              DataCell(
-                Text(
-                  'Rs ${r['profit']}',
-                  style: TextStyle(
-                    color: (r['profit'] as num) >= 0
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ),
-              DataCell(
-                Text(r['created_at'].toString().split('T').first),
-              ),
-              DataCell(
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit, color: Colors.blue),
-                      onPressed: () async {
-                        final allowed = await _confirmActionWithPin(
-                          // context: context,
-                          actionLabel: 'Update',
-                        );
-                        if (!allowed) return;
-
-                        final updated = await showDialog<bool>(
-                          context: context,
-                          builder: (_) => Dialog(
-                            child: SizedBox(
-                              width: 700,
-                              child: DirectSalesForm(sale: r),
-                            ),
+    return Scrollbar(
+      controller: _verticalController,
+      thumbVisibility: true,
+      interactive: true,
+      child: SingleChildScrollView(
+        controller: _verticalController,
+        child: Scrollbar(
+          controller: _horizontalController,
+          thumbVisibility: true,
+          interactive: true,
+          notificationPredicate: (notification) =>
+          notification.metrics.axis == Axis.horizontal,
+          child: SingleChildScrollView(
+            controller: _horizontalController,
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 1200),
+              child: DataTable(
+                columnSpacing: 32,
+                columns: const [
+                  DataColumn(label: Text('Supplier')),
+                  DataColumn(label: Text('Customer')),
+                  DataColumn(label: Text('Product')),
+                  DataColumn(label: Text('Qty')),
+                  DataColumn(label: Text('Buy Price')),
+                  DataColumn(label: Text('Sale Price')),
+                  DataColumn(label: Text('Profit')),
+                  DataColumn(label: Text('Date')),
+                  DataColumn(label: Text('Actions')),
+                ],
+                rows: rows.map((r) {
+                  return DataRow(
+                    cells: [
+                      DataCell(Text(r['supplier'] ?? '')),
+                      DataCell(Text(r['customer'] ?? '')),
+                      DataCell(Text(r['product'] ?? '')),
+                      DataCell(Text('${r['quantity']}')),
+                      DataCell(Text('Rs ${r['total_buy']}')),
+                      DataCell(Text('Rs ${r['total_sale']}')),
+                      DataCell(
+                        Text(
+                          'Rs ${r['profit']}',
+                          style: TextStyle(
+                            color: (r['profit'] as num) >= 0
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.error,
                           ),
-                        );
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          r['created_at'].toString().split('T').first,
+                        ),
+                      ),
+                      DataCell(
+                        Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit, color: Colors.blue),
+                              onPressed: () async {
+                                final allowed =
+                                await _confirmActionWithPin(
+                                  actionLabel: 'Update',
+                                );
+                                if (!allowed) return;
 
-                        if (updated == true) {
-                          await _load();
-                        }
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red),
-                      onPressed: () async {
-                        final allowed = await _confirmActionWithPin(
-                          // context: context,
-                          actionLabel: 'Delete',
-                        );
-                        if (!allowed) return;
+                                final updated = await showDialog<bool>(
+                                  context: context,
+                                  builder: (_) => Dialog(
+                                    child: SizedBox(
+                                      width: 700,
+                                      child: DirectSalesForm(sale: r),
+                                    ),
+                                  ),
+                                );
 
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                            title: const Text('Delete Direct Sale'),
-                            content: const Text(
-                              'Are you sure you want to delete this record?',
+                                if (updated == true) {
+                                  await _load();
+                                }
+                              },
                             ),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, false),
-                                child: const Text('Cancel'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, true),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
+                            IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () async {
+                                final allowed =
+                                await _confirmActionWithPin(
+                                  actionLabel: 'Delete',
+                                );
+                                if (!allowed) return;
 
-                        if (ok == true) {
-                          await dao.delete(r['id']);
-                          await _load();
-                        }
-                      },
-                    ),
-                  ],
-                ),
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (_) => AlertDialog(
+                                    title: const Text('Delete Direct Sale'),
+                                    content: const Text(
+                                        'Are you sure you want to delete this record?'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      ElevatedButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('Delete'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+
+                                if (ok == true) {
+                                  await dao.delete(r['id']);
+                                  await _load();
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
-            ],
-          );
-        }).toList(),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -9,7 +9,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 3;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -29,6 +29,7 @@ class DatabaseHelper {
       options: OpenDatabaseOptions(
         version: _dbVersion,
         onCreate: _onCreate, // fresh install
+        onUpgrade: _onUpgrade
       ),
     );
   }
@@ -142,6 +143,7 @@ class DatabaseHelper {
       CREATE TABLE cash_entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         transaction_id INTEGER,
+        payment_detail_id INTEGER,
         type TEXT CHECK(type IN ('in','out')),
         amount REAL,
         created_at TEXT
@@ -292,6 +294,17 @@ class DatabaseHelper {
   )
 ''');
 
+    await db.execute('''
+    CREATE TABLE transaction_charges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL,
+      charge_type TEXT NOT NULL,
+      amount REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(transaction_id) REFERENCES transactions(id)
+    )
+  ''');
+
   }
 
   /* =========================================================
@@ -314,5 +327,98 @@ class DatabaseHelper {
     });
 
     await db.insert('app_settings', {'id': 1, 'pin': null, 'created_at': now});
+  }
+
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+
+    /// Client will upgrade from version 1 → 2
+    if (oldVersion < 2) {
+      print('oldversion $oldVersion is start');
+      await db.transaction((txn) async {
+
+        /// 1️⃣ Add new column
+        await txn.execute(
+            'ALTER TABLE cash_entries ADD COLUMN payment_detail_id INTEGER'
+        );
+
+        /// 2️⃣ Build correct mapping between cash_entries and payment_details
+        final cashRows = await txn.query(
+          'cash_entries',
+          orderBy: 'created_at ASC',
+        );
+
+        for (final cash in cashRows) {
+
+          final transactionId = cash['transaction_id'];
+          final createdAt = cash['created_at'];
+          print('Transection is is: $transactionId');
+          print('Transection crated date is is: $createdAt');
+
+
+          if (transactionId == null || createdAt == null) continue;
+
+          final payment = await txn.rawQuery(
+            '''
+          SELECT id
+          FROM payment_details
+          WHERE transaction_id = ?
+          AND id NOT IN (
+            SELECT payment_detail_id
+            FROM cash_entries
+            WHERE payment_detail_id IS NOT NULL
+          )
+          ORDER BY ABS(
+            strftime('%s', payment_date) -
+            strftime('%s', ?)
+          ) ASC
+          LIMIT 1
+          ''',
+            [transactionId, createdAt],
+          );
+
+          if (payment.isNotEmpty) {
+            await txn.update(
+              'cash_entries',
+              {'payment_detail_id': payment.first['id']},
+              where: 'id = ?',
+              whereArgs: [cash['id']],
+            );
+          }
+        }
+
+        /// 3️⃣ Indexes for faster joins
+        await txn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_cash_payment_detail '
+                'ON cash_entries(payment_detail_id)'
+        );
+
+        await txn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_payment_transaction '
+                'ON payment_details(transaction_id)'
+        );
+
+      });
+    }
+
+
+    if (oldVersion < 3) {
+      await db.execute('''
+    CREATE TABLE IF NOT EXISTS transaction_charges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL,
+      charge_type TEXT NOT NULL,
+      amount REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(transaction_id) REFERENCES transactions(id)
+    )
+  ''');
+
+      /// helpful index for reports
+      await db.execute('''
+    CREATE INDEX IF NOT EXISTS idx_transaction_charges_tx
+    ON transaction_charges(transaction_id)
+  ''');
+    }
   }
 }

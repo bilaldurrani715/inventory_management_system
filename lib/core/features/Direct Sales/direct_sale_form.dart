@@ -252,6 +252,72 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     );
   }
 
+
+  Future<Map<String, dynamic>?> _searchDialog({
+    required String label,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final controller = TextEditingController();
+    List<Map<String, dynamic>> filtered = List.from(items);
+
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            void filter(String value) {
+              setStateDialog(() {
+                filtered = items
+                    .where((e) => e['name']
+                    .toString()
+                    .toLowerCase()
+                    .contains(value.toLowerCase()))
+                    .toList();
+              });
+            }
+
+            return AlertDialog(
+              title: Text('Search $label'),
+              content: SizedBox(
+                width: 400,
+                height: 450,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Type to search...',
+                      ),
+                      onChanged: filter,
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final item = filtered[i];
+
+                          return ListTile(
+                            title: Text(item['name']),
+                            onTap: () {
+                              Navigator.pop(context, item);
+                            },
+                          );
+                        },
+                      ),
+                    )
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   /* ========================= SAVE ========================= */
 
   Future<void> _save() async {
@@ -408,21 +474,38 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     required ValueChanged<int?> onChanged,
     required VoidCallback onAdd,
   }) {
+    final selectedName = items
+        .firstWhere(
+          (e) => e['id'] == value,
+      orElse: () => {},
+    )
+        .putIfAbsent('name', () => '');
+
     return Row(
       children: [
         Expanded(
-          child: DropdownButtonFormField<int>(
-            value: value,
-            decoration: InputDecoration(labelText: label),
-            items: items
-                .map(
-                  (e) => DropdownMenuItem<int>(
-                value: e['id'],
-                child: Text(e['name']),
+          child: InkWell(
+            onTap: () async {
+              final result = await _searchDialog(
+                label: label,
+                items: items,
+              );
+
+              if (result != null) {
+                onChanged(result['id']);
+              }
+            },
+            child: InputDecorator(
+              decoration: InputDecoration(labelText: label),
+              child: Text(
+                value == null ? 'Select $label' : selectedName,
+                style: TextStyle(
+                  color: value == null
+                      ? Colors.grey
+                      : Theme.of(context).textTheme.bodyMedium!.color,
+                ),
               ),
-            )
-                .toList(),
-            onChanged: onChanged,
+            ),
           ),
         ),
         const SizedBox(width: 8),

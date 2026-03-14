@@ -110,6 +110,7 @@ class _PartyOutstandingReportScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       PageHeader(
+                        onBack: ()=> Navigator.pop(context),
                         title: 'Party Outstanding',
                         subtitle: _rangeLabel(),
                       ),

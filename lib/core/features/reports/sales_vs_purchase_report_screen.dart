@@ -124,6 +124,7 @@ class _SalesVsPurchaseReportScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PageHeader(
+                        onBack: ()=> Navigator.pop(context),
                         title: 'Sales vs Purchases',
                         subtitle: _rangeLabel(),
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../Models/transaction_charge.dart';
 import '../../domain/enums/cash_type.dart';
 import '../../domain/enums/payment_type.dart';
 import '../../../database/party_dao.dart';
@@ -45,10 +46,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final bankCtrl = TextEditingController();
   final accountCtrl = TextEditingController();
   final refCtrl = TextEditingController();
+  final transportCtrl = TextEditingController();
+  final labourCtrl = TextEditingController();
 
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
   final List<_ItemRow> items = [_ItemRow()];
+
+
 
   bool isReservedSale = false;
   bool _isSaving = false;
@@ -66,6 +71,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
     bankCtrl.dispose();
     accountCtrl.dispose();
     refCtrl.dispose();
+    transportCtrl.dispose();
+    labourCtrl.dispose();
     super.dispose();
   }
 
@@ -79,6 +86,71 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
 
     setState(() {});
+  }
+
+  Future<Map<String, dynamic>?> _searchDialog({
+    required String label,
+    required List<Map<String, dynamic>> items,
+    String nameField = 'name',
+  }) async {
+    final controller = TextEditingController();
+    List<Map<String, dynamic>> filtered = List.from(items);
+
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            void filter(String value) {
+              setDialog(() {
+                filtered = items.where((e) {
+                  final text =
+                  (e[nameField] ?? '').toString().toLowerCase();
+                  return text.contains(value.toLowerCase());
+                }).toList();
+              });
+            }
+
+            return AlertDialog(
+              title: Text('Search $label'),
+              content: SizedBox(
+                width: 420,
+                height: 450,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Type to search...',
+                      ),
+                      onChanged: filter,
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final item = filtered[i];
+
+                          return ListTile(
+                            title: Text(item[nameField]),
+                            onTap: () {
+                              Navigator.pop(context, item);
+                            },
+                          );
+                        },
+                      ),
+                    )
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
 
@@ -315,11 +387,23 @@ class _TransactionScreenState extends State<TransactionScreen> {
     setState(() => items.remove(row));
   }
 
+
+
   double get totalAmount => items.fold(0, (s, i) => s + i.total);
+
+  double get chargesTotal {
+    final transport = double.tryParse(transportCtrl.text) ?? 0;
+    final labour = double.tryParse(labourCtrl.text) ?? 0;
+
+    return transport + labour;
+  }
+
+  double get grandTotal => totalAmount + chargesTotal;
 
   /* ========================= SAVE ========================= */
 
   Future<void> _saveTransaction() async {
+    final charges = <TransactionCharge>[];
     try {
       if (selectedPartyId == null) {
         _msg('Select customer or supplier');
@@ -342,6 +426,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
       final inputs = <TransactionItemInput>[];
 
+      charges.clear();
+      final transport = double.tryParse(transportCtrl.text);
+      if (transport != null && transport > 0) {
+        charges.add(
+          TransactionCharge(type: 'transport', amount: transport),
+        );
+      }
+
+      final labour = double.tryParse(labourCtrl.text);
+      if (labour != null && labour > 0) {
+        charges.add(
+          TransactionCharge(type: 'labour', amount: labour),
+        );
+      }
+
       for (final i in items) {
         if (i.productId == null ||
             i.saleQty <= 0 ||
@@ -354,6 +453,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
           _msg('Select batch for all products');
           return;
         }
+
+
+
+
 
         inputs.add(
           TransactionItemInput(
@@ -368,8 +471,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
         );
       }
 
+
+
       await TransactionService.createTransaction(
         businessId: currentBusinessId,
+        charges: charges,
         flow: flow,
         paymentType: payment,
         partyId: selectedPartyId!,
@@ -397,6 +503,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     } catch (e) {
+      print(e);
       _msg(e.toString().replaceFirst('Exception: ', ''));
     }
   }
@@ -411,7 +518,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = totalAmount - paidAmount;
+    final remaining = grandTotal - paidAmount;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -465,8 +572,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       _paymentSection(),
                       _paymentDetailsSection(),
                       const SizedBox(height: 20),
-                      Text('Total: Rs ${totalAmount.toStringAsFixed(2)}',
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        'Products Total: Rs ${totalAmount.toStringAsFixed(2)}',
+                      ),
+
+                      Text(
+                        'Charges: Rs ${chargesTotal.toStringAsFixed(2)}',
+                      ),
+
+                      Text(
+                        'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
                       Text('Remaining: Rs ${remaining.toStringAsFixed(2)}',
                           style: TextStyle(
                               color: remaining > 0 ? Colors.red : Colors
@@ -535,50 +655,54 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-  Widget _partySelector() =>
-      Row(
-        children: [
-          Expanded(
-            child: Autocomplete<Map<String, dynamic>>(
-              optionsBuilder: (TextEditingValue textEditingValue) {
-                if (textEditingValue.text.isEmpty) {
-                  return const Iterable<Map<String, dynamic>>.empty();
-                }
+  Widget _partySelector() {
+    final selectedName = parties
+        .firstWhere(
+          (e) => e['id'] == selectedPartyId,
+      orElse: () => {},
+    )
+        .putIfAbsent('name', () => '');
 
-                final query = textEditingValue.text.toLowerCase();
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () async {
+              final result = await _searchDialog(
+                label: flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
+                items: parties,
+              );
 
-                return parties.where((p) {
-                  final name = p['name'].toString().toLowerCase();
-                  return name.startsWith(query);
-                });
-              },
-              displayStringForOption: (option) => option['name'],
-              onSelected: (option) {
-                selectedPartyId = option['id'];
-              },
-              fieldViewBuilder:
-                  (context, controller, focusNode, onEditingComplete) {
-                return TextFormField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  decoration: InputDecoration(
-                    labelText:
-                    flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
-                    suffixIcon: const Icon(Icons.search),
-                  ),
-                );
-              },
+              if (result != null) {
+                setState(() => selectedPartyId = result['id']);
+              }
+            },
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText:
+                flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
+              ),
+              child: Text(
+                selectedPartyId == null
+                    ? 'Select ${flow == CashFlow.cashIn ? 'Customer' : 'Supplier'}'
+                    : selectedName,
+                style: TextStyle(
+                  color: selectedPartyId == null
+                      ? Colors.grey
+                      : Theme.of(context).textTheme.bodyMedium!.color,
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip:
-            flow == CashFlow.cashIn ? 'Add Customer' : 'Add Supplier',
-            icon: const Icon(Icons.add),
-            onPressed: _showAddPartyDialog,
-          ),
-        ],
-      );
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          icon: const Icon(Icons.add),
+          onPressed: _showAddPartyDialog,
+        ),
+      ],
+    );
+  }
 
 
   Widget _itemsSection() =>
@@ -633,48 +757,39 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// PRODUCT SELECT
           /// =========================
-          Autocomplete<Map<String, dynamic>>(
-            optionsBuilder: (TextEditingValue textEditingValue) {
-              if (textEditingValue.text.isEmpty) {
-                return const Iterable<Map<String, dynamic>>.empty();
-              }
-
-              final query = textEditingValue.text.toLowerCase();
-
-              return products.where((p) {
-                final name = p['name'].toString().toLowerCase();
-                return name.startsWith(query);
-              });
-            },
-            displayStringForOption: (option) => option['name'],
-            onSelected: (option) async {
-              row.productId = option['id'];
-              row.baseUnit = option['unit'];
-
-              row.supplierId = null;
-              row.batchId = null;
-              row.batches.clear();
-
-              if (flow == CashFlow.cashIn) {
-                row.suppliers =
-                await StockBatchDao.getSuppliersByProduct(
-                  productId: row.productId!,
-                );
-              }
-
-              setState(() {});
-            },
-            fieldViewBuilder:
-                (context, controller, focusNode, onEditingComplete) {
-              return TextFormField(
-                controller: controller,
-                focusNode: focusNode,
-                decoration: const InputDecoration(
-                  labelText: 'Product',
-                  suffixIcon: Icon(Icons.search),
-                ),
+          InkWell(
+            onTap: () async {
+              final result = await _searchDialog(
+                label: 'Product',
+                items: products,
               );
+
+              if (result != null) {
+                row.productId = result['id'];
+                row.baseUnit = result['unit'];
+
+                row.supplierId = null;
+                row.batchId = null;
+                row.batches.clear();
+
+                if (flow == CashFlow.cashIn) {
+                  row.suppliers = await StockBatchDao.getSuppliersByProduct(
+                    productId: row.productId!,
+                  );
+                }
+
+                setState(() {});
+              }
             },
+            child: InputDecorator(
+              decoration: const InputDecoration(labelText: 'Product'),
+              child: Text(
+                row.productId == null
+                    ? 'Select Product'
+                    : products
+                    .firstWhere((p) => p['id'] == row.productId)['name'],
+              ),
+            ),
           ),
 
           const SizedBox(height: 8),
@@ -820,13 +935,40 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
 
-  Widget _paidAmountField() =>
-      AppTextField(
-        label: 'Paid Amount',
-        keyboardType: TextInputType.number,
-        onChanged: (v) =>
-            setState(() => paidAmount = double.tryParse(v) ?? 0),
-      );
+  Widget _paidAmountField() {
+      return Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  controller: transportCtrl,
+                  label: 'Transport Charges',
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              SizedBox(width: 5,),
+
+              Expanded(
+                child: AppTextField(
+                  controller: labourCtrl,
+                  label: 'Labour Charges',
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 10,),
+          AppTextField(
+            label: 'Paid Amount',
+            keyboardType: TextInputType.number,
+            onChanged: (v) =>
+                setState(() => paidAmount = double.tryParse(v) ?? 0),
+          ),
+        ],
+      );}
 
   Widget _paymentSection() {
     return AppSegmentedButton<PaymentType>(
@@ -904,5 +1046,6 @@ class _ItemRow {
 
   double get total => saleQty * price;
 }
+
 
 

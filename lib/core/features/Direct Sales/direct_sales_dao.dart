@@ -73,66 +73,85 @@ class DirectSalesDao {
   Future<Map<String, num>> getSummary({
     DateTime? from,
     DateTime? to,
+    String? customer,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
 
     if (from != null) {
-      where.add('date(created_at) >= date(?)');
+      where.add('date(ds.created_at) >= date(?)');
       args.add(from.toIso8601String());
     }
+
     if (to != null) {
-      where.add('date(created_at) <= date(?)');
+      where.add('date(ds.created_at) <= date(?)');
       args.add(to.toIso8601String());
     }
 
+    if (customer != null && customer.isNotEmpty) {
+      where.add('pc.name LIKE ?');
+      args.add('%$customer%');
+    }
+
     final sql = '''
-    SELECT
-      IFNULL(SUM(total_buy),0) as total_buy,
-      IFNULL(SUM(total_sale),0) as total_sale,
-      IFNULL(SUM(profit),0) as profit,
-      COUNT(*) as count
-    FROM direct_sales
-    ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+  SELECT
+    IFNULL(SUM(ds.total_buy),0) AS total_buy,
+    IFNULL(SUM(ds.total_sale),0) AS total_sale,
+    IFNULL(SUM(ds.profit),0) AS profit,
+    COUNT(*) AS count
+  FROM direct_sales ds
+  LEFT JOIN parties pc ON pc.id = ds.customer_id
+  ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
   ''';
 
     final r = (await db.rawQuery(sql, args)).first;
+
     return {
-      'totalBuy': r['total_buy'] as num,
-      'totalSale': r['total_sale'] as num,
-      'profit': r['profit'] as num,
-      'count': r['count'] as num,
+      'totalBuy': (r['total_buy'] as num?) ?? 0,
+      'totalSale': (r['total_sale'] as num?) ?? 0,
+      'profit': (r['profit'] as num?) ?? 0,
+      'count': (r['count'] as num?) ?? 0,
     };
   }
 
   Future<List<Map<String, dynamic>>> getList({
     DateTime? from,
     DateTime? to,
+    String? customer,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
 
     if (from != null) {
-      where.add('date(created_at) >= date(?)');
+      where.add('date(ds.created_at) >= date(?)');
       args.add(from.toIso8601String());
     }
+
     if (to != null) {
-      where.add('date(created_at) <= date(?)');
+      where.add('date(ds.created_at) <= date(?)');
       args.add(to.toIso8601String());
     }
 
-    return db.rawQuery('''
-    SELECT ds.*, 
-           sp.name as supplier,
-           cp.name as customer,
-           pr.name as product
-    FROM direct_sales ds
-    JOIN parties sp ON sp.id = ds.supplier_id
-    JOIN parties cp ON cp.id = ds.customer_id
-    JOIN products pr ON pr.id = ds.product_id
-    ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
-    ORDER BY ds.created_at DESC
-  ''', args);
+    if (customer != null && customer.isNotEmpty) {
+      where.add('pc.name LIKE ?');
+      args.add('%$customer%');
+    }
+
+    final sql = '''
+  SELECT
+    ds.*,
+    pc.name AS customer,
+    ps.name AS supplier,
+    p.name AS product
+  FROM direct_sales ds
+  LEFT JOIN parties pc ON pc.id = ds.customer_id
+  LEFT JOIN parties ps ON ps.id = ds.supplier_id
+  LEFT JOIN products p ON p.id = ds.product_id
+  ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+  ORDER BY ds.created_at DESC
+  ''';
+
+    return db.rawQuery(sql, args);
   }
 
 

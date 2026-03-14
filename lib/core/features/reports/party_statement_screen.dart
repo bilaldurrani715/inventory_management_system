@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../database/party_dao.dart';
 import '../../../database/transaction_dao.dart';
 import '../../routes/app_routes.dart';
+import '../../services/pdf_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_textfield.dart';
@@ -167,6 +168,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PageHeader(
+                        onBack: ()=> Navigator.pop(context),
                         title: 'Party Statement',
                         actions: [
                           AppButton(
@@ -189,30 +191,52 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           alignment: Alignment.centerRight,
                           child: AppCard(
                             padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start, // 👈 IMPORTANT
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  _selectedParty!['name'],
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium!
-                                      .copyWith(fontWeight: FontWeight.bold),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _selectedParty!['name'],
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium!
+                                          .copyWith(fontWeight: FontWeight.bold),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text('Total: ${totalDebit.toStringAsFixed(2)}'),
+                                    Text('Paid: ${totalCredit.toStringAsFixed(2)}'),
+                                    Text(
+                                      'Remaining: ${(totalDebit - totalCredit).toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: (totalDebit - totalCredit) == 0
+                                            ? Theme.of(context).colorScheme.primary
+                                            : Theme.of(context).colorScheme.error,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 8),
-                                Text('Total: ${totalDebit.toStringAsFixed(2)}'),
-                                Text('Paid: ${totalCredit.toStringAsFixed(2)}'),
-                                Text(
-                                  'Remaining: ${(totalDebit - totalCredit).toStringAsFixed(2)}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: (totalDebit - totalCredit) == 0
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context).colorScheme.error,
+
+                                SizedBox(
+                                  height: 40, // 👈 force consistent height
+                                  child: AppButton(
+                                    text: "Export Full Statement",
+                                    onPressed: () {
+                                      PdfService.generateFullStatementPdf(
+                                        party: _selectedParty!,
+                                        invoices: _invoices,
+                                        payments: _payments,
+                                        totalDebit: totalDebit,
+                                        totalCredit: totalCredit,
+                                      );
+                                    },
                                   ),
                                 ),
                               ],
-                            ),
+                            )
                           ),
                         ),
                       ],
@@ -442,12 +466,34 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Invoice #${tx['bill_no'] ?? '-'}",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      "Invoice #${tx['bill_no'] ?? '-'}",
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Spacer(),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton.icon(
+                        icon: Icon(Icons.picture_as_pdf),
+                        label: Text("Download PDF"),
+                        onPressed: () async {
+                          final items =
+                          await _transactionDao.fetchBillItems(tx['id']);
+
+                          await PdfService.generateInvoicePdf(
+                            party: _selectedParty!,
+                            invoice: tx,
+                            items: items,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   "Date: ${formatDateTime(tx['created_at'] as String)}",
@@ -524,9 +570,27 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return Card(
           margin: const EdgeInsets.all(12),
           child: ListTile(
-            title: Text(
-              "Payment Against Bill #${pay['bill_no'] ?? '-'}",
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            title: Row(
+              children: [
+                Text(
+                  "Payment Against Bill #${pay['bill_no'] ?? '-'}",
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Spacer(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton.icon(
+                    icon: Icon(Icons.picture_as_pdf),
+                    label: Text("Download PDF"),
+                    onPressed: () {
+                      PdfService.generatePaymentPdf(
+                        party: _selectedParty!,
+                        payment: pay,
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

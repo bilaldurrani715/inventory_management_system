@@ -1,6 +1,7 @@
 import '../../database/database_helper.dart';
 import '../../database/stockBatchDao.dart';
 import '../../database/transaction_dao.dart';
+import '../Models/transaction_charge.dart';
 import '../domain/enums/cash_type.dart';
 import '../domain/enums/payment_type.dart';
 import '../features/Services/account_service.dart';
@@ -17,6 +18,7 @@ class TransactionService {
     required int partyId,
     required String billNo,
     required List<TransactionItemInput> items,
+    required List<TransactionCharge> charges,
     required double paidAmount,
     required DateTime paymentDate,
     required bool isReservedSale,
@@ -34,14 +36,19 @@ class TransactionService {
       throw Exception('Add at least one product');
     }
 
-    final totalAmount =
+    final productTotal =
     items.fold<double>(0, (s, i) => s + i.total);
+
+    final chargesTotal =
+    charges.fold<double>(0, (s, c) => s + c.amount);
+
+    final totalAmount = productTotal + chargesTotal;
 
     // =========================
     // VALIDATION
     // =========================
     for (final i in items) {
-      if (i.saleQty <= 0 || i.price <= 0) {
+      if (i.baseQty <= 0 || i.saleQty <= 0 || i.price <= 0) {
         throw Exception('Invalid quantity or price');
       }
     }
@@ -92,6 +99,15 @@ class TransactionService {
       saleMode: isReservedSale ? 'RESERVED' : 'DIRECT',
       saleStatus: isReservedSale ? 'RESERVED' : 'COMPLETED',
     );
+
+    for (final c in charges) {
+      await txn.insert('transaction_charges', {
+        'transaction_id': txId,
+        'charge_type': c.type,
+        'amount': c.amount,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
 
 
       // =========================
@@ -154,6 +170,21 @@ class TransactionService {
         }
       }
 
+    // =========================
+    // PAYMENT DETAILS
+    // =========================
+
+
+    final paymentDetailId = await TransactionDao.savePaymentDetails(
+      db: txn,
+      transactionId: txId,
+      paymentType: paymentType,
+      bankName: paymentType == PaymentType.credit ? bank : null,
+      account: paymentType == PaymentType.credit ? account : null,
+      ref: paymentType == PaymentType.credit ? ref : null,
+      date: paymentDate,
+    );
+
       // =========================
       // CASH
       // =========================
@@ -163,6 +194,7 @@ class TransactionService {
         await TransactionDao.cashEntry(
           db: txn,
           transactionId: txId,
+          paymentDetailId: paymentDetailId,
           type: flow == CashFlow.cashIn ? 'in' : 'out',
           amount: paidAmount,
         );
@@ -177,18 +209,7 @@ class TransactionService {
         );
       }
 
-      // =========================
-      // PAYMENT DETAILS
-      // =========================
-      await TransactionDao.savePaymentDetails(
-        db: txn,
-        transactionId: txId,
-        paymentType: paymentType,
-        bankName: paymentType == PaymentType.credit ? bank : null,
-        account: paymentType == PaymentType.credit ? account : null,
-        ref: paymentType == PaymentType.credit ? ref : null,
-        date: paymentDate,
-      );
+
 
     // =========================
 // ACCOUNTING
@@ -282,6 +303,7 @@ class TransactionService {
   static Future<void> updateTransaction({
     required int transactionId,
     required List<Map<String, dynamic>> newItems,
+    required List<TransactionCharge> charges,
     required double newTotal,
     required String? newBillNo,
     required int newPartyId,
@@ -417,6 +439,7 @@ class TransactionService {
           }
         }
 
+
         await txn.delete(
           'stock_batches',
           where: 'source_transaction_id = ?',
@@ -443,6 +466,24 @@ class TransactionService {
         whereArgs: [transactionId],
       );
 
+      /// remove previous charges
+      await txn.delete(
+        'transaction_charges',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      for (final c in charges) {
+        await txn.insert('transaction_charges', {
+          'transaction_id': transactionId,
+          'charge_type': c.type,
+          'amount': c.amount,
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+
+
+
       /// ===============================
       /// 6️⃣ INSERT NEW ITEMS
       /// ===============================
@@ -463,6 +504,8 @@ class TransactionService {
           'sale_unit': item['sale_unit'],
           'base_unit': item['base_unit'],
         });
+
+
 
         /// SALE → Deduct FIFO again
         if (isSale) {
@@ -697,6 +740,12 @@ class TransactionService {
 
       await txn.delete(
         'payment_details',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+
+      await txn.delete(
+        'transaction_charges',
         where: 'transaction_id = ?',
         whereArgs: [transactionId],
       );

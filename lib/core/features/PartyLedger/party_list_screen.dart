@@ -31,6 +31,13 @@ class _PartyListScreenState extends State<PartyListScreen>
   List<Map<String, dynamic>> customers = [];
   List<Map<String, dynamic>> suppliers = [];
 
+
+  final _customerSearchCtrl = TextEditingController();
+  final _supplierSearchCtrl = TextEditingController();
+
+  List<Map<String, dynamic>> filteredCustomers = [];
+  List<Map<String, dynamic>> filteredSuppliers = [];
+
   @override
   void initState() {
     super.initState();
@@ -42,12 +49,35 @@ class _PartyListScreenState extends State<PartyListScreen>
     customers = await PartyDao.getPartySummary(type: 'customer');
     suppliers = await PartyDao.getPartySummary(type: 'supplier');
 
+    filteredCustomers = List.from(customers);
+    filteredSuppliers = List.from(suppliers);
+
     if (mounted) setState(() => loading = false);
+  }
+
+  void _searchCustomers(String value) {
+    setState(() {
+      filteredCustomers = customers.where((p) {
+        final name = (p['name'] ?? '').toString().toLowerCase();
+        return name.contains(value.toLowerCase());
+      }).toList();
+    });
+  }
+
+  void _searchSuppliers(String value) {
+    setState(() {
+      filteredSuppliers = suppliers.where((p) {
+        final name = (p['name'] ?? '').toString().toLowerCase();
+        return name.contains(value.toLowerCase());
+      }).toList();
+    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _customerSearchCtrl.dispose();
+    _supplierSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -63,8 +93,7 @@ class _PartyListScreenState extends State<PartyListScreen>
 
           return Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.parties),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.parties),
 
               Expanded(
                 child: Padding(
@@ -81,18 +110,21 @@ class _PartyListScreenState extends State<PartyListScreen>
     );
   }
 
-
   Widget _content() {
     final textTheme = Theme.of(context).textTheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Khata (Accounts)',
-          style: textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+        Row(
+          children: [
+            Text(
+              'Khata (Accounts)',
+              style: textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         TabBar(
@@ -107,24 +139,56 @@ class _PartyListScreenState extends State<PartyListScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              _table(customers, isCustomer: true),
-              _table(suppliers, isCustomer: false),
+              Column(
+                children: [
+                  AppTextField(
+                    controller: _customerSearchCtrl,
+                    label: 'Search Customer',
+                    onChanged: _searchCustomers,
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _customerSearchCtrl.clear();
+                        _searchCustomers('');
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(child: _table(filteredCustomers, isCustomer: true)),
+                ],
+              ),
+
+              Column(
+                children: [
+                  AppTextField(
+                    controller: _supplierSearchCtrl,
+                    label: 'Search Supplier',
+                    onChanged: _searchSuppliers,
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _supplierSearchCtrl.clear();
+                        _searchSuppliers('');
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(child: _table(filteredSuppliers, isCustomer: false)),
+                ],
+              ),
             ],
           ),
-        ),
+        )
       ],
     );
   }
 
   /* ========================= TABLE ========================= */
 
-  Widget _table(List<Map<String, dynamic>> data,
-      {required bool isCustomer}) {
+  Widget _table(List<Map<String, dynamic>> data, {required bool isCustomer}) {
     if (data.isEmpty) {
       return Center(
-        child: Text(
-          isCustomer ? 'No customers found' : 'No suppliers found',
-        ),
+        child: Text(isCustomer ? 'No customers found' : 'No suppliers found'),
       );
     }
 
@@ -149,75 +213,74 @@ class _PartyListScreenState extends State<PartyListScreen>
               DataColumn(label: Text('ACTION')),
             ],
             rows: data.map((p) {
-              final double total =
-                  (p['total_amount'] as num?)?.toDouble() ?? 0;
+              final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
 
               final double settled =
                   (p['settled_amount'] as num?)?.toDouble() ?? 0;
 
               final double pending = total - settled;
 
-              return DataRow(cells: [
-                DataCell(Text(p['name'])),
+              return DataRow(
+                cells: [
+                  DataCell(Text(p['name'])),
 
-                DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
 
-                DataCell(
-                  Text(
-                    'Rs ${settled.toStringAsFixed(0)}',
-                    style: TextStyle(color: AppColors.primary),
-                  ),
-                ),
-
-                DataCell(
-                  Text(
-                    'Rs ${pending.abs().toStringAsFixed(0)}',
-                    style: TextStyle(
-                      color: pending == 0 ? Colors.grey : color,
-                      fontWeight: FontWeight.bold,
+                  DataCell(
+                    Text(
+                      'Rs ${settled.toStringAsFixed(0)}',
+                      style: TextStyle(color: AppColors.primary),
                     ),
                   ),
-                ),
 
-                DataCell(
-                  Text(
-                    pending == 0
-                        ? 'Settled'
-                        : isCustomer
-                        ? 'To Receive'
-                        : 'To Pay',
-                    style: TextStyle(
-                      color: pending == 0 ? Colors.grey : color,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-
-                DataCell(
-                  Row(
-                    spacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pushNamed(
-                            context,
-                            AppRoutes.partyLedger,
-                            arguments: p,
-                          );
-                        },
-                        child: const Text('Ledger'),
+                  DataCell(
+                    Text(
+                      'Rs ${pending.abs().toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: pending == 0 ? Colors.grey : color,
+                        fontWeight: FontWeight.bold,
                       ),
-                      if (pending > 0)
-                        ElevatedButton(
-                          onPressed: () =>
-                              _openSettlement(p, isCustomer),
-                          child:
-                          Text(isCustomer ? 'Receive' : 'Pay'),
-                        ),
-                    ],
+                    ),
                   ),
-                ),
-              ]);
+
+                  DataCell(
+                    Text(
+                      pending == 0
+                          ? 'Settled'
+                          : isCustomer
+                          ? 'To Receive'
+                          : 'To Pay',
+                      style: TextStyle(
+                        color: pending == 0 ? Colors.grey : color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+
+                  DataCell(
+                    Row(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRoutes.partyLedger,
+                              arguments: p,
+                            );
+                          },
+                          child: const Text('Ledger'),
+                        ),
+                        if (pending > 0)
+                          ElevatedButton(
+                            onPressed: () => _openSettlement(p, isCustomer),
+                            child: Text(isCustomer ? 'Receive' : 'Pay'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
             }).toList(),
           ),
         ),
@@ -228,41 +291,28 @@ class _PartyListScreenState extends State<PartyListScreen>
   /* ========================= PAY / RECEIVE ========================= */
 
   Future<void> _openSettlement(
-      Map<String, dynamic> party, bool isCustomer) async {
+    Map<String, dynamic> party,
+    bool isCustomer,
+  ) async {
     final amountCtrl = TextEditingController();
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
     final refCtrl = TextEditingController();
+
     String? selectedBillNo;
     double selectedBillPending = 0;
-
 
     DateTime date = DateTime.now();
     _PayMode mode = _PayMode.cash;
 
-    final double total =
-        (party['total_amount'] as num?)?.toDouble() ?? 0;
+    final double total = (party['total_amount'] as num?)?.toDouble() ?? 0;
 
-    final double settled =
-        (party['settled_amount'] as num?)?.toDouble() ?? 0;
+    final double settled = (party['settled_amount'] as num?)?.toDouble() ?? 0;
 
     final double pending = total - settled;
+
     final pendingBills = await PartyDao.getPendingBills(party['id']);
 
-
-    print('---- DEBUG START ----');
-    print('Party Id: ${party['id']}');
-    print('Party Total: $total');
-    print('Party Settled: $settled');
-    print('Party Pending: $pending');
-
-    double billSum = 0;
-    for (var b in pendingBills) {
-      print('Bill ${b['bill_no']} -> ${b['pending']}');
-      billSum += (b['pending'] as num).toDouble();
-    }
-    print('Total of Bills Pending: $billSum');
-    print('---- DEBUG END ----');
     await showDialog(
       context: context,
       builder: (_) => FocusScope(
@@ -275,61 +325,74 @@ class _PartyListScreenState extends State<PartyListScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Pending: Rs ${pending.toStringAsFixed(0)}',
+                    'Pending: Rs ${pending.toStringAsFixed(2)}',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 8),
-              SizedBox(
-                width: 350, // important inside dialog
-                child: AppDropdown<String>(
-                  value: selectedBillNo,
-                  label: 'Against Bill',
-                  items: pendingBills.map((b) {
-                    final billPending = (b['pending'] as num).toDouble();
 
-                    return DropdownMenuItem<String>(
-                      value: b['bill_no'] as String?,
-                      child: Text(
-                        'Bill #${b['bill_no']}  '
-                            '(Pending Rs ${billPending.toStringAsFixed(0)})',
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
+                  const SizedBox(height: 10),
 
-                    final bill = pendingBills.firstWhere(
+                  /// BILL SELECTION (OPTIONAL)
+                  SizedBox(
+                    width: 350,
+                    child: AppDropdown<String>(
+                      value: selectedBillNo,
+                      label: 'Against Bill (Optional)',
+                      items: [
+                        const DropdownMenuItem(
+                          value: null,
+                          child: Text('Lump Sum (No Bill)'),
+                        ),
+
+                        ...pendingBills.map((b) {
+                          final billPending = (b['pending'] as num).toDouble();
+
+                          return DropdownMenuItem<String>(
+                            value: b['bill_no'] as String,
+                            child: Text(
+                              'Bill #${b['bill_no']} '
+                              '(Pending Rs ${billPending.toStringAsFixed(2)})',
+                            ),
+                          );
+                        }),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) {
+                          setM(() {
+                            selectedBillNo = null;
+                            selectedBillPending = 0;
+                          });
+                          return;
+                        }
+
+                        final bill = pendingBills.firstWhere(
                           (b) => b['bill_no'] == v,
-                    );
+                        );
 
-                    setM(() {
-                      selectedBillNo = v;
-                      selectedBillPending =
-                          (bill['pending'] as num).toDouble();
-                    });
-                  },
-                ),
-              ),
+                        setM(() {
+                          selectedBillNo = v;
+                          selectedBillPending = (bill['pending'] as num)
+                              .toDouble();
+                        });
+                      },
+                    ),
+                  ),
 
+                  const SizedBox(height: 6),
 
-                  const SizedBox(height: 8),
                   if (selectedBillNo != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Bill Pending: Rs ${selectedBillPending.toStringAsFixed(0)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blue,
-                          ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Bill Pending: Rs ${selectedBillPending.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.blue,
                         ),
                       ),
                     ),
 
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
 
                   AppTextField(
                     controller: amountCtrl,
@@ -337,28 +400,21 @@ class _PartyListScreenState extends State<PartyListScreen>
                     keyboardType: TextInputType.number,
                   ),
 
-
                   const SizedBox(height: 12),
 
+                  /// PAYMENT MODE
                   ToggleButtons(
-                    isSelected: [
-                      mode == _PayMode.cash,
-                      mode == _PayMode.bank
-                    ],
-                    onPressed: (i) =>
-                        setM(() => mode = _PayMode.values[i]),
+                    isSelected: [mode == _PayMode.cash, mode == _PayMode.bank],
+                    onPressed: (i) => setM(() => mode = _PayMode.values[i]),
                     children: const [
-                      Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Text('Cash')),
-                      Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Text('Bank')),
+                      Padding(padding: EdgeInsets.all(10), child: Text('Cash')),
+                      Padding(padding: EdgeInsets.all(10), child: Text('Bank')),
                     ],
                   ),
 
                   const SizedBox(height: 12),
 
+                  /// DATE
                   TextButton(
                     onPressed: () async {
                       final d = await showDatePicker(
@@ -367,63 +423,75 @@ class _PartyListScreenState extends State<PartyListScreen>
                         firstDate: DateTime(2020),
                         lastDate: DateTime.now(),
                       );
-                      if (d != null) setM(() => date = d);
+
+                      if (d != null) {
+                        setM(() => date = d);
+                      }
                     },
                     child: Text(
                       'Date: ${date.toIso8601String().split('T').first}',
                     ),
                   ),
 
+                  /// BANK DETAILS
                   if (mode == _PayMode.bank) ...[
                     TextField(
                       controller: bankCtrl,
-                      decoration:
-                      const InputDecoration(labelText: 'Bank Name'),
+                      decoration: const InputDecoration(labelText: 'Bank Name'),
                     ),
                     TextField(
                       controller: accCtrl,
-                      decoration:
-                      const InputDecoration(labelText: 'Account No'),
+                      decoration: const InputDecoration(
+                        labelText: 'Account No',
+                      ),
                     ),
                     TextField(
                       controller: refCtrl,
-                      decoration:
-                      const InputDecoration(labelText: 'Reference'),
+                      decoration: const InputDecoration(labelText: 'Reference'),
                     ),
                   ],
                 ],
               ),
             ),
+
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
+
               ElevatedButton(
                 onPressed: () async {
                   final amt = double.tryParse(amountCtrl.text) ?? 0;
-
-                  if (selectedBillNo == null) {
-                    _msg('Please select a bill');
-                    return;
-                  }
 
                   if (amt <= 0) {
                     _msg('Amount must be greater than zero');
                     return;
                   }
 
-                  if (amt > selectedBillPending) {
-                    _msg(
-                      'Amount cannot exceed selected bill pending '
-                          '(Rs ${selectedBillPending.toStringAsFixed(0)})',
-                    );
-                    return;
+                  /// BILL PAYMENT VALIDATION
+                  if (selectedBillNo != null) {
+                    if (amt > selectedBillPending) {
+                      _msg(
+                        'Amount cannot exceed bill pending '
+                        '(Rs ${selectedBillPending.toStringAsFixed(0)})',
+                      );
+                      return;
+                    }
+                  }
+                  /// LUMP SUM VALIDATION
+                  else {
+                    if (amt > pending) {
+                      _msg(
+                        'Amount cannot exceed total pending '
+                        '(Rs ${pending.toStringAsFixed(0)})',
+                      );
+                      return;
+                    }
                   }
 
-
-                  if (mode == _PayMode.bank &&
-                      bankCtrl.text.trim().isEmpty) {
+                  /// BANK VALIDATION
+                  if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
                     _msg('Bank name is required');
                     return;
                   }
@@ -432,16 +500,16 @@ class _PartyListScreenState extends State<PartyListScreen>
                     partyId: party['id'],
                     amount: amt,
                     isCustomer: isCustomer,
-                    paymentType:
-                    mode == _PayMode.cash ? 'cash' : 'bank',
+                    paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
                     paymentDate: date,
                     bankName: bankCtrl.text.trim(),
                     account: accCtrl.text.trim(),
                     ref: refCtrl.text.trim(),
-                    billNo: selectedBillNo!, // 🔥 THIS IS THE KEY
+                    billNo: selectedBillNo,
                   );
 
                   if (!mounted) return;
+
                   Navigator.pop(context);
                   _load();
                 },
@@ -455,7 +523,6 @@ class _PartyListScreenState extends State<PartyListScreen>
   }
 
   void _msg(String text) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 }

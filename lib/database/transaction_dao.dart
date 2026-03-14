@@ -84,6 +84,19 @@ class TransactionDao {
   }
 
 
+
+  static Future<List<Map<String, dynamic>>> getTransactionCharges(
+      int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    return db.query(
+      'transaction_charges',
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+    );
+  }
+
+
   Future<List<Map<String, dynamic>>> fetchBillItems(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -531,6 +544,7 @@ WHERE t.party_id = ?
   static Future<void> cashEntry({
     DatabaseExecutor? db,
     required int transactionId,
+    required int paymentDetailId,
     required String type,
     required double amount,
   }) async {
@@ -538,6 +552,7 @@ WHERE t.party_id = ?
 
     await executor.insert('cash_entries', {
       'transaction_id': transactionId,
+      'payment_detail_id': paymentDetailId,
       'type': type,
       'amount': amount,
       'created_at': DateTime.now().toIso8601String(),
@@ -565,7 +580,29 @@ WHERE t.party_id = ?
   /// ==============================
   /// PAYMENT DETAILS
   /// ==============================
-  static Future<void> savePaymentDetails({
+  // static Future<void> savePaymentDetails({
+  //   DatabaseExecutor? db,
+  //   required int transactionId,
+  //   required PaymentType paymentType,
+  //   String? bankName,
+  //   String? account,
+  //   String? ref,
+  //   required DateTime date,
+  // }) async {
+  //   final executor = db ?? await DatabaseHelper.instance.database;
+  //
+  //   await executor.insert('payment_details', {
+  //     'transaction_id': transactionId,
+  //     'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
+  //     'bank_name': bankName,
+  //     'account': account,
+  //     'transaction_ref': ref,
+  //     'payment_date': date.toIso8601String(),
+  //     'created_at': DateTime.now().toIso8601String(),
+  //   });
+  // }
+
+  static Future<int> savePaymentDetails({
     DatabaseExecutor? db,
     required int transactionId,
     required PaymentType paymentType,
@@ -574,17 +611,23 @@ WHERE t.party_id = ?
     String? ref,
     required DateTime date,
   }) async {
+
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    await executor.insert('payment_details', {
-      'transaction_id': transactionId,
-      'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
-      'bank_name': bankName,
-      'account': account,
-      'transaction_ref': ref,
-      'payment_date': date.toIso8601String(),
-      'created_at': DateTime.now().toIso8601String(),
-    });
+    final id = await executor.insert(
+      'payment_details',
+      {
+        'transaction_id': transactionId,
+        'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
+        'bank_name': bankName,
+        'account': account,
+        'transaction_ref': ref,
+        'payment_date': date.toIso8601String(),
+        'created_at': DateTime.now().toIso8601String(),
+      },
+    );
+
+    return id;
   }
 
   static Future<void> reverseTransactionStock(int transactionId) async {

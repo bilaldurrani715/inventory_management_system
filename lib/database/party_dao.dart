@@ -100,26 +100,33 @@ class PartyDao {
     // -------------------------
     final cash = await db.rawQuery(
       '''
-    SELECT
-      t.id,
-      t.bill_no,
-      c.type AS cash_type,
-      c.amount AS cash_amount,
-      c.created_at,
-      pd.payment_type,
-      pd.bank_name,
-      pd.account,
-      pd.transaction_ref,
-      pd.payment_date
-    FROM cash_entries c
-    JOIN transactions t ON t.id = c.transaction_id
-    LEFT JOIN payment_details pd ON pd.transaction_id = t.id
-    WHERE t.party_id = ?
-    ORDER BY c.created_at ASC
-  ''',
+SELECT
+    t.id,
+    t.bill_no,
+    c.type AS cash_type,
+    c.amount AS cash_amount,
+    c.created_at,
+
+    pd.payment_type,
+    pd.bank_name,
+    pd.account,
+    pd.transaction_ref,
+    pd.payment_date
+
+FROM cash_entries c
+
+JOIN transactions t
+    ON t.id = c.transaction_id
+
+LEFT JOIN payment_details pd
+    ON pd.id = c.payment_detail_id
+
+WHERE t.party_id = ?
+
+ORDER BY c.created_at ASC
+''',
       [partyId],
     );
-
     return {'products': products, 'cash': cash};
   }
 
@@ -255,6 +262,7 @@ class PartyDao {
     SELECT
       sb.id,
       sb.product_id,
+      sb.received_at,
       sb.source_transaction_id,
       sb.received_qty AS purchased,
       (sb.received_qty - sb.remaining_qty) AS sold,
@@ -413,48 +421,171 @@ class PartyDao {
     String? bankName,
     String? account,
     String? ref,
-    required String billNo,
+    String? billNo,
   }) async {
+
     final db = await DatabaseHelper.instance.database;
+
     final now = DateTime.now().toIso8601String();
+    final paymentTime =
+    (paymentDate ?? DateTime.now()).toIso8601String();
 
     await db.transaction((txn) async {
-      // 1️⃣ Find the original invoice transaction
-      final invoice = await txn.query(
-        'transactions',
-        where: 'party_id = ? AND bill_no = ? AND type IN (?, ?)',
-        whereArgs: [partyId, billNo, 'sale', 'purchase'],
-        limit: 1,
-      );
 
-      if (invoice.isEmpty) {
-        throw Exception('Invoice not found for settlement');
+      /// ---------------------------------------------------------
+      /// BILL PAYMENT (specific invoice)
+      /// ---------------------------------------------------------
+      if (billNo != null) {
+
+        final invoice = await txn.query(
+          'transactions',
+          where: 'party_id = ? AND bill_no = ? AND type IN (?, ?)',
+          whereArgs: [partyId, billNo, 'sale', 'purchase'],
+          limit: 1,
+        );
+
+        if (invoice.isEmpty) {
+          throw Exception('Invoice not found for settlement');
+        }
+
+        final int invoiceId = invoice.first['id'] as int;
+
+        final paymentDetailId = await txn.insert(
+          'payment_details',
+          {
+            'transaction_id': invoiceId,
+            'payment_type': paymentType,
+            'bank_name': paymentType == 'bank' ? bankName : null,
+            'account': paymentType == 'bank' ? account : null,
+            'transaction_ref': paymentType == 'bank' ? ref : null,
+            'payment_date': paymentTime,
+            'created_at': now,
+          },
+        );
+
+        await txn.insert(
+          'cash_entries',
+          {
+            'transaction_id': invoiceId,
+            'payment_detail_id': paymentDetailId,
+            'type': isCustomer ? 'in' : 'out',
+            'amount': amount,
+            'created_at': paymentTime,
+          },
+        );
+
+        return;
       }
 
-      final int invoiceId = invoice.first['id'] as int;
+      /// ---------------------------------------------------------
+      /// LUMP SUM PAYMENT → FIFO BILL SETTLEMENT
+      /// ---------------------------------------------------------
 
-      // 2️⃣ Insert payment entry directly linked to invoice
-      await txn.insert('cash_entries', {
-        'transaction_id': invoiceId,
-        'type': isCustomer ? 'in' : 'out',
-        'amount': amount,
-        'created_at': (paymentDate ?? DateTime.now()).toIso8601String(),
-      });
+      double remaining = amount;
 
-      // 3️⃣ Save payment metadata (linked to invoice)
-      await txn.insert('payment_details', {
-        'transaction_id': invoiceId,
-        'payment_type': paymentType,
-        'bank_name': paymentType == 'bank' ? bankName : null,
-        'account': paymentType == 'bank' ? account : null,
-        'transaction_ref': paymentType == 'bank' ? ref : null,
-        'payment_date':
-        (paymentDate ?? DateTime.now()).toIso8601String(),
-        'created_at': now,
-      });
+      final invoices = await txn.rawQuery(
+        '''
+      SELECT 
+          t.id,
+          t.total,
+          IFNULL(SUM(c.amount),0) AS paid,
+          t.total - IFNULL(SUM(c.amount),0) AS pending
+      FROM transactions t
+      LEFT JOIN cash_entries c 
+          ON c.transaction_id = t.id
+      WHERE t.party_id = ?
+      AND t.type IN ('sale','purchase')
+      GROUP BY t.id
+      HAVING pending > 0
+      ORDER BY t.created_at ASC
+      ''',
+        [partyId],
+      );
+
+      for (final inv in invoices) {
+
+        if (remaining <= 0) break;
+
+        final int invoiceId = inv['id'] as int;
+
+        final pending =
+        (inv['pending'] as num).toDouble();
+
+        final payAmount =
+        remaining >= pending ? pending : remaining;
+
+        /// payment detail
+        final paymentDetailId = await txn.insert(
+          'payment_details',
+          {
+            'transaction_id': invoiceId,
+            'payment_type': paymentType,
+            'bank_name': paymentType == 'bank' ? bankName : null,
+            'account': paymentType == 'bank' ? account : null,
+            'transaction_ref': paymentType == 'bank' ? ref : null,
+            'payment_date': paymentTime,
+            'created_at': now,
+          },
+        );
+
+        /// cash entry
+        await txn.insert(
+          'cash_entries',
+          {
+            'transaction_id': invoiceId,
+            'payment_detail_id': paymentDetailId,
+            'type': isCustomer ? 'in' : 'out',
+            'amount': payAmount,
+            'created_at': paymentTime,
+          },
+        );
+
+        remaining -= payAmount;
+      }
+
+      /// ---------------------------------------------------------
+      /// EXTRA AMOUNT → ADVANCE PAYMENT
+      /// ---------------------------------------------------------
+
+      if (remaining > 0) {
+
+        final advanceTxnId = await txn.insert(
+          'transactions',
+          {
+            'party_id': partyId,
+            'type': isCustomer ? 'receive' : 'pay',
+            'total': remaining,
+            'bill_no': null,
+            'created_at': paymentTime,
+          },
+        );
+
+        final paymentDetailId = await txn.insert(
+          'payment_details',
+          {
+            'transaction_id': advanceTxnId,
+            'payment_type': paymentType,
+            'bank_name': paymentType == 'bank' ? bankName : null,
+            'account': paymentType == 'bank' ? account : null,
+            'transaction_ref': paymentType == 'bank' ? ref : null,
+            'payment_date': paymentTime,
+            'created_at': now,
+          },
+        );
+
+        await txn.insert(
+          'cash_entries',
+          {
+            'transaction_id': advanceTxnId,
+            'payment_detail_id': paymentDetailId,
+            'type': isCustomer ? 'in' : 'out',
+            'amount': remaining,
+            'created_at': paymentTime,
+          },
+        );
+      }
     });
   }
-
   /// ------------------------------------
   /// FILTER BY TYPE
   /// ------------------------------------

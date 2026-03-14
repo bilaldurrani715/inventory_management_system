@@ -6,6 +6,7 @@ import '../../../database/party_dao.dart';
 import '../../../database/stockBatchDao.dart';
 
 import '../Models/edit_item_row.dart';
+import '../Models/transaction_charge.dart';
 import '../routes/app_routes.dart';
 import '../services/transaction_service.dart';
 import '../widgets/app_button.dart';
@@ -42,6 +43,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final bankCtrl = TextEditingController();
   final accountCtrl = TextEditingController();
   final refCtrl = TextEditingController();
+  final transportCtrl = TextEditingController();
+  final labourCtrl = TextEditingController();
 
   DateTime paymentDate = DateTime.now();
 
@@ -94,6 +97,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       type: txType == 'sale' ? 'customer' : 'supplier',
     );
 
+    final charges =
+    await TransactionDao.getTransactionCharges(transactionId);
+
+    for (final c in charges) {
+      if (c['charge_type'] == 'transport') {
+        transportCtrl.text = (c['amount'] ?? 0).toString();
+      }
+
+      if (c['charge_type'] == 'labour') {
+        labourCtrl.text = (c['amount'] ?? 0).toString();
+      }
+    }
+
+
+
     items.clear();
 
     for (final i in tx['items']) {
@@ -121,6 +139,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     if (!await AppPinDialog.confirm(context)) return;
 
     try {
+      final charges = <TransactionCharge>[];
       if (selectedPartyId == null) {
         throw Exception('Select a party');
       }
@@ -150,6 +169,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           throw Exception('Batch must be selected for sale');
         }
 
+
+        final transport = double.tryParse(transportCtrl.text);
+        if (transport != null && transport > 0) {
+          charges.add(
+            TransactionCharge(type: 'transport', amount: transport),
+          );
+        }
+
+        final labour = double.tryParse(labourCtrl.text);
+        if (labour != null && labour > 0) {
+          charges.add(
+            TransactionCharge(type: 'labour', amount: labour),
+          );
+        }
+
         return {
           'product_id': e.productId!,
           'batch_id': e.batchId,
@@ -161,11 +195,17 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         };
       }).toList();
 
-      final newTotal = items.fold<double>(0, (sum, i) {
+      final itemTotal = items.fold<double>(0, (sum, i) {
         final qty = double.tryParse(i.qtyCtrl.text) ?? 0;
         final price = double.tryParse(i.priceCtrl.text) ?? 0;
         return sum + (qty * price);
       });
+
+      final chargesTotal =
+          (double.tryParse(transportCtrl.text) ?? 0) +
+              (double.tryParse(labourCtrl.text) ?? 0);
+
+      final newTotal = itemTotal + chargesTotal;
 
       final paidAmount =
           double.tryParse(paidCtrl.text.trim()) ?? 0;
@@ -176,6 +216,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         newTotal: newTotal,
         newBillNo: billNoCtrl.text.trim(),
         newPartyId: selectedPartyId!,
+        charges: charges,
       );
 
       if (!mounted) return;
@@ -205,6 +246,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     bankCtrl.dispose();
     accountCtrl.dispose();
     refCtrl.dispose();
+    transportCtrl.dispose();
+    labourCtrl.dispose();
 
     for (final i in items) {
       i.dispose();
@@ -284,6 +327,28 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   const SizedBox(height: 16),
 
                   /// PAID AMOUNT
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppTextField(
+                          controller: transportCtrl,
+                          label: 'Transport Charges',
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: AppTextField(
+                          controller: labourCtrl,
+                          label: 'Labour Charges',
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 16),
+
                   AppTextField(
                     controller: paidCtrl,
                     label: 'Paid Amount',

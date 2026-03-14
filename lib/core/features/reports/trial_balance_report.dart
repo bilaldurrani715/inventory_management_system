@@ -75,6 +75,7 @@ class TrialBalanceReport extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         PageHeader(
+
                           title: 'Trial Balance',
                           onBack: () => Navigator.pop(context),
                         ),
