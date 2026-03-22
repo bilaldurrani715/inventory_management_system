@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../database/expense_dao.dart';
-import '../Provider/expense_provider.dart';
-import '../features/Direct Sales/direct_sales_dashboard_screen.dart';
-import '../features/Expense/expense_screen.dart';
-import '../features/auth/login_screen.dart';
-import '../features/dashboard/dashboard_screen.dart';
-import '../features/products/products_screen.dart';
-import '../features/PartyLedger/party_list_screen.dart';
-import '../features/PartyLedger/party_ledger_screen.dart';
-import '../features/Cash Book/cash_book_screen.dart';
-import '../features/reports/cash_flow_report_screen.dart';
-import '../features/reports/party_outstanding_report_screen.dart';
-import '../features/reports/party_statement_screen.dart';
-import '../features/reports/reports_home_screen.dart';
+import 'package:inventory_management_system/data/daos/expense_dao.dart';
+import 'package:inventory_management_system/providers/expense_provider.dart';
+import 'package:inventory_management_system/presentation/screens/Direct Sales/direct_sales_dashboard_screen.dart';
+import 'package:inventory_management_system/presentation/screens/Expense/expense_screen.dart';
+import 'package:inventory_management_system/presentation/screens/auth/login_screen.dart';
+import 'package:inventory_management_system/presentation/screens/dashboard/dashboard_screen.dart';
+import 'package:inventory_management_system/presentation/screens/products/products_screen.dart';
+import 'package:inventory_management_system/presentation/screens/PartyLedger/party_list_screen.dart';
+import 'package:inventory_management_system/presentation/screens/PartyLedger/party_ledger_screen.dart';
+import 'package:inventory_management_system/presentation/screens/Cash Book/cash_book_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/cash_flow_report_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/party_outstanding_report_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/party_statement_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/reports_home_screen.dart';
 
-import '../features/reports/sales_vs_purchase_report_screen.dart';
-import '../features/reports/trial_balance_report.dart';
-import '../features/reserved_sales.dart';
-import '../features/settings/settings_screen.dart';
-import '../features/transaction_edit_screen.dart';
-import '../features/transactions/transaction_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/sales_vs_purchase_report_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/trial_balance_report.dart';
+import 'package:inventory_management_system/presentation/screens/reserved_sales.dart';
+import 'package:inventory_management_system/presentation/screens/settings/settings_screen.dart';
+import 'package:inventory_management_system/presentation/screens/transaction_edit_screen.dart';
+import 'package:inventory_management_system/presentation/screens/transactions/transaction_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 

@@ -1,0 +1,399 @@
+import 'package:flutter/material.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
+
+/* ========================= SETTINGS SCREEN ========================= */
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final TextEditingController _businessNameCtrl = TextEditingController();
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBusiness();
+  }
+
+  @override
+  void dispose() {
+    _businessNameCtrl.dispose();
+    super.dispose();
+  }
+
+  /* ========================= DATA ========================= */
+
+  Future<void> _loadBusiness() async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query('businesses', limit: 1);
+
+    if (res.isNotEmpty) {
+      _businessNameCtrl.text = res.first['name'] as String;
+    }
+
+    setState(() => loading = false);
+  }
+
+  Future<void> _saveBusiness() async {
+    final name = _businessNameCtrl.text.trim();
+    if (name.isEmpty) {
+      _msg('Business name cannot be empty');
+      return;
+    }
+
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'businesses',
+      {'name': name},
+      where: 'id = 1',
+    );
+
+    _msg('Business information saved');
+  }
+
+  void _msg(String t) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  /* ========================= PIN LOGIC ========================= */
+
+  Future<String?> _getCurrentPin() {
+    return UserDao.getPin();
+  }
+
+  Future<void> _updatePin(String newPin) {
+    return UserDao.savePin(newPin);
+  }
+
+
+  Future<void> _changePinDialog() async {
+    final oldCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Change PIN'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _pinField('Current PIN', oldCtrl),
+            const SizedBox(height: 12),
+            _pinField('New PIN (4 digits)', newCtrl),
+            const SizedBox(height: 12),
+            _pinField('Confirm New PIN', confirmCtrl),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Update PIN'),
+            onPressed: () async {
+              final currentPin = await _getCurrentPin();
+
+              if (oldCtrl.text != currentPin) {
+                _msg('Incorrect current PIN');
+                return;
+              }
+
+              if (newCtrl.text.length != 4) {
+                _msg('PIN must be 4 digits');
+                return;
+              }
+
+              if (newCtrl.text != confirmCtrl.text) {
+                _msg('PIN does not match');
+                return;
+              }
+
+              await _updatePin(newCtrl.text);
+              if (!mounted) return;
+              Navigator.pop(context);
+              _msg('PIN updated successfully');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pinField(String label, TextEditingController ctrl) {
+    return TextField(
+      controller: ctrl,
+      obscureText: true,
+      keyboardType: TextInputType.number,
+      maxLength: 4,
+      decoration: InputDecoration(
+        labelText: label,
+        counterText: '',
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
+
+  /* ========================= UI ========================= */
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F6F8),
+      body: Row(
+        children: [
+          const Sidebar(activeRoute: AppRoutes.settings),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _Header(),
+                      const SizedBox(height: 24),
+                      _businessSection(),
+                      const SizedBox(height: 24),
+                      _securitySection(),
+                      const SizedBox(height: 24),
+                      _dataSection(),
+                      const SizedBox(height: 40),
+                      const _Footer(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /* ========================= SECTIONS ========================= */
+
+  Widget _businessSection() => _Section(
+    icon: Icons.storefront,
+    title: 'Business Information',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _LabeledField(label: 'Store Name', controller: _businessNameCtrl),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child:
+          ElevatedButton(onPressed: _saveBusiness, child: const Text('Save')),
+        ),
+      ],
+    ),
+  );
+
+  Widget _securitySection() => _Section(
+    icon: Icons.lock,
+    title: 'Security',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Protect access using a 4-digit PIN.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.password),
+          label: const Text('Change PIN'),
+          onPressed: _changePinDialog,
+        ),
+      ],
+    ),
+  );
+
+  Widget _dataSection() => _Section(
+    icon: Icons.cloud,
+    title: 'Backup & Restore (Firebase)',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'This feature will sync your offline data with Firebase.\n'
+              'Currently disabled (dummy buttons).',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            ElevatedButton.icon(
+              icon: const Icon(Icons.cloud_upload),
+              label: const Text('Backup to Firebase'),
+              onPressed: () {
+                _msg(
+                  'Firebase backup will:\n'
+                      '• Upload products\n'
+                      '• Upload transactions\n'
+                      '• Upload parties\n\n'
+                      'Coming in online sync phase.',
+                );
+              },
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.cloud_download),
+              label: const Text('Restore from Firebase'),
+              onPressed: () {
+                _msg(
+                  'Restore will overwrite local data.\n'
+                      'Use only on new devices.\n\n'
+                      'Coming soon.',
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/* ========================= SHARED UI ========================= */
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Settings',
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+            SizedBox(height: 6),
+            Text('Business, security & data management',
+                style: TextStyle(color: Colors.black54)),
+          ],
+        ),
+        Spacer(),
+
+        Column(
+          children: [
+            Image.asset('assets/logo/Web-Black-Logo.png', scale: 20,),
+            Text(
+              'Developed by Jabiru Labs',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF1152D4),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final Widget child;
+
+  const _Section({required this.icon, required this.title, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: const Color(0xFF1152D4)),
+              const SizedBox(width: 8),
+              Text(title,
+                  style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _LabeledField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+
+  const _LabeledField({required this.label, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Footer extends StatelessWidget {
+  const _Footer();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: const [
+        Divider(),
+        SizedBox(height: 12),
+        Text(
+          'Offline Inventory System',
+          style: TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+        SizedBox(height: 4),
+        Text(
+          'Developed by Jabiru Labs',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1152D4),
+          ),
+        ),
+      ],
+    );
+  }
+}
+

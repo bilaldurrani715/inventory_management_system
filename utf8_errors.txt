@@ -1,0 +1,102 @@
+﻿Analyzing inventory_management_system...                        
+
+warning - The value of the local variable 'originalSaleQty' isn't used - lib\data\daos\transaction_dao.dart:489:20 - unused_local_variable
+warning - The value of the local variable 'factor' isn't used - lib\data\daos\transaction_dao.dart:494:20 - unused_local_variable
+   info - Don't invoke 'print' in production code - lib\data\database\database_helper.dart:337:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\data\database\database_helper.dart:355:11 - avoid_print
+   info - Don't invoke 'print' in production code - lib\data\database\database_helper.dart:356:11 - avoid_print
+   info - The file name 'direct_Sale.dart' isn't a lower_case_with_underscores identifier - lib\data\models\direct_Sale.dart:1:1 - file_names
+   info - The file name 'stockBatchDao.dart' isn't a lower_case_with_underscores identifier - lib\database\stockBatchDao.dart:1:1 - file_names
+  error - Target of URI doesn't exist: '../../../database/database_helper.dart' - lib\database\stockBatchDao.dart:3:8 - uri_does_not_exist
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:18:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:39:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:56:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:76:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:95:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:150:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:169:22 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:189:34 - undefined_identifier
+  error - Undefined name 'DatabaseHelper' - lib\database\stockBatchDao.dart:204:34 - undefined_identifier
+warning - The declaration '_pickRange' isn't referenced - lib\presentation\screens\Cash Book\cash_book_screen.dart:94:16 - unused_element
+warning - The declaration '_rangeLabel' isn't referenced - lib\presentation\screens\Cash Book\cash_book_screen.dart:126:10 - unused_element
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sale_form.dart:167:29 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sale_form.dart:246:31 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sale_form.dart:357:19 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sales_dashboard_screen.dart:95:29 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sales_dashboard_screen.dart:363:35 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\Direct Sales\direct_sales_dashboard_screen.dart:387:35 - use_build_context_synchronously
+  error - Target of URI doesn't exist: '../../../../database/party_dao.dart' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:2:8 - uri_does_not_exist
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:61:11 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:78:11 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:153:21 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:162:40 - undefined_identifier
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:167:29 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:191:28 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:201:28 - use_build_context_synchronously
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:224:5 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:233:24 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:234:27 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:237:33 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:239:28 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:240:28 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:261:24 - undefined_identifier
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:676:32 - deprecated_member_use
+warning - The value of the local variable 'productId' isn't used - lib\presentation\screens\PartyLedger\party_ledger_screen.dart:701:21 - unused_local_variable
+  error - Target of URI doesn't exist: '../../../../database/party_dao.dart' - lib\presentation\screens\PartyLedger\party_list_screen.dart:2:8 - uri_does_not_exist
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_list_screen.dart:49:23 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_list_screen.dart:50:23 - undefined_identifier
+   info - 'dataRowHeight' is deprecated and shouldn't be used. Migrate to use dataRowMinHeight and dataRowMaxHeight instead. This feature was deprecated after v3.7.0-5.0.pre - lib\presentation\screens\PartyLedger\party_list_screen.dart:206:13 - deprecated_member_use
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_list_screen.dart:314:32 - undefined_identifier
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\PartyLedger\party_list_screen.dart:317:7 - use_build_context_synchronously
+  error - Undefined name 'PartyDao' - lib\presentation\screens\PartyLedger\party_list_screen.dart:499:25 - undefined_identifier
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\presentation\screens\PartyLedger\party_list_screen.dart:513:33 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\auth\login_screen.dart:47:38 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\auth\login_screen.dart:54:38 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\screens\auth\login_screen.dart:78:41 - deprecated_member_use
+  error - Target of URI doesn't exist: '../../../database/database_helper.dart' - lib\presentation\screens\completed_reserved_sales_screen.dart:2:8 - uri_does_not_exist
+  error - Undefined name 'DatabaseHelper' - lib\presentation\screens\completed_reserved_sales_screen.dart:32:24 - undefined_identifier
+warning - The value of the local variable 'isCompletedReserved' isn't used - lib\presentation\screens\dashboard\dashboard_screen.dart:429:15 - unused_local_variable
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\dashboard\dashboard_screen.dart:475:57 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\dashboard\dashboard_screen.dart:482:42 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\dashboard\dashboard_screen.dart:489:42 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\dashboard\dashboard_screen.dart:494:51 - use_build_context_synchronously
+   info - 'dataRowHeight' is deprecated and shouldn't be used. Migrate to use dataRowMinHeight and dataRowMaxHeight instead. This feature was deprecated after v3.7.0-5.0.pre - lib\presentation\screens\products\products_screen.dart:357:13 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\screens\products\products_screen.dart:421:22 - deprecated_member_use
+   info - Don't invoke 'print' in production code - lib\presentation\screens\reports\party_statement_screen.dart:132:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\presentation\screens\reports\party_statement_screen.dart:133:5 - avoid_print
+warning - The value of the local variable 'remaining' isn't used - lib\presentation\screens\reports\party_statement_screen.dart:148:11 - unused_local_variable
+warning - The declaration '_buildLedgerView' isn't referenced - lib\presentation\screens\reports\party_statement_screen.dart:358:10 - unused_element
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\screens\reports\reports_home_screen.dart:141:39 - deprecated_member_use
+warning - The declaration '_Header' isn't referenced - lib\presentation\screens\reports\trial_balance_report.dart:99:7 - unused_element
+   info - 'dataRowHeight' is deprecated and shouldn't be used. Migrate to use dataRowMinHeight and dataRowMaxHeight instead. This feature was deprecated after v3.7.0-5.0.pre - lib\presentation\screens\reports\trial_balance_report.dart:142:15 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\screens\reports\trial_balance_report.dart:200:36 - deprecated_member_use
+  error - Target of URI doesn't exist: '../../../database/database_helper.dart' - lib\presentation\screens\reserved_sales.dart:2:8 - uri_does_not_exist
+  error - Target of URI doesn't exist: '../../../database/transaction_dao.dart' - lib\presentation\screens\reserved_sales.dart:3:8 - uri_does_not_exist
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\screens\reserved_sales.dart:61:28 - use_build_context_synchronously
+  error - Undefined name 'DatabaseHelper' - lib\presentation\screens\reserved_sales.dart:85:22 - undefined_identifier
+warning - The declaration '_confirmRelease' isn't referenced - lib\presentation\screens\reserved_sales.dart:107:16 - unused_element
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\reserved_sales.dart:126:13 - undefined_identifier
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\reserved_sales.dart:139:24 - undefined_identifier
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\reserved_sales.dart:205:11 - undefined_identifier
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\reserved_sales.dart:291:13 - undefined_identifier
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\reserved_sales.dart:304:24 - undefined_identifier
+warning - The value of the local variable 'scheme' isn't used - lib\presentation\screens\reserved_sales.dart:537:11 - unused_local_variable
+  error - Target of URI doesn't exist: '../../../database/transaction_dao.dart' - lib\presentation\screens\transaction_edit_screen.dart:4:8 - uri_does_not_exist
+  error - Target of URI doesn't exist: '../../../database/party_dao.dart' - lib\presentation\screens\transaction_edit_screen.dart:5:8 - uri_does_not_exist
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\transaction_edit_screen.dart:74:11 - undefined_identifier
+  error - Undefined name 'PartyDao' - lib\presentation\screens\transaction_edit_screen.dart:95:21 - undefined_identifier
+  error - Undefined name 'TransactionDao' - lib\presentation\screens\transaction_edit_screen.dart:101:11 - undefined_identifier
+warning - The value of the local variable 'paidAmount' isn't used - lib\presentation\screens\transaction_edit_screen.dart:210:13 - unused_local_variable
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\presentation\screens\transactions\transaction_screen.dart:359:39 - use_build_context_synchronously
+   info - Don't invoke 'print' in production code - lib\presentation\screens\transactions\transaction_screen.dart:502:7 - avoid_print
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\presentation\widgets\components\sidebar.dart:183:51 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\widgets\dialogs\app_pin_dialog.dart:15:7 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\presentation\widgets\dialogs\app_pin_dialog.dart:44:31 - use_build_context_synchronously
+   info - 'Table.fromTextArray' is deprecated and shouldn't be used. Use TableHelper.fromTextArray() instead - lib\services\pdf_service.dart:47:11 - deprecated_member_use
+   info - 'Table.fromTextArray' is deprecated and shouldn't be used. Use TableHelper.fromTextArray() instead - lib\services\pdf_service.dart:131:11 - deprecated_member_use
+   info - 'Table.fromTextArray' is deprecated and shouldn't be used. Use TableHelper.fromTextArray() instead - lib\services\pdf_service.dart:226:11 - deprecated_member_use
+   info - Don't invoke 'print' in production code - refactor.dart:9:5 - avoid_print
+   info - Don't invoke 'print' in production code - refactor.dart:21:3 - avoid_print
+   info - Don't invoke 'print' in production code - refactor.dart:108:5 - avoid_print
+   info - Don't invoke 'print' in production code - refactor.dart:167:3 - avoid_print
+
