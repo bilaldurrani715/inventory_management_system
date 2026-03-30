@@ -18,7 +18,7 @@ class StockBatchDao {
     final executor = db ?? await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
-    return executor.insert('stock_batches', {
+    return DatabaseHelper.instance.insertSync('stock_batches', {
       'product_id': productId,
       'supplier_id': supplierId,
       'container_no': containerNo,
@@ -28,7 +28,7 @@ class StockBatchDao {
       'received_at': now,
       'created_at': now,
       'source_transaction_id': sourceTransactionId,
-    });
+    }, executor: executor);
   }
 
 
@@ -96,9 +96,11 @@ class StockBatchDao {
 
     final updated = await executor.rawUpdate('''
     UPDATE stock_batches
-    SET remaining_qty = ROUND(remaining_qty - ?, 4)
+    SET remaining_qty = ROUND(remaining_qty - ?, 4),
+        is_synced = 0,
+        updated_at = ?
     WHERE id = ? AND remaining_qty >= ?
-  ''', [quantityBaseUnit, batchId, quantityBaseUnit]);
+  ''', [quantityBaseUnit, DateTime.now().toIso8601String(), batchId, quantityBaseUnit]);
 
     if (updated == 0) {
       throw Exception('Insufficient batch stock');
@@ -150,7 +152,7 @@ class StockBatchDao {
     final executor = db ?? await DatabaseHelper.instance.database;
 
     final result = await executor.rawQuery('''
-    SELECT IFNULL(SUM(remaining_qty), 0) AS stock
+    SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
     FROM stock_batches
     WHERE product_id = ?
   ''', [productId]);

@@ -36,10 +36,10 @@ class CashBookDao {
 
     final res = await db.rawQuery('''
       SELECT
-        IFNULL(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS cash_in,
-        IFNULL(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS cash_out
+        ROUND(IFNULL(SUM(CASE WHEN type = 'in' THEN amount END), 0), 4) AS cash_in,
+        ROUND(IFNULL(SUM(CASE WHEN type = 'out' THEN amount END), 0), 4) AS cash_out
       FROM cash_entries
-      ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
+      WHERE is_deleted = 0 ${where.isNotEmpty ? 'AND ${where.join(' AND ')}' : ''}
     ''', args);
 
     final cashIn = (res.first['cash_in'] as num).toDouble();
@@ -89,7 +89,7 @@ class CashBookDao {
         t.type AS transaction_type
       FROM cash_entries ce
       LEFT JOIN transactions t ON t.id = ce.transaction_id
-      ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
+      WHERE ce.is_deleted = 0 ${where.isNotEmpty ? 'AND ${where.join(' AND ')}' : ''}
       ORDER BY ce.created_at DESC
     ''', args);
   }

@@ -47,13 +47,13 @@ class UserDao {
     );
 
     if (existing.isEmpty) {
-      await db.insert('app_settings', {
+      await DatabaseHelper.instance.insertSync('app_settings', {
         'id': 1,
         'pin': pin,
         'created_at': DateTime.now().toIso8601String(),
       });
     } else {
-      await db.update(
+      await DatabaseHelper.instance.updateSync(
         'app_settings',
         {
           'pin': pin,

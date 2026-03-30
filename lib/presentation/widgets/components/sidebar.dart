@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'dart:async';
 
 class Sidebar extends StatefulWidget {
   final String activeRoute;
@@ -16,16 +18,26 @@ class Sidebar extends StatefulWidget {
 
 class _SidebarState extends State<Sidebar> {
   late final ScrollController _menuScrollCtrl;
+  Timer? _syncTimer;
+  final syncService = CloudSyncService();
 
   @override
   void initState() {
     super.initState();
     _menuScrollCtrl = ScrollController();
+    
+    // Check sync status every 30 seconds
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      syncService.checkStatus();
+    });
+    // Initial check
+    syncService.checkStatus();
   }
 
   @override
   void dispose() {
     _menuScrollCtrl.dispose();
+    _syncTimer?.cancel();
     super.dispose();
   }
 
@@ -158,7 +170,8 @@ class _SidebarState extends State<Sidebar> {
             title: 'Settings',
             route: AppRoutes.settings,
           ),
-
+          const Divider(height: 1),
+          _CloudStatusWidget(syncService: syncService),
           const SizedBox(height: 12),
         ],
       ),
@@ -209,6 +222,111 @@ class _SidebarState extends State<Sidebar> {
         }
             : null,
       ),
+    );
+  }
+}
+
+class _CloudStatusWidget extends StatelessWidget {
+  final CloudSyncService syncService;
+  const _CloudStatusWidget({required this.syncService});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SyncState>(
+      valueListenable: syncService.state,
+      builder: (context, state, child) {
+        return ValueListenableBuilder<double>(
+          valueListenable: syncService.progress,
+          builder: (context, progress, child) {
+            return ValueListenableBuilder<String>(
+              valueListenable: syncService.currentAction,
+              builder: (context, action, child) {
+                Color color;
+                IconData icon;
+                String label;
+                bool isSyncing = state == SyncState.syncing;
+
+                switch (state) {
+                  case SyncState.syncing:
+                    color = Colors.blue;
+                    icon = Icons.sync;
+                    label = action.isNotEmpty ? action : 'Syncing...';
+                    break;
+                  case SyncState.pending:
+                    color = Colors.orange;
+                    icon = Icons.cloud_upload_outlined;
+                    label = 'Changes Pending';
+                    break;
+                  case SyncState.error:
+                    color = Colors.red;
+                    icon = Icons.sync_problem;
+                    label = 'Sync Error';
+                    break;
+                  case SyncState.idle:
+                  default:
+                    color = Colors.green;
+                    icon = Icons.cloud_done_outlined;
+                    label = 'Cloud Backed Up';
+                }
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          isSyncing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation(Colors.blue),
+                                  ),
+                                )
+                              : Icon(icon, color: color, size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: color.withOpacity(0.8),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (isSyncing) ...[
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            backgroundColor: Colors.blue.withOpacity(0.1),
+                            valueColor: const AlwaysStoppedAnimation(Colors.blue),
+                            minHeight: 4,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${(progress * 100).toInt()}% completed',
+                          style: TextStyle(fontSize: 10, color: Colors.blue.withAlpha(200)),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }

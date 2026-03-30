@@ -3,6 +3,7 @@ import 'package:inventory_management_system/data/daos/product_dao.dart';
 
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
 
 
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
@@ -149,24 +150,68 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
          }
       }
 
-      items.add(
-        EditItemRow(
-          itemId: i['item_id'],
-          productId: i['product_id'],
-          batchId: i['batch_id'],
-          saleQty: uiQty,
-          baseQty: bq,
-          price: uiPrice,
-          saleUnit: i['sale_unit'] ?? '',
-          baseUnit: i['base_unit'] ?? '',
-          useConversion: usedConv,
-          isIronMode: isIronMode,
-          conversionFactor: fact,
-          conversionMultiply: isMultiply,
-          garderLength: len,
-          garderRate: rate,
-        ),
+      final row = EditItemRow(
+        itemId: i['item_id'],
+        productId: i['product_id'],
+        batchId: i['batch_id'],
+        saleQty: uiQty,
+        baseQty: bq,
+        price: uiPrice,
+        saleUnit: i['sale_unit'] ?? '',
+        baseUnit: i['base_unit'] ?? '',
+        useConversion: usedConv,
+        isIronMode: isIronMode,
+        conversionFactor: fact,
+        conversionMultiply: isMultiply,
+        garderLength: len,
+        garderRate: rate,
       );
+
+      // Load metadata for existing items
+      if (txType == 'sale' && row.productId != null) {
+        row.suppliers = List<Map<String, dynamic>>.from(
+          await StockBatchDao.getSuppliersByProduct(productId: row.productId!),
+        );
+        
+        if (row.batchId != null) {
+          final db = await DatabaseHelper.instance.database;
+          final batchRes = await db.query('stock_batches', where: 'id = ?', whereArgs: [row.batchId], limit: 1);
+          if (batchRes.isNotEmpty) {
+            row.supplierId = batchRes.first['supplier_id'] as int?;
+            if (row.supplierId != null) {
+              row.batches = List<Map<String, dynamic>>.from(
+                await StockBatchDao.getBatchesForSale(
+                  productId: row.productId!,
+                  supplierId: row.supplierId!,
+                ),
+              );
+
+              // Ensure current batch is in the list
+              if (!row.batches.any((b) => b['id'] == row.batchId)) {
+                final b = batchRes.first;
+                row.batches.add({
+                  'id': b['id'],
+                  'container_no': b['container_no'],
+                  'remaining_qty': b['remaining_qty'],
+                });
+              }
+
+              // Ensure current supplier is in the suppliers list
+              if (!row.suppliers.any((s) => s['id'] == row.supplierId)) {
+                final supRes = await db.query('parties', where: 'id = ?', whereArgs: [row.supplierId], limit: 1);
+                if (supRes.isNotEmpty) {
+                  row.suppliers.add({
+                    'id': supRes.first['id'],
+                    'name': supRes.first['name'],
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      items.add(row);
     }
 
     setState(() => loading = false);
@@ -287,6 +332,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         context);
     } catch (e) {
       if (!mounted) return;
+      print('Exception: $e');
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -494,7 +540,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
           /// PRODUCT
           AppDropdown<int>(
-            value: row.productId,
+            value: products.any((p) => p['id'] == row.productId) ? row.productId : null,
             label: 'Product',
             items: products
                 .map((p) => DropdownMenuItem<int>(
@@ -526,9 +572,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           const SizedBox(height: 12),
 
           /// SUPPLIER (SALE ONLY)
-          if (txType == 'sale' && row.suppliers.isNotEmpty)
+          if (txType == 'sale')
             AppDropdown<int>(
-              value: row.supplierId,
+              value: row.suppliers.any((s) => s['id'] == row.supplierId) ? row.supplierId : null,
               label: 'Supplier',
               items: row.suppliers
                   .map((s) => DropdownMenuItem<int>(
@@ -556,9 +602,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           const SizedBox(height: 12),
 
           /// BATCH (SALE ONLY)
-          if (txType == 'sale' && row.batches.isNotEmpty)
+          if (txType == 'sale' && row.productId != null)
             AppDropdown<int>(
-              value: row.batchId,
+              value: row.batches.any((b) => b['id'] == row.batchId) ? row.batchId : null,
               label: 'Batch / Container',
               items: row.batches
                   .map((b) => DropdownMenuItem<int>(

@@ -24,7 +24,7 @@ class StockDao {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
-      SELECT IFNULL(SUM(quantity),0) AS total
+      SELECT ROUND(IFNULL(SUM(quantity),0), 4) AS total
       FROM stock
       WHERE variantId = ?
     ''', [variantId]);
@@ -65,7 +65,7 @@ class StockDao {
         v.gauge,
         v.shape,
         v.grade,
-        IFNULL(SUM(s.quantity),0) AS stock
+        ROUND(IFNULL(SUM(s.quantity),0), 4) AS stock
       FROM product_variants v
       LEFT JOIN stock s ON s.variantId = v.id
       WHERE v.productId = ?

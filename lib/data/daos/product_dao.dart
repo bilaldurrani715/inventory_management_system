@@ -10,9 +10,8 @@ class ProductDao {
     required String saleUnit,   // default selling unit
     required double salePrice,
   }) async {
-    final db = await DatabaseHelper.instance.database;
 
-    return db.insert('products', {
+    return DatabaseHelper.instance.insertSync('products', {
       'business_id': businessId,
       'name': name,
       'unit': saleUnit,          // 👈 ONLY column that exists
@@ -31,9 +30,8 @@ class ProductDao {
     required String saleUnit,
     required double salePrice,
   }) async {
-    final db = await DatabaseHelper.instance.database;
 
-    await db.update(
+    await DatabaseHelper.instance.updateSync(
       'products',
       {
         'name': name,
@@ -75,7 +73,7 @@ class ProductDao {
         p.name,
         p.unit,
         p.sale_price,
-        IFNULL(SUM(sb.remaining_qty), 0) AS stock
+        ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) AS stock
       FROM products p
       LEFT JOIN stock_batches sb ON sb.product_id = p.id
       WHERE p.business_id = ?
@@ -93,7 +91,7 @@ class ProductDao {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
-      SELECT IFNULL(SUM(remaining_qty), 0) AS stock
+      SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
       FROM stock_batches
       WHERE product_id = ?
     ''', [productId]);

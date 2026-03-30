@@ -21,12 +21,12 @@ class AccountService {
       return existing.first['id'] as int;
     }
 
-    return await executor.insert('accounts', {
+    return await DatabaseHelper.instance.insertSync('accounts', {
       'business_id': businessId,
       'name': name,
       'type': type,
       'created_at': DateTime.now().toIso8601String(),
-    });
+    }, executor: executor);
   }
 
   static Future<Map<String, int>> ensureDefaultAccounts(
@@ -75,13 +75,13 @@ class AccountService {
       return existing.first['id'] as int;
     }
 
-    return await executor.insert('accounts', {
+    return await DatabaseHelper.instance.insertSync('accounts', {
       'business_id': businessId,
       'name': partyName,
       'type': type,
       'ref_type': 'party',
       'ref_id': partyId,
       'created_at': DateTime.now().toIso8601String(),
-    });
+    }, executor: executor);
   }
 }

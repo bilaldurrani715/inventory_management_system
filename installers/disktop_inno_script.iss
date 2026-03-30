@@ -3,7 +3,7 @@
 ; Non-commercial use only
 
 #define MyAppName "Inventory Management System"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "JabiruLabs"
 #define MyAppURL "www.jabirulabs.com"
 #define MyAppExeName "inventory_management_system.exe"
@@ -35,7 +35,7 @@ DisableProgramGroupPage=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers
-OutputBaseFilename=setupv12
+OutputBaseFilename=setupv13
 SolidCompression=yes
 WizardStyle=modern dynamic
 SetupMutex=InventoryManagementSystemSetup

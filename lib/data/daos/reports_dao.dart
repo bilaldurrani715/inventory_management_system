@@ -31,7 +31,7 @@ class ReportDao {
     final res = await db.rawQuery('''
       SELECT
         t.type,
-        SUM(ti.quantity * ti.price) AS amount
+        ROUND(SUM(ti.quantity * ti.price), 4) AS amount
       FROM transactions t
       JOIN transaction_items ti ON ti.transaction_id = t.id
       ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
@@ -84,8 +84,8 @@ class ReportDao {
 
     final res = await db.rawQuery('''
       SELECT
-        IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0) AS cash_in,
-        IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0) AS cash_out
+        ROUND(IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0), 4) AS cash_in,
+        ROUND(IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0), 4) AS cash_out
       FROM cash_entries ce
       ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
     ''', args);
@@ -127,7 +127,7 @@ class ReportDao {
     final business = await db.rawQuery('''
       SELECT
         t.type,
-        SUM(ti.quantity * ti.price) AS amount
+        ROUND(SUM(ti.quantity * ti.price), 4) AS amount
       FROM transactions t
       JOIN transaction_items ti ON ti.transaction_id = t.id
       ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
@@ -148,8 +148,8 @@ class ReportDao {
     // 2) Total Cash In / Out (same period)
     final cash = await db.rawQuery('''
       SELECT
-        IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0) AS cash_in,
-        IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0) AS cash_out
+        ROUND(IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0), 4) AS cash_in,
+        ROUND(IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0), 4) AS cash_out
       FROM cash_entries ce
       JOIN transactions t ON t.id = ce.transaction_id
       ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
@@ -206,7 +206,7 @@ class ReportDao {
     LEFT JOIN (
       SELECT
         t.party_id,
-        SUM(ti.quantity * ti.price) AS total_business
+        ROUND(SUM(ti.quantity * ti.price), 4) AS total_business
       FROM transactions t
       JOIN transaction_items ti ON ti.transaction_id = t.id
       ${whereTx.isNotEmpty ? 'WHERE ${whereTx.join(' AND ')}' : ''}
@@ -217,13 +217,13 @@ class ReportDao {
     LEFT JOIN (
       SELECT
         t.party_id,
-        SUM(
+        ROUND(SUM(
           CASE
             WHEN ce.type = 'in' THEN ce.amount
             WHEN ce.type = 'out' THEN -ce.amount
             ELSE 0
           END
-        ) AS total_cash
+        ), 4) AS total_cash
       FROM cash_entries ce
       JOIN transactions t ON t.id = ce.transaction_id
       ${whereCash.isNotEmpty ? 'WHERE ${whereCash.join(' AND ')}' : ''}
@@ -256,8 +256,8 @@ class ReportDao {
     final result = await db.rawQuery('''
       SELECT
         a.name AS account,
-        SUM(jl.debit) AS debit,
-        SUM(jl.credit) AS credit
+        ROUND(SUM(jl.debit), 4) AS debit,
+        ROUND(SUM(jl.credit), 4) AS credit
       FROM journal_lines jl
       INNER JOIN journal_entries je 
         ON je.id = jl.journal_entry_id

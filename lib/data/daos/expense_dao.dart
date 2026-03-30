@@ -1,5 +1,6 @@
 import 'package:inventory_management_system/data/models/daily_expense.dart';
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class ExpenseDao {
   final Database db;
@@ -7,17 +8,25 @@ class ExpenseDao {
 
   Future<void> addExpenseWithCashCut(DailyExpense expense) async {
     await db.transaction((txn) async {
-      final expenseId = await txn.insert('expenses', expense.toMap());
+      final expenseId = await DatabaseHelper.instance.insertSync(
+        'expenses',
+        expense.toMap(),
+        executor: txn,
+      );
 
-      await txn.insert('cash_ledger', {
-        'type': 'OUT',
-        'source': 'EXPENSE',
-        'ref_id': expenseId,
-        'amount': expense.amount,
-        'date': expense.expenseDate.toIso8601String(),
-        'note': expense.title,
-        'created_at': DateTime.now().toIso8601String(), // 🔥 FIX
-      });
+      await DatabaseHelper.instance.insertSync(
+        'cash_ledger',
+        {
+          'type': 'OUT',
+          'source': 'EXPENSE',
+          'ref_id': expenseId,
+          'amount': expense.amount,
+          'date': expense.expenseDate.toIso8601String(),
+          'note': expense.title,
+          'created_at': DateTime.now().toIso8601String(),
+        },
+        executor: txn,
+      );
     });
   }
 
@@ -27,7 +36,7 @@ class ExpenseDao {
 
     final rows = await db.query(
       'expenses',
-      where: 'expense_date >= ? AND expense_date < ?',
+      where: 'expense_date >= ? AND expense_date < ? AND is_deleted = 0',
       whereArgs: [start.toIso8601String(), end.toIso8601String()],
       orderBy: 'expense_date DESC',
     );
@@ -41,13 +50,30 @@ class ExpenseDao {
 
     final result = await db.rawQuery(
       '''
-      SELECT SUM(amount) as total
+      SELECT ROUND(SUM(amount), 4) as total
       FROM expenses
-      WHERE expense_date >= ? AND expense_date < ?
+      WHERE expense_date >= ? AND expense_date < ? AND is_deleted = 0
       ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
 
     return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<void> deleteExpense(int id) async {
+    await DatabaseHelper.instance.deleteSync(
+      'expenses',
+      where: 'id = ?',
+      whereArgs: [id],
+      executor: db,
+    );
+    
+    // Also soft delete cash ledger entry
+    await DatabaseHelper.instance.deleteSync(
+      'cash_ledger',
+      where: 'source = ? AND ref_id = ?',
+      whereArgs: ['EXPENSE', id],
+      executor: db,
+    );
   }
 }

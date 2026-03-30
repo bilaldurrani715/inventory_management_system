@@ -3,6 +3,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= SETTINGS SCREEN ========================= */
 
@@ -16,6 +17,11 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _businessNameCtrl = TextEditingController();
   bool loading = true;
+  bool syncing = false;
+  double syncProgress = 0;
+  String syncStatus = '';
+  int syncCount = 0;
+  String? lastSync;
 
   @override
   void initState() {
@@ -37,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (res.isNotEmpty) {
       _businessNameCtrl.text = res.first['name'] as String;
+      lastSync = res.first['last_sync_time'] as String?;
     }
 
     setState(() => loading = false);
@@ -49,8 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    final db = await DatabaseHelper.instance.database;
-    await db.update(
+    await DatabaseHelper.instance.updateSync(
       'businesses',
       {'name': name},
       where: 'id = 1',
@@ -224,50 +230,108 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
 
   Widget _dataSection() => _Section(
-    icon: Icons.cloud,
-    title: 'Backup & Restore (Firebase)',
+    icon: Icons.sync,
+    title: 'Cloud Backup & Sync (Supabase)',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'This feature will sync your offline data with Firebase.\n'
-              'Currently disabled (dummy buttons).',
+        Text(
+          'Synchronize your local data with the cloud. This allows you to backup your inventory and sync across multiple devices.',
           style: TextStyle(color: Colors.black54),
         ),
+        const SizedBox(height: 8),
+        if (lastSync != null)
+          Text(
+            'Last sync: ${lastSync!.split('T').join(' ').split('.').first}',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueGrey),
+          ),
         const SizedBox(height: 16),
+        if (syncing) ...[
+          LinearProgressIndicator(value: syncProgress, borderRadius: BorderRadius.circular(10), minHeight: 8,),
+          const SizedBox(height: 8),
+          Text(
+            '$syncStatus (${(syncProgress * 100).toInt()}%) - $syncCount records synced',
+            style: const TextStyle(fontSize: 12, color: Colors.blueAccent, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 16),
+        ],
         Wrap(
           spacing: 12,
           runSpacing: 12,
           children: [
             ElevatedButton.icon(
-              icon: const Icon(Icons.cloud_upload),
-              label: const Text('Backup to Firebase'),
-              onPressed: () {
-                _msg(
-                  'Firebase backup will:\n'
-                      '• Upload products\n'
-                      '• Upload transactions\n'
-                      '• Upload parties\n\n'
-                      'Coming in online sync phase.',
-                );
-              },
+              icon: syncing
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.sync),
+              label: Text(syncing ? 'Syncing...' : 'Backup & Sync Now'),
+              onPressed: syncing ? null : _syncNow,
             ),
             OutlinedButton.icon(
-              icon: const Icon(Icons.cloud_download),
-              label: const Text('Restore from Firebase'),
-              onPressed: () {
-                _msg(
-                  'Restore will overwrite local data.\n'
-                      'Use only on new devices.\n\n'
-                      'Coming soon.',
-                );
-              },
+              icon: const Icon(Icons.refresh, color: Colors.redAccent),
+              label: const Text('Force Re-sync All', style: TextStyle(color: Colors.redAccent)),
+              onPressed: syncing ? null : _forceResync,
             ),
           ],
         ),
       ],
     ),
   );
+
+  Future<void> _forceResync() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Force Re-sync?'),
+        content: const Text('This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Proceed', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await DatabaseHelper.instance.resetSyncStatus();
+      _msg('All records marked as unsynced. Click "Backup & Sync Now" to upload.');
+    }
+  }
+
+  Future<void> _syncNow() async {
+    final syncService = CloudSyncService();
+    if (syncService.state.value == SyncState.syncing) return;
+
+    setState(() {
+      syncing = true;
+      syncProgress = 0;
+      syncStatus = 'Starting...';
+      syncCount = 0;
+    });
+
+    try {
+      await syncService.sync(
+        onProgress: (status, percentage, count) {
+          if (mounted) {
+            setState(() {
+              syncStatus = status;
+              syncProgress = percentage;
+              syncCount = syncService.syncedCount.value;
+            });
+          }
+        },
+      );
+      if (mounted) {
+        await _loadBusiness(); // Refresh last sync time
+        _msg('Synchronization completed successfully');
+      }
+    } catch (e) {
+      debugPrint('Sync error: $e');
+      if (mounted) {
+        _msg('Sync failed: Check your internet connection or cloud credentials');
+      }
+    } finally {
+      if (mounted) setState(() => syncing = false);
+    }
+  }
 }
 
 /* ========================= SHARED UI ========================= */

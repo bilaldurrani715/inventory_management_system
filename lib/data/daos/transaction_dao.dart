@@ -19,7 +19,7 @@ class TransactionDao {
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    return executor.insert('transactions', {
+    return DatabaseHelper.instance.insertSync('transactions', {
       'business_id': businessId,
       'party_id': partyId,
       'type': type,
@@ -28,7 +28,7 @@ class TransactionDao {
       'sale_mode': saleMode,
       'sale_status': saleStatus,
       'created_at': DateTime.now().toIso8601String(),
-    });
+    }, executor: executor);
   }
 
 
@@ -48,7 +48,7 @@ class TransactionDao {
     FROM transaction_items ti
     LEFT JOIN products p ON p.id = ti.product_id
     LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
-    WHERE ti.transaction_id = ?
+    WHERE ti.transaction_id = ? AND ti.is_deleted = 0
   ''', [transactionId]);
 
     return result;
@@ -77,7 +77,7 @@ class TransactionDao {
       total,
       created_at
     FROM transactions
-    WHERE $where
+    WHERE $where AND is_deleted = 0
     ORDER BY datetime(created_at) ASC
   ''', args);
   }
@@ -108,7 +108,7 @@ class TransactionDao {
     FROM transaction_items i
     LEFT JOIN products p ON p.id = i.product_id
     LEFT JOIN stock_batches sb ON sb.id = i.batch_id
-    WHERE i.transaction_id = ?
+    WHERE i.transaction_id = ? AND i.is_deleted = 0
   ''', [transactionId]);
   }
 
@@ -147,6 +147,7 @@ class TransactionDao {
     FROM transactions
     WHERE party_id = ?
       AND type IN ('sale','purchase')
+      AND is_deleted = 0
   ''', [partyId]);
 
     // 🔹 Payments only from cash_entries
@@ -157,6 +158,10 @@ class TransactionDao {
   ce.type,
   ce.amount as total,
   ce.created_at as payment_date,
+  pd.payment_type,
+  pd.bank_name,
+  pd.account,
+  pd.transaction_ref,
 
   'cash' as entry_type
 
@@ -165,7 +170,12 @@ FROM cash_entries ce
 LEFT JOIN transactions t 
   ON t.id = ce.transaction_id
 
+LEFT JOIN payment_details pd
+  ON pd.id = ce.payment_detail_id
+
 WHERE t.party_id = ?
+  AND ce.is_deleted = 0
+  AND t.is_deleted = 0
 ''', [partyId]);
 
     final combined = [...tx, ...cash];
@@ -220,6 +230,8 @@ WHERE t.party_id = ?
     LEFT JOIN transaction_items i ON t.id = i.transaction_id
     LEFT JOIN products p ON p.id = i.product_id
     WHERE $where
+      AND t.is_deleted = 0
+      AND (i.is_deleted = 0 OR i.id IS NULL)
     ORDER BY datetime(t.created_at) ASC
   ''', args);
   }
@@ -240,7 +252,7 @@ WHERE t.party_id = ?
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    await executor.insert('transaction_items', {
+    await DatabaseHelper.instance.insertSync('transaction_items', {
       'transaction_id': transactionId,
       'product_id': productId,
       'quantity': saleQty,
@@ -249,7 +261,7 @@ WHERE t.party_id = ?
       'base_unit': baseUnit,
       'price': price,
       'batch_id': batchId,
-    });
+    }, executor: executor);
   }
 
 
@@ -265,9 +277,11 @@ WHERE t.party_id = ?
     await executor.rawUpdate('''
     UPDATE products
     SET
-      reserved_qty = reserved_qty + ?
+      reserved_qty = reserved_qty + ?,
+      is_synced = 0,
+      updated_at = ?
     WHERE id = ?
-  ''', [quantity, productId]);
+  ''', [quantity, DateTime.now().toIso8601String(), productId]);
   }
 
 
@@ -290,12 +304,15 @@ WHERE t.party_id = ?
 
         await txn.rawUpdate('''
         UPDATE products
-        SET reserved_qty = ROUND(reserved_qty - ?, 4)
+        SET 
+          reserved_qty = ROUND(reserved_qty - ?, 4),
+          is_synced = 0,
+          updated_at = ?
         WHERE id = ? AND reserved_qty >= ?
-      ''', [qty, productId, qty]);
+      ''', [qty, DateTime.now().toIso8601String(), productId, qty]);
       }
 
-      await txn.update(
+      await DatabaseHelper.instance.updateSync(
         'transactions',
         {
           'sale_status': 'COMPLETED',
@@ -317,12 +334,19 @@ WHERE t.party_id = ?
 
     final db = executor ?? await DatabaseHelper.instance.database;
 
-    final tx = await db.query(
-      'transactions',
-      where: 'id = ?',
-      whereArgs: [txId],
-      limit: 1,
-    );
+    final tx = await db.rawQuery('''
+      SELECT 
+        t.*,
+        (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) as paid_amount,
+        pd.payment_type,
+        pd.bank_name,
+        pd.account,
+        pd.transaction_ref as ref,
+        pd.payment_date
+      FROM transactions t
+      LEFT JOIN payment_details pd ON pd.transaction_id = t.id AND pd.is_deleted = 0
+      WHERE t.id = ?
+    ''', [txId]);
 
     if (tx.isEmpty) {
       throw Exception('Transaction not found');
@@ -341,7 +365,7 @@ WHERE t.party_id = ?
       ti.batch_id
     FROM transaction_items ti
     JOIN products p ON p.id = ti.product_id
-    WHERE ti.transaction_id = ?
+    WHERE ti.transaction_id = ? AND ti.is_deleted = 0
   ''', [txId]);
 
     return {
@@ -546,16 +570,18 @@ WHERE t.party_id = ?
     required int paymentDetailId,
     required String type,
     required double amount,
+    String source = 'bill',
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    await executor.insert('cash_entries', {
+    await DatabaseHelper.instance.insertSync('cash_entries', {
       'transaction_id': transactionId,
       'payment_detail_id': paymentDetailId,
       'type': type,
       'amount': amount,
       'created_at': DateTime.now().toIso8601String(),
-    });
+      'source': source,
+    }, executor: executor);
   }
 
   /// ==============================
@@ -571,9 +597,11 @@ WHERE t.party_id = ?
 
     await executor.rawUpdate('''
     UPDATE parties
-    SET balance = ROUND(balance ${increase ? '+' : '-'} ?, 4)
+    SET balance = ROUND(balance ${increase ? '+' : '-'} ?, 4),
+        is_synced = 0,
+        updated_at = ?
     WHERE id = ?
-  ''', [amount, partyId]);
+  ''', [amount, DateTime.now().toIso8601String(), partyId]);
   }
 
   /// ==============================
@@ -609,11 +637,12 @@ WHERE t.party_id = ?
     String? account,
     String? ref,
     required DateTime date,
+    String source = 'bill',
   }) async {
 
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    final id = await executor.insert(
+    final id = await DatabaseHelper.instance.insertSync(
       'payment_details',
       {
         'transaction_id': transactionId,
@@ -623,7 +652,9 @@ WHERE t.party_id = ?
         'transaction_ref': ref,
         'payment_date': date.toIso8601String(),
         'created_at': DateTime.now().toIso8601String(),
+        'source': source,
       },
+      executor: executor,
     );
 
     return id;
@@ -648,9 +679,12 @@ WHERE t.party_id = ?
         // restore stock (FIFO handled elsewhere already)
         await txn.rawUpdate('''
         UPDATE products
-        SET stock_qty = stock_qty + ?
+        SET 
+          stock = stock + ?,
+          is_synced = 0,
+          updated_at = ?
         WHERE id = ?
-      ''', [baseQty, productId]);
+      ''', [baseQty, DateTime.now().toIso8601String(), productId]);
       }
     });
   }
@@ -665,7 +699,7 @@ WHERE t.party_id = ?
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    await db.update(
+    await DatabaseHelper.instance.updateSync(
       'transactions',
       {
         'party_id': partyId,
@@ -674,6 +708,7 @@ WHERE t.party_id = ?
       },
       where: 'id = ?',
       whereArgs: [transactionId],
+      executor: db,
     );
   }
 
@@ -705,9 +740,12 @@ WHERE t.party_id = ?
 
       await executor.rawUpdate('''
       UPDATE stock_batches
-      SET remaining_qty = ROUND(remaining_qty - ?, 4)
+      SET 
+        remaining_qty = ROUND(remaining_qty - ?, 4),
+        is_synced = 0,
+        updated_at = ?
       WHERE id = ?
-    ''', [deduct, batchId]);
+    ''', [deduct, DateTime.now().toIso8601String(), batchId]);
 
       remaining -= deduct;
     }
@@ -726,16 +764,17 @@ WHERE t.party_id = ?
     final db = await DatabaseHelper.instance.database;
 
     await db.transaction((txn) async {
-      // delete old items
-      await txn.delete(
+      // soft delete old items
+      await DatabaseHelper.instance.deleteSync(
         'transaction_items',
         where: 'transaction_id = ?',
         whereArgs: [transactionId],
+        executor: txn,
       );
 
       // insert new items
       for (final i in items) {
-        await txn.insert('transaction_items', {
+        await DatabaseHelper.instance.insertSync('transaction_items', {
           'transaction_id': transactionId,
           'product_id': i.productId,
           'quantity': i.qty,
@@ -744,7 +783,7 @@ WHERE t.party_id = ?
           'sale_unit': i.saleUnit,
           'base_unit': i.baseUnit,
           'batch_id': isSale ? i.batchId : null,
-        });
+        }, executor: txn);
       }
     });
   }

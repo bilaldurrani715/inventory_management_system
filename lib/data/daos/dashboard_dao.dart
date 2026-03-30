@@ -6,7 +6,7 @@ class DashboardDao {
   /// ===============================
   static Future<int> totalProducts() async {
     final db = await DatabaseHelper.instance.database;
-    final res = await db.rawQuery('SELECT COUNT(*) c FROM products');
+    final res = await db.rawQuery('SELECT COUNT(*) c FROM products WHERE is_deleted = 0');
     return (res.first['c'] as num).toInt();
   }
 
@@ -18,16 +18,16 @@ class DashboardDao {
     final db = await DatabaseHelper.instance.database;
 
     final sales = await db.rawQuery('''
-      SELECT IFNULL(SUM(total),0) total
+      SELECT ROUND(IFNULL(SUM(total),0), 4) total
       FROM transactions
-      WHERE type = 'sale'
+      WHERE type = 'sale' AND is_deleted = 0
     ''');
 
     final received = await db.rawQuery('''
-      SELECT IFNULL(SUM(c.amount),0) total
+      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
       FROM cash_entries c
       JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'in'
+      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
     ''');
 
     return (sales.first['total'] as num).toDouble() -
@@ -42,16 +42,16 @@ class DashboardDao {
     final db = await DatabaseHelper.instance.database;
 
     final purchases = await db.rawQuery('''
-      SELECT IFNULL(SUM(total),0) total
+      SELECT ROUND(IFNULL(SUM(total),0), 4) total
       FROM transactions
-      WHERE type = 'purchase'
+      WHERE type = 'purchase' AND is_deleted = 0
     ''');
 
     final paid = await db.rawQuery('''
-      SELECT IFNULL(SUM(c.amount),0) total
+      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
       FROM cash_entries c
       JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'out'
+      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
     ''');
 
     return (purchases.first['total'] as num).toDouble() -
@@ -66,10 +66,11 @@ class DashboardDao {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
-      SELECT IFNULL(SUM(
+      SELECT ROUND(IFNULL(SUM(
         sb.remaining_qty * sb.purchase_rate
-      ), 0) AS total
+      ), 0), 4) AS total
       FROM stock_batches sb
+      WHERE sb.is_deleted = 0
     ''');
 
     return (res.first['total'] as num).toDouble();
@@ -82,13 +83,14 @@ class DashboardDao {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
-      SELECT IFNULL(SUM(
+      SELECT ROUND(IFNULL(SUM(
         CASE
           WHEN type = 'in' THEN amount
           WHEN type = 'out' THEN -amount
         END
-      ), 0) AS balance
+      ), 0), 4) AS balance
       FROM cash_entries
+      WHERE is_deleted = 0
     ''');
 
     return (res.first['balance'] as num).toDouble();
@@ -106,12 +108,14 @@ class DashboardDao {
 
     final res = await db.rawQuery(
       '''
-      SELECT IFNULL(SUM(ti.quantity * ti.price), 0) AS total
+      SELECT ROUND(IFNULL(SUM(ti.quantity * ti.price), 0), 4) AS total
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
       WHERE t.type = 'sale'
         AND t.created_at >= ?
         AND t.created_at < ?
+        AND t.is_deleted = 0
+        AND ti.is_deleted = 0
     ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
@@ -131,12 +135,14 @@ class DashboardDao {
 
     final res = await db.rawQuery(
       '''
-      SELECT IFNULL(SUM(ti.quantity * ti.price), 0) AS total
+      SELECT ROUND(IFNULL(SUM(ti.quantity * ti.price), 0), 4) AS total
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
       WHERE t.type = 'purchase'
         AND t.created_at >= ?
         AND t.created_at < ?
+        AND t.is_deleted = 0
+        AND ti.is_deleted = 0
     ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
@@ -170,15 +176,19 @@ class DashboardDao {
 
       sb.container_no         AS container_no,
 
-      COALESCE(pd.payment_date, t.created_at) AS display_date
+      COALESCE(pd_dates.payment_date, t.created_at) AS display_date
 
-    FROM transactions t
+    FROM (
+      SELECT * FROM transactions 
+      WHERE type = 'sale' AND is_deleted = 0 
+      ORDER BY id DESC LIMIT 50
+    ) t
 
     LEFT JOIN parties pr
       ON pr.id = t.party_id
 
     JOIN transaction_items ti
-      ON ti.transaction_id = t.id
+      ON ti.transaction_id = t.id AND ti.is_deleted = 0
 
     JOIN products p
       ON p.id = ti.product_id
@@ -186,13 +196,14 @@ class DashboardDao {
     LEFT JOIN stock_batches sb
       ON sb.id = ti.batch_id
 
-    LEFT JOIN payment_details pd
-      ON pd.transaction_id = t.id
+    LEFT JOIN (
+      SELECT transaction_id, MAX(payment_date) as payment_date
+      FROM payment_details
+      WHERE is_deleted = 0
+      GROUP BY transaction_id
+    ) pd_dates ON pd_dates.transaction_id = t.id
 
-    WHERE t.type = 'sale'
-
-    ORDER BY display_date DESC, t.id DESC
-    LIMIT 50
+    ORDER BY t.id DESC
   ''');
   }
 
@@ -221,13 +232,17 @@ class DashboardDao {
 
       COALESCE(pd.payment_date, t.created_at) AS display_date
 
-    FROM transactions t
+    FROM (
+      SELECT * FROM transactions 
+      WHERE type = 'purchase' AND is_deleted = 0 
+      ORDER BY id DESC LIMIT 50
+    ) t
 
     LEFT JOIN parties pr
       ON pr.id = t.party_id
 
     JOIN transaction_items ti
-      ON ti.transaction_id = t.id
+      ON ti.transaction_id = t.id AND ti.is_deleted = 0
 
     JOIN products p
       ON p.id = ti.product_id
@@ -236,16 +251,14 @@ class DashboardDao {
       ON sb.id = ti.batch_id
 
     LEFT JOIN (
-  SELECT transaction_id, MAX(payment_date) AS payment_date
-  FROM payment_details
-  GROUP BY transaction_id
-) pd
-ON pd.transaction_id = t.id
+      SELECT transaction_id, MAX(payment_date) AS payment_date
+      FROM payment_details
+      WHERE is_deleted = 0
+      GROUP BY transaction_id
+    ) pd
+    ON pd.transaction_id = t.id
 
-    WHERE t.type = 'purchase'
-
-    ORDER BY display_date DESC, t.id DESC
-    LIMIT 50
+    ORDER BY t.id DESC
   ''');
   }
 

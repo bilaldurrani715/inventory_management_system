@@ -31,28 +31,29 @@ class JournalService {
         totalCredit += line.credit;
       }
 
-      if (totalDebit != totalCredit) {
+      // Use a small epsilon for floating point comparison (e.g., 0.0001)
+      if ((totalDebit - totalCredit).abs() > 0.0001) {
         throw Exception(
-          'Journal not balanced: DR=$totalDebit CR=$totalCredit',
+          'Journal not balanced: DR=${totalDebit.toStringAsFixed(4)} CR=${totalCredit.toStringAsFixed(4)}',
         );
       }
 
-      final entryId = await txn.insert('journal_entries', {
+      final entryId = await DatabaseHelper.instance.insertSync('journal_entries', {
         'business_id': businessId,
         'date': DateTime.now().toIso8601String(),
         'description': description,
         'source': source,
         'source_id': sourceId,
         'created_at': DateTime.now().toIso8601String(),
-      });
+      }, executor: txn);
 
       for (final line in lines) {
-        await txn.insert('journal_lines', {
+        await DatabaseHelper.instance.insertSync('journal_lines', {
           'journal_entry_id': entryId,
           'account_id': line.accountId,
           'debit': line.debit,
           'credit': line.credit,
-        });
+        }, executor: txn);
       }
     }
 

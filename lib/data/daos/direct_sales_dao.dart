@@ -1,4 +1,5 @@
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class DirectSalesDao {
   final Database db;
@@ -13,10 +14,11 @@ class DirectSalesDao {
     required double salePrice,
     required DateTime createdAt,
   }) async {
-    final totalBuy = quantity * buyPrice;
-    final totalSale = quantity * salePrice;
+    final totalBuy = double.parse((quantity * buyPrice).toStringAsFixed(4));
+    final totalSale = double.parse((quantity * salePrice).toStringAsFixed(4));
+    final profit = double.parse((totalSale - totalBuy).toStringAsFixed(4));
 
-    await db.insert('direct_sales', {
+    await DatabaseHelper.instance.insertSync('direct_sales', {
       'supplier_id': supplierId,
       'customer_id': customerId,
       'product_id': productId,
@@ -25,9 +27,9 @@ class DirectSalesDao {
       'sale_price': salePrice,
       'total_buy': totalBuy,
       'total_sale': totalSale,
-      'profit': totalSale - totalBuy,
+      'profit': profit,
       'created_at': createdAt.toIso8601String(),
-    });
+    }, executor: db);
   }
 
   Future<void> update({
@@ -40,10 +42,11 @@ class DirectSalesDao {
     required double salePrice,
     required DateTime createdAt,
   }) async {
-    final totalBuy = quantity * buyPrice;
-    final totalSale = quantity * salePrice;
+    final totalBuy = double.parse((quantity * buyPrice).toStringAsFixed(4));
+    final totalSale = double.parse((quantity * salePrice).toStringAsFixed(4));
+    final profit = double.parse((totalSale - totalBuy).toStringAsFixed(4));
 
-    await db.update(
+    await DatabaseHelper.instance.updateSync(
       'direct_sales',
       {
         'supplier_id': supplierId,
@@ -54,19 +57,21 @@ class DirectSalesDao {
         'sale_price': salePrice,
         'total_buy': totalBuy,
         'total_sale': totalSale,
-        'profit': totalSale - totalBuy,
+        'profit': profit,
         'created_at': createdAt.toIso8601String(),
       },
       where: 'id = ?',
       whereArgs: [id],
+      executor: db,
     );
   }
 
   Future<void> delete(int id) async {
-    await db.delete(
+    await DatabaseHelper.instance.deleteSync(
       'direct_sales',
       where: 'id = ?',
       whereArgs: [id],
+      executor: db,
     );
   }
 
@@ -95,13 +100,13 @@ class DirectSalesDao {
 
     final sql = '''
   SELECT
-    IFNULL(SUM(ds.total_buy),0) AS total_buy,
-    IFNULL(SUM(ds.total_sale),0) AS total_sale,
-    IFNULL(SUM(ds.profit),0) AS profit,
+    ROUND(IFNULL(SUM(ds.total_buy),0), 4) AS total_buy,
+    ROUND(IFNULL(SUM(ds.total_sale),0), 4) AS total_sale,
+    ROUND(IFNULL(SUM(ds.profit),0), 4) AS profit,
     COUNT(*) AS count
   FROM direct_sales ds
   LEFT JOIN parties pc ON pc.id = ds.customer_id
-  ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+  WHERE ds.is_deleted = 0 ${where.isEmpty ? '' : 'AND ${where.join(' AND ')}'}
   ''';
 
     final r = (await db.rawQuery(sql, args)).first;
@@ -147,7 +152,7 @@ class DirectSalesDao {
   LEFT JOIN parties pc ON pc.id = ds.customer_id
   LEFT JOIN parties ps ON ps.id = ds.supplier_id
   LEFT JOIN products p ON p.id = ds.product_id
-  ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+  WHERE ds.is_deleted = 0 ${where.isEmpty ? '' : 'AND ${where.join(' AND ')}'}
   ORDER BY ds.created_at DESC
   ''';
 

@@ -15,6 +15,17 @@ const double kTabletWidth = 900;
 const double kDesktopWidth = 1200;
 
 final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
+final DateFormat _dateTimeFormat = DateFormat('dd/MM/yyyy • hh:mm a');
+
+String _fdt(dynamic v) {
+  if (v == null) return '-';
+  try {
+    final dt = DateTime.parse(v.toString());
+    return _dateTimeFormat.format(dt);
+  } catch (e) {
+    return v.toString();
+  }
+}
 
 /* ========================= DASHBOARD SCREEN ========================= */
 
@@ -510,10 +521,11 @@ class _ExpandableTxList extends StatelessWidget {
                 ],
               ),
               subtitle: Text(
-                '${isSale ? 'Bill No' : 'Batch No'}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}',
+                '${isSale ? 'Bill No' : 'Batch No'}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['created_at'])}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.textLight,
                   fontWeight: FontWeight.w500,
+                  height: 1.5,
                 ),
               ),
               trailing: PopupMenuButton<String>(
