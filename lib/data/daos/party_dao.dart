@@ -87,7 +87,7 @@ class PartyDao {
   JOIN transaction_items ti ON ti.transaction_id = t.id
   JOIN products p ON p.id = ti.product_id
   WHERE t.party_id = ? AND t.is_deleted = 0 AND ti.is_deleted = 0
-  ORDER BY t.created_at ASC
+  ORDER BY t.created_at DESC
 ''',
       [partyId],
     );
@@ -119,7 +119,7 @@ LEFT JOIN payment_details pd
     ON pd.id = c.payment_detail_id
 
 WHERE t.party_id = ? AND t.is_deleted = 0 AND c.is_deleted = 0
-ORDER BY c.created_at ASC
+ORDER BY c.created_at DESC
 ''',
       [partyId],
     );

@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
@@ -11,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -20,8 +22,10 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDB() async {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    }
 
     final dir = await getApplicationDocumentsDirectory();
     final path = join(dir.path, 'inventory.db');
@@ -88,6 +92,24 @@ class DatabaseHelper {
       where: where,
       whereArgs: whereArgs,
     );
+  }
+
+  /// Wipes all tables except app_settings for a clean restore
+  Future<void> clearLocalDataExceptSettings() async {
+    final db = await database;
+    final tables = [
+      'journal_lines', 'journal_entries', 'accounts',
+      'stock_transactions', 'cash_entries', 'payment_details',
+      'transaction_items', 'transaction_charges', 'transactions',
+      'stock_batches', 'products', 'parties', 'businesses', 'users',
+      'devices', 'cash_ledger', 'direct_sales', 'product_units', 'expenses'
+    ];
+    
+    await db.transaction((txn) async {
+      for (final table in tables) {
+        await txn.delete(table);
+      }
+    });
   }
 
   /* =========================================================
@@ -179,6 +201,8 @@ class DatabaseHelper {
         sale_unit TEXT,
         base_unit TEXT,
         price REAL NOT NULL,
+        unit_length REAL DEFAULT 1.0,
+        weight_per_unit REAL DEFAULT 1.0,
         $_syncColumns,
         FOREIGN KEY (transaction_id) REFERENCES transactions(id),
         FOREIGN KEY (product_id) REFERENCES products(id),
@@ -563,6 +587,11 @@ class DatabaseHelper {
 
     if (oldVersion < 7) {
       await _repairDataPrecision(db);
+    }
+
+    if (oldVersion < 8) {
+      await db.execute('ALTER TABLE transaction_items ADD COLUMN unit_length REAL DEFAULT 1.0');
+      await db.execute('ALTER TABLE transaction_items ADD COLUMN weight_per_unit REAL DEFAULT 1.0');
     }
   }
 

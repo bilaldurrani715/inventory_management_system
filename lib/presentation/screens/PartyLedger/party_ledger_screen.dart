@@ -99,7 +99,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              /// NAME
               TextFormField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: 'Name'),
@@ -113,7 +112,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
               const SizedBox(height: 12),
 
-              /// PHONE
               TextFormField(
                 controller: phoneCtrl,
                 decoration: const InputDecoration(
@@ -123,12 +121,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 keyboardType: TextInputType.phone,
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
-                    return null; // ✅ optional
+                    return null;
                   }
 
                   final value = v.trim();
-
-                  // digits with optional +
                   final phoneRegex = RegExp(r'^\+?\d{10,15}$');
 
                   if (!phoneRegex.hasMatch(value)) {
@@ -159,7 +155,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     : phoneCtrl.text.trim(),
               );
 
-              // 🔥 RELOAD PARTY ITSELF
               final freshParty = await PartyDao.getById(party!['id']);
               if (freshParty != null) {
                 party = freshParty;
@@ -167,7 +162,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
               Navigator.pop(context);
 
-              // 🔄 Reload ledger
               loading = true;
               _batchCache.clear();
               await _load();
@@ -177,10 +171,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       ),
     );
   }
-
-
-
-
 
   Future<void> _deleteTransaction(int transactionId) async {
     final ok = await AppPinDialog.confirm(context);
@@ -212,7 +202,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    if (party != null) return; // prevent double load
+    if (party != null) return;
 
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args == null) {
@@ -231,11 +221,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _load() async {
-    _batchCache.clear(); // 🧹 WIPE OLD DATA CACHE
+    _batchCache.clear();
     final data = await PartyDao.ledgerDetailed(party!['id']);
     final summary = await PartyDao.partySummaryByItems(party!['id']);
 
-    /// 🔥 NEW DATA LOAD (no impact on existing logic)
     productStockSummary = await PartyDao.partyProductStockSummary(party!['id']);
 
     totalCustomers = await PartyDao.totalCustomers();
@@ -272,13 +261,25 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    final showSidebar = MediaQuery.of(context).size.width >= 900;
+
     return Scaffold(
+      appBar: showSidebar
+          ? null
+          : AppBar(
+              title: Text(party?['name'] ?? 'Ledger', style: const TextStyle(fontWeight: FontWeight.bold)),
+              centerTitle: true,
+              elevation: 0,
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1152D4),
+            ),
+      drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.partyLedger),
       body: Row(
         children: [
-          const Sidebar(activeRoute: AppRoutes.partyLedger),
+          if (showSidebar) const Sidebar(activeRoute: AppRoutes.partyLedger),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: showSidebar ? const EdgeInsets.all(24) : const EdgeInsets.all(12),
               child: DefaultTabController(
                 length: 2,
                 child: Column(
@@ -306,7 +307,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       child: TabBarView(
                         children: [
                           _cashTable(),
-                          _productTable(), // 🔥 updated
+                          _productTable(),
                         ],
                       ),
                     ),
@@ -320,181 +321,197 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
   }
 
-  /// =========================
-  /// SUMMARY HEADER (UNCHANGED)
-  /// =========================
   Widget _summaryHeader(bool isCustomer) {
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          /// LEFT SIDE (UNCHANGED)
-          Row(
-            children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
 
-              IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: ()=>Navigator.pop(context),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        if (isMobile) {
+          return AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            party!['name'],
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            isCustomer ? 'Customer' : 'Supplier',
+                            style: const TextStyle(color: Colors.black54, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
+                      icon: const Icon(Icons.edit, size: 20),
+                      onPressed: _showEditPartyDialog,
+                    ),
+                  ],
+                ),
+                const Divider(),
+                Text(
+                  'Contact: ${party!['phone'] ?? '-'}',
+                  style: const TextStyle(color: Colors.black54, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                _summaryItemLine(
+                  isCustomer ? 'Total Sales' : 'Total Purchases',
+                  'Rs ${totalBusiness.toStringAsFixed(0)}',
+                ),
+                _summaryItemLine(
+                  isCustomer ? 'Received' : 'Paid',
+                  'Rs ${totalCash.toStringAsFixed(0)}',
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Balance', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Text(
+                      'Rs ${balance.abs().toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: balance == 0
+                            ? AppColors.textLight
+                            : isCustomer
+                                ? AppColors.success
+                                : Theme.of(context).colorScheme.error,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }
+
+        return AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
                 children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        party!['name'],
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        isCustomer ? 'Customer' : 'Supplier',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                      Text(
+                        'Contact: ${party!['phone'] ?? '-'}',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Customers: $totalCustomers   |   Suppliers: $totalSuppliers',
+                        style: const TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
+                    icon: const Icon(Icons.edit, size: 20),
+                    onPressed: _showEditPartyDialog,
+                  ),
                   Text(
-                    party!['name'],
-                    style: const TextStyle(
-                      fontSize: 24,
+                    isCustomer
+                        ? 'Total Sales: Rs ${totalBusiness.toStringAsFixed(0)}'
+                        : 'Total Purchases: Rs ${totalBusiness.toStringAsFixed(0)}',
+                  ),
+                  Text(
+                    isCustomer
+                        ? 'Received: Rs ${totalCash.toStringAsFixed(0)}'
+                        : 'Paid: Rs ${totalCash.toStringAsFixed(0)}',
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Balance: Rs ${balance.abs().toStringAsFixed(0)}',
+                    style: TextStyle(
+                      color: balance == 0
+                          ? AppColors.textLight
+                          : isCustomer
+                              ? AppColors.success
+                              : Theme.of(context).colorScheme.error,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    isCustomer ? 'Customer' : 'Supplier',
-                    style: const TextStyle(color: Colors.black54),
-                  ),
-                  Text(
-                    'Contact: ${party!['phone'] ?? '-'}',
-                    style: const TextStyle(color: Colors.black54),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Customers: $totalCustomers   |   Suppliers: $totalSuppliers',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
               ),
             ],
           ),
+        );
+      },
+    );
+  }
 
-          /// RIGHT SIDE (EDIT BUTTON + TOTALS)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              /// 🔥 EDIT BUTTON (ONLY PARTY)
-              IconButton(
-                tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
-                icon: const Icon(Icons.edit, size: 20),
-                onPressed: _showEditPartyDialog,
-              ),
-
-              Text(
-                isCustomer
-                    ? 'Total Sales: Rs ${totalBusiness.toStringAsFixed(0)}'
-                    : 'Total Purchases: Rs ${totalBusiness.toStringAsFixed(0)}',
-              ),
-              Text(
-                isCustomer
-                    ? 'Received: Rs ${totalCash.toStringAsFixed(0)}'
-                    : 'Paid: Rs ${totalCash.toStringAsFixed(0)}',
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Balance: Rs ${balance.abs().toStringAsFixed(0)}',
-                style: TextStyle(
-                  color: balance == 0
-                      ? AppColors.textLight
-                      : isCustomer
-                      ? AppColors.success
-                      : Theme.of(context).colorScheme.error,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
+  Widget _summaryItemLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+          Text(value, style: const TextStyle(fontSize: 13)),
         ],
       ),
     );
   }
 
-  /// =========================
-  /// CASH TABLE (UNCHANGED)
-  /// =========================
   Widget _cashTable() {
     if (cashRows.isEmpty) {
       return const Center(child: Text('No cash entries'));
     }
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          /// 🔥 DELETE ALL BUTTON
-          TextButton.icon(
-            icon: const Icon(Icons.delete_forever, color: Colors.red),
-            label: const Text(
-              'Delete All Cash Entries',
-              style: TextStyle(color: Colors.red),
-            ),
-            onPressed: _deleteAllCashEntries,
-          ),
-      
-          const SizedBox(height: 8),
-          _ledgerTableContainer(
-            context,
-            child: AppPaginatedTable<Map<String, dynamic>>(
-              columnSpacing: 24,
-              items: cashRows,
-              columns: const [
-                DataColumn(label: Text('DATE')),
-                DataColumn(label: Text('MODE')),
-                DataColumn(label: Text('BILL')),
-                DataColumn(label: Text('DETAIL')),
-                DataColumn(label: Text('AMOUNT')),
-                DataColumn(label: Text('ACTION')), // 🔥 NEW
-              ],
-              buildRow: (r) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          return ListView.builder(
+            itemCount: cashRows.length,
+            itemBuilder: (context, i) {
+              final r = cashRows[i];
+              final double amount = (r['cash_amount'] as num?)?.toDouble() ?? 0;
+              final bool isIn = (r['cash_type']?.toString() ?? '') == 'in';
+              final String paymentType = (r['payment_type']?.toString() ?? 'cash');
+              final bool isSettlement = ((r['total'] as num?)?.toDouble() ?? 0) == 0;
 
-                final int transactionId = (r['id'] as int?) ?? 0;
-                final double amount =
-                    (r['cash_amount'] as num?)?.toDouble() ?? 0;
-
-                final bool isIn =
-                    (r['cash_type']?.toString() ?? '') == 'in';
-
-                final String paymentType =
-                (r['payment_type']?.toString() ?? 'cash');
-
-                final bool isSettlement =
-                    ((r['total'] as num?)?.toDouble() ?? 0) == 0;
-
-                String detail;
-
-                if (paymentType == 'cash') {
-                  detail = 'Cash';
-                } else {
-                  final parts = <String>[];
-
-                  if (r['bank_name'] != null) {
-                    parts.add(r['bank_name'].toString());
-                  }
-
-                  if (r['account'] != null) {
-                    parts.add('Acc: ${r['account']}');
-                  }
-
-                  if (r['transaction_ref'] != null) {
-                    parts.add('Ref: ${r['transaction_ref']}');
-                  }
-
-                  detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
-                }
-
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      Text(
-                        (r['payment_date'] ?? r['created_at'])
-                            ?.toString()
-                            .split('T')
-                            .first ??
-                            '',
-                      ),
-                    ),
-                    DataCell(Text(paymentType.toUpperCase())),
-                    DataCell(Text((r['bill_no'] ?? '-').toString())),
-                    DataCell(Text(detail)),
-                    DataCell(
+              return AppCard(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(paymentType.toUpperCase()),
                       Text(
                         'Rs ${amount.toStringAsFixed(0)}',
                         style: TextStyle(
@@ -502,34 +519,116 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
-                    DataCell(
-                      isSettlement && transactionId != 0
-                          ? IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red),
-                        tooltip: 'Delete entry',
-                        onPressed: () async {
-                          final ok = await AppPinDialog.confirm(context);
-                          if (!ok) return;
+                    ],
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Bill: ${r['bill_no'] ?? '-'}'),
+                      Text('Date: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}'),
+                    ],
+                  ),
+                  trailing: isSettlement && (r['id'] as int? ?? 0) != 0
+                      ? IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () async {
+                            final ok = await AppPinDialog.confirm(context);
+                            if (!ok) return;
+                            await _deleteSingleCashEntry(r['id'] as int);
+                          },
+                        )
+                      : null,
+                ),
+              );
+            },
+          );
+        }
 
-                          await _deleteSingleCashEntry(transactionId);
-                        },
-                      )
-                          : const Text('-', style: TextStyle(color: Colors.grey)),
-                    ),
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.delete_forever, color: Colors.red),
+                label: const Text(
+                  'Delete All Cash Entries',
+                  style: TextStyle(color: Colors.red),
+                ),
+                onPressed: _deleteAllCashEntries,
+              ),
+
+              const SizedBox(height: 8),
+              _ledgerTableContainer(
+                context,
+                child: AppPaginatedTable<Map<String, dynamic>>(
+                  columnSpacing: 24,
+                  items: cashRows,
+                  columns: const [
+                    DataColumn(label: Text('DATE')),
+                    DataColumn(label: Text('MODE')),
+                    DataColumn(label: Text('BILL')),
+                    DataColumn(label: Text('DETAIL')),
+                    DataColumn(label: Text('AMOUNT')),
+                    DataColumn(label: Text('ACTION')),
                   ],
-                );
-              },
-            ),
+                  buildRow: (r) {
+                    final int transactionId = (r['id'] as int?) ?? 0;
+                    final double amount = (r['cash_amount'] as num?)?.toDouble() ?? 0;
+                    final bool isIn = (r['cash_type']?.toString() ?? '') == 'in';
+                    final String paymentType = (r['payment_type']?.toString() ?? 'cash');
+                    final bool isSettlement = ((r['total'] as num?)?.toDouble() ?? 0) == 0;
+
+                    String detail;
+                    if (paymentType == 'cash') {
+                      detail = 'Cash';
+                    } else {
+                      final parts = <String>[];
+                      if (r['bank_name'] != null) parts.add(r['bank_name'].toString());
+                      if (r['account'] != null) parts.add('Acc: ${r['account']}');
+                      if (r['transaction_ref'] != null) parts.add('Ref: ${r['transaction_ref']}');
+                      detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
+                    }
+
+                    return DataRow(
+                      cells: [
+                        DataCell(Text((r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? '')),
+                        DataCell(Text(paymentType.toUpperCase())),
+                        DataCell(Text((r['bill_no'] ?? '-').toString())),
+                        DataCell(Text(detail)),
+                        DataCell(
+                          Text(
+                            'Rs ${amount.toStringAsFixed(0)}',
+                            style: TextStyle(
+                              color: isIn ? Colors.green : Colors.red,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          isSettlement && transactionId != 0
+                              ? IconButton(
+                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  tooltip: 'Delete entry',
+                                  onPressed: () async {
+                                    final ok = await AppPinDialog.confirm(context);
+                                    if (!ok) return;
+                                    await _deleteSingleCashEntry(transactionId);
+                                  },
+                                )
+                              : const Text('-', style: TextStyle(color: Colors.grey)),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// =========================
-  /// PRODUCT TABLE (UPDATED)
-  /// =========================
   Widget _productTable() {
     if (isCustomer) {
       return _customerProductTable();
@@ -549,7 +648,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         final sold = (r['total_sold'] as num?)?.toDouble() ?? 0;
         final remaining = (r['remaining_stock'] as num?)?.toDouble() ?? 0;
 
-
         return AppCard(
           margin: const EdgeInsets.only(bottom: 12),
           child: ExpansionTile(
@@ -563,7 +661,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               r['product_name'],
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            subtitle: Row(
+            subtitle: Wrap(
+              spacing: 8,
               children: [
                 _qtyChip('Purchased', purchased, AppColors.primary),
                 _qtyChip('Sold', sold, Theme.of(context).colorScheme.error),
@@ -590,16 +689,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     return Column(
                       children: batches.map((b) {
-                        final int transactionId =
-                            b['source_transaction_id'] as int;
-                        final double purchased =
-                            (b['purchased'] as num?)?.toDouble() ?? 0;
-                        final double sold =
-                            (b['sold'] as num?)?.toDouble() ?? 0;
-                        final double remaining =
-                            (b['remaining'] as num?)?.toDouble() ?? 0;
-                        final double rate =
-                            (b['purchase_rate'] as num?)?.toDouble() ?? 0;
+                        final int transactionId = b['source_transaction_id'] as int;
+                        final double purchased = (b['purchased'] as num?)?.toDouble() ?? 0;
+                        final double sold = (b['sold'] as num?)?.toDouble() ?? 0;
+                        final double remaining = (b['remaining'] as num?)?.toDouble() ?? 0;
+                        final double rate = (b['purchase_rate'] as num?)?.toDouble() ?? 0;
 
                         String formatRate(double rate) {
                           return rate % 1 == 0
@@ -611,48 +705,25 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           child: ListTile(
                             title: Text(
                               'Container: ${b['container_no'] ?? '-'}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             subtitle: Text(
-                              'Purchased: $purchased   '
-                              'Sold: $sold   '
-                              'Remaining: $remaining   '
-                              'Rate: Rs ${formatRate(rate)}   '
-                              'Purchased Date: ${formatDateTime(b['received_at'] as String)}',
+                              'Qty: $purchased | Sold: $sold | Rem: $remaining\n'
+                              'Rate: Rs ${formatRate(rate)} | '
+                              'Date: ${formatDateTime(b['received_at'] as String)}',
+                              style: const TextStyle(fontSize: 12),
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                /// EDIT
-                                IconButton(
-                                  icon: const Icon(Icons.edit, size: 20),
-                                  tooltip: 'Edit Purchase',
-                                  onPressed: () async {
-                                    await Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.transactionEdit,
-                                      arguments: transactionId,
-                                    );
-
-                                    setState(() => loading = true);
-                                    await _load();
-                                  },
-                                ),
-
-                                // /// DELETE
-                                // IconButton(
-                                //   icon: const Icon(
-                                //     Icons.delete,
-                                //     size: 20,
-                                //     color: Colors.red,
-                                //   ),
-                                //   tooltip: 'Delete Purchase',
-                                //   onPressed: () =>
-                                //       _deleteTransaction(transactionId),
-                                // ),
-                              ],
+                            trailing: IconButton(
+                              icon: const Icon(Icons.edit, size: 20),
+                              onPressed: () async {
+                                await Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.transactionEdit,
+                                  arguments: transactionId,
+                                );
+                                setState(() => loading = true);
+                                await _load();
+                              },
                             ),
                           ),
                         );
@@ -669,16 +740,15 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Widget _qtyChip(String label, double value, Color color) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Chip(
-        label: Text(
-          '$label: ${value.toStringAsFixed(2)}',
-          style: const TextStyle(fontSize: 12),
-        ),
-        backgroundColor: color.withOpacity(0.1),
-        labelStyle: TextStyle(color: color),
+    return Chip(
+      label: Text(
+        '${label.substring(0, 1)}: ${value.toStringAsFixed(1)}',
+        style: const TextStyle(fontSize: 10),
       ),
+      backgroundColor: color.withOpacity(0.1),
+      labelStyle: TextStyle(color: color),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
     );
   }
 
@@ -687,82 +757,86 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       return const Center(child: Text('No product data'));
     }
 
-    return _ledgerTableContainer(
-      context,
-      child: AppPaginatedTable<Map<String, dynamic>>(
-        columnSpacing: 24,
-        items: productRows,
-        columns: const [
-          DataColumn(label: Text('PRODUCT')),
-          DataColumn(label: Text('BILL')),
-          DataColumn(label: Text('SOLD QTY')),
-          DataColumn(label: Text('UNIT PRICE')),
-          DataColumn(label: Text('TOTAL')),
-          DataColumn(label: Text('ACTION')), // ✅ NEW
-        ],
-        buildRow: (r) {
-          final int transactionId = r['transaction_id'];
-          final int productId = r['product_id'];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          return ListView.builder(
+            itemCount: productRows.length,
+            itemBuilder: (context, i) {
+              final r = productRows[i];
+              final qty = (r['quantity'] as num).toDouble();
+              final price = (r['price'] as num).toDouble();
+              final total = qty * price;
 
-          final qty = (r['quantity'] as num).toDouble();
-          final price = (r['price'] as num).toDouble();
-          final total = qty * price;
-
-          return DataRow(
-            cells: [
-              DataCell(Text(r['product_name'])),
-
-              DataCell(
-                Text(
-                  r['bill_no'] != null ? '${r['bill_no']}' : '-',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+              return AppCard(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: Text(r['product_name']),
+                  subtitle: Text('Qty: ${qty.toStringAsFixed(2)} | Rs ${price.toStringAsFixed(0)}'),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Bill: ${r['bill_no'] ?? '-'}', style: const TextStyle(fontSize: 10)),
+                    ],
+                  ),
                 ),
-              ),
-
-              DataCell(Text(qty.toStringAsFixed(2))),
-              DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
-
-              DataCell(
-                Text(
-                  'Rs ${total.toStringAsFixed(0)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-
-              /// ✅ ACTION COLUMN
-              DataCell(
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit, size: 20),
-                      tooltip: 'Edit',
-                      onPressed: () async {
-                        await Navigator.pushNamed(
-                          context,
-                          AppRoutes.transactionEdit,
-                          arguments: transactionId,
-                        );
-
-                        setState(() => loading = true);
-                        await _load();
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete,
-                        size: 20,
-                        color: Colors.red,
-                      ),
-                      tooltip: 'Delete',
-                      onPressed: () => _deleteTransaction(transactionId),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              );
+            },
           );
-        },
-      ),
+        }
+
+        return _ledgerTableContainer(
+          context,
+          child: AppPaginatedTable<Map<String, dynamic>>(
+            columnSpacing: 24,
+            items: productRows,
+            columns: const [
+              DataColumn(label: Text('PRODUCT')),
+              DataColumn(label: Text('BILL')),
+              DataColumn(label: Text('SOLD QTY')),
+              DataColumn(label: Text('UNIT PRICE')),
+              DataColumn(label: Text('TOTAL')),
+              DataColumn(label: Text('ACTION')),
+            ],
+            buildRow: (r) {
+              final int transactionId = r['transaction_id'];
+              final qty = (r['quantity'] as num).toDouble();
+              final price = (r['price'] as num).toDouble();
+              final total = qty * price;
+
+              return DataRow(
+                cells: [
+                  DataCell(Text(r['product_name'])),
+                  DataCell(Text(r['bill_no'] != null ? '${r['bill_no']}' : '-')),
+                  DataCell(Text(qty.toStringAsFixed(2))),
+                  DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                  DataCell(
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit, size: 20),
+                          onPressed: () async {
+                            await Navigator.pushNamed(context, AppRoutes.transactionEdit, arguments: transactionId);
+                            setState(() => loading = true);
+                            await _load();
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, size: 20, color: Colors.red),
+                          onPressed: () => _deleteTransaction(transactionId),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

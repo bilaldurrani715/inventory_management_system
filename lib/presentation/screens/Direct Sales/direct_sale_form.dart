@@ -279,7 +279,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             return AlertDialog(
               title: Text('Search $label'),
               content: SizedBox(
-                width: 400,
+                width: MediaQuery.of(context).size.width * 0.85,
                 height: 450,
                 child: Column(
                   children: [
@@ -406,32 +406,59 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
           ),
           const SizedBox(height: 16),
 
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: qtyCtrl,
-                  decoration: const InputDecoration(labelText: 'Quantity'),
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: buyCtrl,
-                  decoration: const InputDecoration(labelText: 'Buy Price'),
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: saleCtrl,
-                  decoration: const InputDecoration(labelText: 'Sale Price'),
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, c) {
+              if (c.maxWidth < 450) {
+                return Column(
+                  children: [
+                    TextField(
+                      controller: qtyCtrl,
+                      decoration: const InputDecoration(labelText: 'Quantity'),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: buyCtrl,
+                      decoration: const InputDecoration(labelText: 'Buy Price'),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: saleCtrl,
+                      decoration: const InputDecoration(labelText: 'Sale Price'),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: qtyCtrl,
+                      decoration: const InputDecoration(labelText: 'Quantity'),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: buyCtrl,
+                      decoration: const InputDecoration(labelText: 'Buy Price'),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: saleCtrl,
+                      decoration: const InputDecoration(labelText: 'Sale Price'),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
 
           const SizedBox(height: 16),

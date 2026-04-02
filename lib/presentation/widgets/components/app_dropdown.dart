@@ -16,8 +16,12 @@ class AppDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Add safety check: ensure the value exists in items
+    final bool valueExists = items.any((item) => item.value == value);
+    final T? safeValue = valueExists ? value : null;
+
     return DropdownButtonFormField<T>(
-      initialValue: value,
+      value: safeValue,
       items: items,
       onChanged: onChanged,
       decoration: InputDecoration(

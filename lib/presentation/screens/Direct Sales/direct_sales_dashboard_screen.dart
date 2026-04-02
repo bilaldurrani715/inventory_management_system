@@ -103,49 +103,55 @@ class _DirectSalesDashboardScreenState
     return ok ?? false;
   }
 
-
-
   /* ========================= UI ========================= */
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final showSidebar = constraints.maxWidth >= kTabletWidth;
+        final width = constraints.maxWidth;
+        final showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Direct Sales', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.directSales),
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.directSales),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.directSales),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      _header(),
+                      if (showSidebar) ...[
+                        _header(),
+                        const SizedBox(height: 12),
+                      ],
+                      _summaryCards(isMobile: width < 600),
                       const SizedBox(height: 12),
-                      _summaryCards(),
+                      _filters(isMobile: width < 600),
                       const SizedBox(height: 12),
-                      _filters(),
-                      const SizedBox(height: 12),
-                      Expanded(child: _table()),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: AppButton(
-                          text: 'Add Direct Sale',
-                          icon: Icons.add,
-                          onPressed: _openAddDialog,
-                        )
-                      ),
+                      Expanded(child: _listOrTable(isMobile: width < 600)),
                     ],
                   ),
                 ),
               ),
             ],
+          ),
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: const Color(0xFF1152D4),
+            onPressed: _openAddDialog,
+            child: const Icon(Icons.add, color: Colors.white),
           ),
         );
       },
@@ -156,18 +162,42 @@ class _DirectSalesDashboardScreenState
     alignment: Alignment.centerLeft,
     child: Text(
       'Direct Sales',
-        style: Theme.of(context).textTheme.headlineMedium!
+        style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
 
   /* ========================= SUMMARY ========================= */
 
-  Widget _summaryCards() {
+  Widget _summaryCards({required bool isMobile}) {
+    if (isMobile) {
+      return Column(
+        children: [
+          Row(
+            children: [
+              _card('Total Buy', summary['totalBuy']),
+              const SizedBox(width: 8),
+              _card('Total Sale', summary['totalSale']),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _card('Net Profit', summary['profit'], isProfit: true),
+              const SizedBox(width: 8),
+              _card('Count', summary['count'], isMoney: false),
+            ],
+          ),
+        ],
+      );
+    }
     return Row(
       children: [
         _card('Total Buy', summary['totalBuy']),
+        const SizedBox(width: 8),
         _card('Total Sale', summary['totalSale']),
+        const SizedBox(width: 8),
         _card('Net Profit', summary['profit'], isProfit: true),
+        const SizedBox(width: 8),
         _card('Sales Count', summary['count'], isMoney: false),
       ],
     );
@@ -217,12 +247,72 @@ class _DirectSalesDashboardScreenState
 
   /* ========================= FILTERS ========================= */
 
-  Widget _filters() {
+  Widget _filters({required bool isMobile}) {
+    if (isMobile) {
+      return Column(
+        children: [
+          AppTextField(
+            controller: _customerSearchCtrl,
+            label: 'Search Customer',
+            prefixIcon: const Icon(Icons.search),
+            onChanged: (v) async {
+              customerSearch = v.trim().isEmpty ? null : v.trim();
+              await _load();
+            },
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: from == null ? 'From' : from!.toIso8601String().split('T').first,
+                  variant: AppButtonVariant.outline,
+                  onPressed: () async {
+                    from = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    await _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton(
+                  text: to == null ? 'To' : to!.toIso8601String().split('T').first,
+                  variant: AppButtonVariant.outline,
+                  onPressed: () async {
+                    to = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    await _load();
+                  },
+                ),
+              ),
+              IconButton(
+                onPressed: () {
+                  from = null;
+                  to = null;
+                  customerSearch = null;
+                  _customerSearchCtrl.clear();
+                  _load();
+                },
+                icon: const Icon(Icons.clear),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     return Wrap(
       spacing: 12,
       runSpacing: 8,
       children: [
-
         SizedBox(
           width: 250,
           child: AppTextField(
@@ -235,11 +325,8 @@ class _DirectSalesDashboardScreenState
             },
           ),
         ),
-
         AppButton(
-          text: from == null
-              ? 'From Date'
-              : from!.toIso8601String().split('T').first,
+          text: from == null ? 'From Date' : from!.toIso8601String().split('T').first,
           variant: AppButtonVariant.outline,
           onPressed: () async {
             from = await showDatePicker(
@@ -251,11 +338,8 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
-
         AppButton(
-          text: to == null
-              ? 'To Date'
-              : to!.toIso8601String().split('T').first,
+          text: to == null ? 'To Date' : to!.toIso8601String().split('T').first,
           variant: AppButtonVariant.outline,
           onPressed: () async {
             to = await showDatePicker(
@@ -267,7 +351,6 @@ class _DirectSalesDashboardScreenState
             await _load();
           },
         ),
-
         AppButton(
           text: 'Clear',
           icon: Icons.clear,
@@ -284,11 +367,78 @@ class _DirectSalesDashboardScreenState
     );
   }
 
-  /* ========================= TABLE ========================= */
+  /* ========================= LIST OR TABLE ========================= */
 
-  Widget _table() {
+  Widget _listOrTable({required bool isMobile}) {
     if (rows.isEmpty) {
       return const Center(child: Text('No direct sales found'));
+    }
+
+    if (isMobile) {
+      return ListView.separated(
+        itemCount: rows.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final r = rows[index];
+          return AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        r['customer'] ?? 'Direct Customer',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    Text(
+                      r['created_at'].toString().split('T').first,
+                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Product: ${r['product'] ?? '-'}',
+                  style: const TextStyle(fontSize: 14),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Qty: ${r['quantity']}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                        Text('Profit: Rs ${r['profit']}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: (r['profit'] as num) >= 0 ? Colors.green : Colors.red,
+                            )),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
+                          onPressed: () => _handleEdit(r),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                          onPressed: () => _handleDelete(r),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      );
     }
 
     return AppCard(
@@ -320,9 +470,7 @@ class _DirectSalesDashboardScreenState
                 Text(
                   'Rs ${r['profit']}',
                   style: TextStyle(
-                    color: (r['profit'] as num) >= 0
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.error,
+                    color: (r['profit'] as num) >= 0 ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error,
                   ),
                 ),
               ),
@@ -336,63 +484,11 @@ class _DirectSalesDashboardScreenState
                   children: [
                     IconButton(
                       icon: const Icon(Icons.edit, color: Colors.blue),
-                      onPressed: () async {
-                        final allowed =
-                        await _confirmActionWithPin(
-                          actionLabel: 'Update',
-                        );
-                        if (!allowed) return;
-
-                        final updated = await showDialog<bool>(
-                          context: context,
-                          builder: (_) => Dialog(
-                            child: SizedBox(
-                              width: 700,
-                              child: DirectSalesForm(sale: r),
-                            ),
-                          ),
-                        );
-
-                        if (updated == true) {
-                          await _load();
-                        }
-                      },
+                      onPressed: () => _handleEdit(r),
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete, color: Colors.red),
-                      onPressed: () async {
-                        final allowed =
-                        await _confirmActionWithPin(
-                          actionLabel: 'Delete',
-                        );
-                        if (!allowed) return;
-
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                            title: const Text('Delete Direct Sale'),
-                            content: const Text(
-                                'Are you sure you want to delete this record?'),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, false),
-                                child: const Text('Cancel'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, true),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (ok == true) {
-                          await dao.delete(r['id']);
-                          await _load();
-                        }
-                      },
+                      onPressed: () => _handleDelete(r),
                     ),
                   ],
                 ),
@@ -402,6 +498,57 @@ class _DirectSalesDashboardScreenState
         },
       ),
     );
+  }
+
+  Future<void> _handleEdit(Map<String, dynamic> r) async {
+    final allowed = await _confirmActionWithPin(
+      actionLabel: 'Update',
+    );
+    if (!allowed) return;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (_) => Dialog(
+        child: SizedBox(
+          width: 700,
+          child: DirectSalesForm(sale: r),
+        ),
+      ),
+    );
+
+    if (updated == true) {
+      await _load();
+    }
+  }
+
+  Future<void> _handleDelete(Map<String, dynamic> r) async {
+    final allowed = await _confirmActionWithPin(
+      actionLabel: 'Delete',
+    );
+    if (!allowed) return;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Delete Direct Sale'),
+        content: const Text('Are you sure you want to delete this record?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok == true) {
+      await dao.delete(r['id']);
+      await _load();
+    }
   }
 
   /* ========================= ADD ========================= */

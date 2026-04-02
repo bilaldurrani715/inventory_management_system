@@ -11,6 +11,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 
 import '../../../data/daos/stockBatchDao.dart';
@@ -381,6 +382,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   void _removeItem(_ItemRow row) {
     if (items.length == 1) return;
+    row.dispose();
     setState(() => items.remove(row));
   }
 
@@ -471,6 +473,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
               sUnit = 'KG';
               bUnit = 'PCS';
             }
+          } else if (i.isTRMode) {
+             dbQty = i.saleQty;
+             dbBaseQty = i.saleQty;
+             dbPrice = i.price;
+             sUnit = 'KG';
+             bUnit = 'KG';
           } else {
              dbBaseQty = i.conversionMultiply ? i.saleQty * i.conversionFactor : i.saleQty / i.conversionFactor;
           }
@@ -484,6 +492,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
             saleUnit: sUnit,
             baseUnit: bUnit,
             price: dbPrice,
+            unitLength: (i.isIronMode || i.isTRMode) ? i.garderLength : 1.0,
+            weightPerUnit: (i.isIronMode || i.isTRMode) ? i.garderRate : 1.0,
             batchId: i.batchId,
           ),
         );
@@ -543,15 +553,43 @@ class _TransactionScreenState extends State<TransactionScreen> {
         final showSidebar = constraints.maxWidth >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('New Transaction', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                ),
           drawer: showSidebar ? null : const Sidebar(
               activeRoute: AppRoutes.transaction),
+          bottomNavigationBar: showSidebar
+              ? null
+              : BottomNavigationBar(
+                  currentIndex: 2,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: AppColors.primary,
+                  unselectedItemColor: Colors.grey,
+                  onTap: (idx) {
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                  },
+                  items: const [
+                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
+                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
+                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
+                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                  ],
+                ),
           body: Row(
             children: [
               if (showSidebar)
                 const Sidebar(activeRoute: AppRoutes.transaction),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
                   child: ListView(
                     children: [
                       Text(
@@ -873,13 +911,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
               onChanged: (v) => setState(() => row.useConversion = v),
             ),
             if (row.useConversion) ...[
-              CheckboxListTile(
-                title: const Text('Enable Iron/Garder Weight Mode'),
-                value: row.isIronMode,
-                onChanged: (v) => setState(() => row.isIronMode = v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
+              Row(
+                children: [
+                  Expanded(
+                    child: RadioListTile<int>(
+                      title: const Text('Iron', style: TextStyle(fontSize: 12)),
+                      value: 0,
+                      groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      onChanged: (v) => setState(() {
+                        row.isIronMode = true;
+                        row.isTRMode = false;
+                      }),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  Expanded(
+                    child: RadioListTile<int>(
+                      title: const Text('TR/Plastic', style: TextStyle(fontSize: 12)),
+                      value: 1,
+                      groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      onChanged: (v) => setState(() {
+                        row.isIronMode = false;
+                        row.isTRMode = true;
+                      }),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
               ),
-              if (row.isIronMode) ...[
+              if (row.isIronMode || row.isTRMode) ...[
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -889,6 +949,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           row.garderLength = double.tryParse(v) ?? 1.0;
+                          if (row.isTRMode) {
+                            row.saleQty = row.garderLength * row.garderRate;
+                            row.baseQty = row.saleQty;
+                            row.qtyController.text = row.saleQty.toStringAsFixed(2);
+                          }
                           setState(() {});
                         },
                       ),
@@ -900,6 +965,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           row.garderRate = double.tryParse(v) ?? 1.0;
+                          if (row.isTRMode) {
+                            row.saleQty = row.garderLength * row.garderRate;
+                            row.baseQty = row.saleQty;
+                            row.qtyController.text = row.saleQty.toStringAsFixed(2);
+                          }
                           setState(() {});
                         },
                       ),
@@ -909,20 +979,39 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 const SizedBox(height: 8),
                 Builder(
                   builder: (context) {
-                    final pieces = row.saleQty;
-                    final pricePerPiece = row.price;
-                    final totalWeight = pieces * row.garderLength * row.garderRate;
-                    final totalAmount = pieces * pricePerPiece;
-                    final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
-                    
-                    if (totalWeight > 0) {
-                      return Text(
-                        'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      );
+                    if (row.isIronMode) {
+                      final pieces = row.saleQty;
+                      final pricePerPiece = row.price;
+                      final totalWeight = pieces * row.garderLength * row.garderRate;
+                      final totalAmount = pieces * pricePerPiece;
+                      final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
+                      
+                      if (totalWeight > 0) {
+                        return Text(
+                          'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        );
+                      }
+                    } else if (row.isTRMode) {
+                      final totalLength = row.garderLength;
+                      final weightPerFt = row.garderRate;
+                      final totalWeight = totalLength * weightPerFt;
+                      final pricePerKg = row.price;
+                      final totalAmount = totalWeight * pricePerKg;
+                      final pricePerFt = totalLength > 0 ? (totalAmount / totalLength) : 0.0;
+
+                      if (totalWeight > 0) {
+                         return Text(
+                          'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(2)}/KG\nEffective: Rs. ${pricePerFt.toStringAsFixed(2)}/FT',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        );
+                      }
                     }
                     return const SizedBox();
                   },
@@ -1006,7 +1095,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
             children: [
               Expanded(
                 child: AppTextField(
-                  label: 'Quantity',
+                  controller: row.qtyController,
+                  label: 'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (v) {
                     row.saleQty = double.tryParse(v) ?? 0;
@@ -1018,7 +1108,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: AppTextField(
-                  label: 'Unit Price',
+                  controller: row.priceController,
+                  label: 'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (v) =>
                       setState(() => row.price = double.tryParse(v) ?? 0),
@@ -1142,6 +1233,7 @@ class _ItemRow {
 
   bool useConversion = false;
   bool isIronMode = false;
+  bool isTRMode = false;
 
   String baseUnit = 'KG';
   String saleUnit = '';
@@ -1155,8 +1247,18 @@ class _ItemRow {
   double baseQty = 0;
   double price = 0;
 
+  late TextEditingController qtyController;
+  late TextEditingController priceController;
+
+  _ItemRow() {
+    qtyController = TextEditingController();
+    priceController = TextEditingController();
+  }
+
   double get total => saleQty * price;
+
+  void dispose() {
+    qtyController.dispose();
+    priceController.dispose();
+  }
 }
-
-
-

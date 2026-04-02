@@ -123,22 +123,29 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       final usedConv = (sq != bq) && sq > 0;
       double uiQty = sq;
       double uiPrice = (i['price'] as num).toDouble();
-      double len = 1.0;
-      double rate = 1.0;
+      double len = (i['unit_length'] as num?)?.toDouble() ?? 1.0;
+      double rate = (i['weight_per_unit'] as num?)?.toDouble() ?? 1.0;
       bool isMultiply = true;
       double fact = 1.0;
       bool isIronMode = false;
+      bool isTRMode = false;
 
-      if (usedConv) {
-         if (i['sale_unit'] == 'KG' && (i['base_unit'] == 'PCS' || i['base_unit'] == '')) { 
-            isIronMode = true;
-            uiQty = bq;
-            final totalWeight = sq;
-            if (uiQty > 0) {
-              rate = totalWeight / uiQty;
-              uiPrice = uiPrice * rate;
-            }
-         } else {
+      if (i['sale_unit'] == 'KG' && (i['base_unit'] == 'PCS' || i['base_unit'] == '')) { 
+         isIronMode = true;
+         uiQty = bq;
+         final totalWeight = sq;
+         if (uiQty > 0) {
+           if (len == 1.0 && rate == 1.0) {
+             // Legacy fallback: reconstruct rate if both are defaults
+             rate = totalWeight / uiQty;
+           }
+           uiPrice = uiPrice * (totalWeight / uiQty); // price per piece
+         }
+      } else if (i['sale_unit'] == 'KG' && i['base_unit'] == 'KG' && (len > 1.0 || rate > 1.0)) {
+         isTRMode = true;
+         uiQty = sq; // Total weight in KG
+         uiPrice = (i['price'] as num).toDouble();
+      } else if (usedConv) {
             isIronMode = false;
             if (bq >= sq) {
                isMultiply = true;
@@ -148,7 +155,6 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                if (bq > 0) fact = sq / bq;
             }
          }
-      }
 
       final row = EditItemRow(
         itemId: i['item_id'],
@@ -161,8 +167,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         baseUnit: i['base_unit'] ?? '',
         useConversion: usedConv,
         isIronMode: isIronMode,
-        conversionFactor: fact,
+        isTRMode: isTRMode,
         conversionMultiply: isMultiply,
+        conversionFactor: fact,
         garderLength: len,
         garderRate: rate,
       );
@@ -279,6 +286,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               sUnit = 'KG';
               bUnit = 'PCS';
             }
+          } else if (e.isTRMode) {
+             dbQty = qty; // Already KG
+             dbBaseQty = qty; // Already KG
+             dbPrice = price;
+             sUnit = 'KG';
+             bUnit = 'KG';
           } else {
              dbBaseQty = e.conversionMultiply ? qty * e.conversionFactor : qty / e.conversionFactor;
           }
@@ -292,6 +305,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           'price': dbPrice,
           'sale_unit': sUnit,
           'base_unit': bUnit,
+          'unit_length': (e.isIronMode || e.isTRMode) ? e.garderLength : 1.0,
+          'weight_per_unit': (e.isIronMode || e.isTRMode) ? e.garderRate : 1.0,
         };
       }).toList();
 
@@ -372,41 +387,51 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       );
     }
 
-    return Scaffold(
-      drawer: const Sidebar(activeRoute: AppRoutes.dashboard),
-      body: Row(
-        children: [
-          const Sidebar(activeRoute: AppRoutes.dashboard),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showSidebar = constraints.maxWidth >= 900;
+
+        return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Edit Transaction', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
+          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.dashboard),
+          body: Row(
+            children: [
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.dashboard),
 
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: ListView(
                 children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: () =>
-                            Navigator.pop(context),
-                      ),
-                      Text(
-                        'Edit Transaction',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      if (showSidebar) ...[
+                        Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back),
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                            Text(
+                              'Edit Transaction',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 16),
+                        const SizedBox(height: 16),
+                      ],
 
                   /// PARTY
                   AppDropdown<int>(
-                    value: selectedPartyId,
+                    value: parties.any((p) => p['id'] == selectedPartyId) ? selectedPartyId : null,
                     label: 'Party',
                     items: parties
                         .map(
@@ -433,24 +458,45 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   const SizedBox(height: 16),
 
                   /// PAID AMOUNT
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppTextField(
-                          controller: transportCtrl,
-                          label: 'Transport Charges',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: AppTextField(
-                          controller: labourCtrl,
-                          label: 'Labour Charges',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
+                  LayoutBuilder(
+                    builder: (context, c) {
+                      if (c.maxWidth < 450) {
+                        return Column(
+                          children: [
+                            AppTextField(
+                              controller: transportCtrl,
+                              label: 'Transport Charges',
+                              keyboardType: TextInputType.number,
+                            ),
+                            const SizedBox(height: 12),
+                            AppTextField(
+                              controller: labourCtrl,
+                              label: 'Labour Charges',
+                              keyboardType: TextInputType.number,
+                            ),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: AppTextField(
+                              controller: transportCtrl,
+                              label: 'Transport Charges',
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: AppTextField(
+                              controller: labourCtrl,
+                              label: 'Labour Charges',
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
 
                   const SizedBox(height: 16),
@@ -510,7 +556,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         ],
       ),
     );
-  }
+  },
+);
+}
 
   int? supplierId;
 
@@ -628,114 +676,230 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               onChanged: (v) => setState(() => row.useConversion = v),
             ),
             if (row.useConversion) ...[
-              CheckboxListTile(
-                title: const Text('Enable Iron/Garder Weight Mode'),
-                value: row.isIronMode,
-                onChanged: (v) => setState(() => row.isIronMode = v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
+              Row(
+                children: [
+                  Expanded(
+                    child: RadioListTile<int>(
+                      title: const Text('Iron', style: TextStyle(fontSize: 12)),
+                      value: 0,
+                      groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      onChanged: (v) => setState(() {
+                        row.isIronMode = true;
+                        row.isTRMode = false;
+                      }),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  Expanded(
+                    child: RadioListTile<int>(
+                      title: const Text('TR/Plastic', style: TextStyle(fontSize: 12)),
+                      value: 1,
+                      groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      onChanged: (v) => setState(() {
+                        row.isIronMode = false;
+                        row.isTRMode = true;
+                      }),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
               ),
-              if (row.isIronMode) ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: row.garderLength.toString(),
-                        decoration: const InputDecoration(labelText: 'Length (Feet)'),
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) {
-                          row.garderLength = double.tryParse(v) ?? 1.0;
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: row.garderRate.toStringAsFixed(row.garderRate.truncateToDouble() == row.garderRate ? 0 : 3),
-                        decoration: const InputDecoration(labelText: 'Weight/Ft (KG)'),
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) {
-                          row.garderRate = double.tryParse(v) ?? 1.0;
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  ],
+              if (row.isIronMode || row.isTRMode) ...[
+                LayoutBuilder(
+                  builder: (context, c) {
+                    Widget buildLenField() => TextFormField(
+                      initialValue: row.garderLength.toString(),
+                      decoration: const InputDecoration(labelText: 'Length (Feet)'),
+                      keyboardType: TextInputType.number,
+                      onChanged: (v) {
+                        row.garderLength = double.tryParse(v) ?? 1.0;
+                        if (row.isTRMode) {
+                          row.qtyCtrl.text = (row.garderLength * row.garderRate).toStringAsFixed(2);
+                        }
+                        setState(() {});
+                      },
+                    );
+
+                    Widget buildRateField() => TextFormField(
+                      initialValue: row.garderRate.toStringAsFixed(row.garderRate.truncateToDouble() == row.garderRate ? 0 : 3),
+                      decoration: const InputDecoration(labelText: 'Weight/Ft (KG)'),
+                      keyboardType: TextInputType.number,
+                      onChanged: (v) {
+                        row.garderRate = double.tryParse(v) ?? 1.0;
+                        if (row.isTRMode) {
+                          row.qtyCtrl.text = (row.garderLength * row.garderRate).toStringAsFixed(2);
+                        }
+                        setState(() {});
+                      },
+                    );
+
+                    if (c.maxWidth < 400) {
+                      return Column(
+                        children: [
+                          buildLenField(),
+                          const SizedBox(height: 12),
+                          buildRateField(),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: buildLenField()),
+                        const SizedBox(width: 8),
+                        Expanded(child: buildRateField()),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 Builder(
                   builder: (context) {
-                    final pieces = double.tryParse(row.qtyCtrl.text) ?? 0;
-                    final pricePerPiece = double.tryParse(row.priceCtrl.text) ?? 0;
-                    final totalWeight = pieces * row.garderLength * row.garderRate;
-                    final totalAmount = pieces * pricePerPiece;
-                    final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
-                    
-                    if (totalWeight > 0) {
-                      return Text(
-                        'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      );
+                    if (row.isIronMode) {
+                      final pieces = double.tryParse(row.qtyCtrl.text) ?? 0;
+                      final pricePerPiece = double.tryParse(row.priceCtrl.text) ?? 0;
+                      final totalWeight = pieces * row.garderLength * row.garderRate;
+                      final totalAmount = pieces * pricePerPiece;
+                      final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
+                      
+                      if (totalWeight > 0) {
+                        return Text(
+                          'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        );
+                      }
+                    } else if (row.isTRMode) {
+                      final totalLength = row.garderLength;
+                      final weightPerFt = row.garderRate;
+                      final totalWeight = totalLength * weightPerFt;
+                      final pricePerKg = double.tryParse(row.priceCtrl.text) ?? 0;
+                      final totalAmount = totalWeight * pricePerKg;
+                      final pricePerFt = totalLength > 0 ? (totalAmount / totalLength) : 0.0;
+
+                      if (totalWeight > 0) {
+                        return Text(
+                          'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(2)}/KG\nEffective: Rs. ${pricePerFt.toStringAsFixed(2)}/FT',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        );
+                      }
                     }
                     return const SizedBox();
                   },
                 ),
                 const SizedBox(height: 12),
               ] else ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: row.baseUnit,
-                        enabled: false,
-                        decoration: const InputDecoration(
-                          labelText: 'Base Unit',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: row.saleUnit,
-                        decoration: const InputDecoration(labelText: 'Sale Unit'),
-                        onChanged: (v) => row.saleUnit = v,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<bool>(
-                        value: row.conversionMultiply,
-                        decoration: const InputDecoration(labelText: 'Operation'),
-                        items: const [
-                          DropdownMenuItem(value: true, child: Text('Multiply (×)')),
-                          DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                LayoutBuilder(
+                  builder: (context, c) {
+                    if (c.maxWidth < 450) {
+                      return Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: row.baseUnit,
+                                  enabled: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Base Unit',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: row.saleUnit,
+                                  decoration: const InputDecoration(labelText: 'Sale Unit'),
+                                  onChanged: (v) => row.saleUnit = v,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<bool>(
+                            value: row.conversionMultiply,
+                            decoration: const InputDecoration(labelText: 'Operation'),
+                            items: const [
+                              DropdownMenuItem(value: true, child: Text('Multiply (×)')),
+                              DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => row.conversionMultiply = v);
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            initialValue: row.conversionFactor.toString(),
+                            decoration: const InputDecoration(
+                              labelText: 'Conversion Factor',
+                            ),
+                            keyboardType: TextInputType.number,
+                            onChanged: (v) => row.conversionFactor = double.tryParse(v) ?? 1,
+                          ),
                         ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => row.conversionMultiply = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        initialValue: row.conversionFactor.toString(),
-                        decoration: const InputDecoration(
-                          labelText: 'Conversion Factor',
+                      );
+                    }
+                    return Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                initialValue: row.baseUnit,
+                                enabled: false,
+                                decoration: const InputDecoration(
+                                  labelText: 'Base Unit',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextFormField(
+                                initialValue: row.saleUnit,
+                                decoration: const InputDecoration(labelText: 'Sale Unit'),
+                                onChanged: (v) => row.saleUnit = v,
+                              ),
+                            ),
+                          ],
                         ),
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) => row.conversionFactor = double.tryParse(v) ?? 1,
-                      ),
-                    ),
-                  ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<bool>(
+                                value: row.conversionMultiply,
+                                decoration: const InputDecoration(labelText: 'Operation'),
+                                items: const [
+                                  DropdownMenuItem(value: true, child: Text('Multiply (×)')),
+                                  DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => row.conversionMultiply = v);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 2,
+                              child: TextFormField(
+                                initialValue: row.conversionFactor.toString(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Conversion Factor',
+                                ),
+                                keyboardType: TextInputType.number,
+                                onChanged: (v) => row.conversionFactor = double.tryParse(v) ?? 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
               ],
@@ -748,7 +912,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.qtyCtrl,
-                  label: 'Quantity',
+                  label: 'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -757,7 +921,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.priceCtrl,
-                  label: 'Price',
+                  label: 'Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
                   keyboardType: TextInputType.number,
                 ),
               ),

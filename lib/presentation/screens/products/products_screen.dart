@@ -162,9 +162,37 @@ class _ProductsScreenState extends State<ProductsScreen> {
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Products', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.products),
+          bottomNavigationBar: showSidebar
+              ? null
+              : BottomNavigationBar(
+                  currentIndex: 1,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: AppColors.primary,
+                  unselectedItemColor: Colors.grey,
+                  onTap: (idx) {
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                  },
+                  items: const [
+                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
+                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
+                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
+                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                  ],
+                ),
           body: Row(
             children: [
               if (showSidebar)
@@ -188,16 +216,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       ),
                     ),
                     Expanded(
-                      child: Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(width < 600 ? 16 : 24),
-                          child: loading
-                              ? const Center(child: CircularProgressIndicator())
-                              : _ProductsTable(
-                            products: _filteredProducts,
-                            onEdit: _editProduct,
-                          ),
-                        ),
+                      child: Padding(
+                        padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                        child: loading
+                            ? const Center(child: CircularProgressIndicator())
+                            : _ProductsListOrTable(
+                                products: _filteredProducts,
+                                onEdit: _editProduct,
+                                isMobile: width < 800,
+                              ),
                       ),
                     ),
                   ],
@@ -271,16 +298,17 @@ class _FilterBar extends StatelessWidget {
         return isSmall
             ? Column(
           children: [
-            Expanded(
+            SizedBox(
+              height: 52,
               child: AppTextField(
                 controller: searchController,
                 label: 'Search product...',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
               ),
             ),
             const SizedBox(height: 12),
             SizedBox(
-              width: 220,
+              width: double.infinity,
               child: AppDropdown<String>(
                 value: stockFilter,
                 label: 'Stock Filter',
@@ -328,13 +356,17 @@ class _FilterBar extends StatelessWidget {
 
 /* ========================== PRODUCTS TABLE ========================== */
 
-class _ProductsTable extends StatelessWidget {
+/* ========================== PRODUCTS LIST OR TABLE ========================== */
+
+class _ProductsListOrTable extends StatelessWidget {
   final List<Map<String, dynamic>> products;
   final void Function(Map<String, dynamic>) onEdit;
+  final bool isMobile;
 
-  const _ProductsTable({
+  const _ProductsListOrTable({
     required this.products,
     required this.onEdit,
+    required this.isMobile,
   });
 
   @override
@@ -345,6 +377,66 @@ class _ProductsTable extends StatelessWidget {
           'No products found',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
+      );
+    }
+
+    if (isMobile) {
+      return ListView.separated(
+        itemCount: products.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final p = products[index];
+          final stock = (p['stock'] as num).toDouble();
+          final price = (p['sale_price'] as num).toDouble();
+
+          final Color statusColor = stock <= 0
+              ? Theme.of(context).colorScheme.error
+              : stock < 20
+                  ? AppColors.warning
+                  : AppColors.success;
+
+          return AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p['name'],
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Unit: ${p['unit']}  •  Price: Rs ${price.toStringAsFixed(0)}',
+                        style: TextStyle(color: AppColors.textLight, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _StatusBadge(
+                            text: stock <= 0 ? 'Out of Stock' : (stock < 20 ? 'Low Stock' : 'In Stock'),
+                            color: statusColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Stock: ${stock.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit, color: AppColors.primary),
+                  onPressed: () => onEdit(p),
+                ),
+              ],
+            ),
+          );
+        },
       );
     }
 

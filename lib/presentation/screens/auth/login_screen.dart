@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
+
+enum AuthMode { login, selecting, createNew, restore }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,8 +19,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final pinCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
 
-  bool hasAccount = false;
+  AuthMode mode = AuthMode.login;
   bool loading = true;
+  bool isSyncing = false;
   String? error;
 
   @override
@@ -25,7 +31,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _checkAccount() async {
-    hasAccount = await UserDao.hasPin();
+    final hasAccount = await UserDao.hasPin();
+    mode = hasAccount ? AuthMode.login : AuthMode.selecting;
     setState(() => loading = false);
   }
 
@@ -38,20 +45,89 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (!hasAccount) {
+    if (mode == AuthMode.createNew) {
       if (pin != confirm) {
         setState(() => error = 'PIN does not match');
         return;
       }
       await UserDao.savePin(pin);
+      if (!mounted) return;
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-    } else {
+    } else if (mode == AuthMode.login) {
       final ok = await UserDao.login(pin);
       if (!ok) {
         setState(() => error = 'Invalid PIN');
         return;
       }
+      if (!mounted) return;
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+    } else if (mode == AuthMode.restore) {
+      setState(() => isSyncing = true);
+      try {
+        final response = await Supabase.instance.client
+            .from('app_settings')
+            .select('pin')
+            .limit(1)
+            .maybeSingle();
+
+        final remotePin = response?['pin']?.toString();
+
+        if (remotePin == pin) {
+          await UserDao.savePin(pin);
+          
+          // 🔥 Wipe default local tables before restore to prevent duplicates (e.g. My Business #1)
+          await DatabaseHelper.instance.clearLocalDataExceptSettings();
+          
+          // 🔥 Use forceFullDownload to ensure ALL patterns/data are pulled on restore
+          await CloudSyncService().pullChanges(forceFullDownload: true);
+
+          if (!mounted) return;
+          Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        } else {
+          setState(() {
+            error = remotePin == null ? 'No Cloud Database found' : 'Incorrect PIN for Cloud Database';
+            isSyncing = false;
+          });
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          error = 'Error connecting to Cloud: $e';
+          isSyncing = false;
+        });
+        debugPrint('Auth Error: $error');
+      }
+    }
+    
+    if (error != null && !isSyncing) {
+      debugPrint('Validation Error: $error');
+    }
+  }
+
+  String _getTitle() {
+    switch (mode) {
+      case AuthMode.login: return 'Enter PIN';
+      case AuthMode.selecting: return 'Welcome';
+      case AuthMode.createNew: return 'Create PIN';
+      case AuthMode.restore: return 'Restore Database';
+    }
+  }
+
+  String _getSubtitle() {
+    switch (mode) {
+      case AuthMode.login: return 'Enter your 4-digit PIN to login';
+      case AuthMode.selecting: return 'Would you like to restore an existing database or create a new one?';
+      case AuthMode.createNew: return 'Create a 4-digit PIN to secure your system';
+      case AuthMode.restore: return 'Enter your existing 4-digit PIN to restore your database from the Cloud';
+    }
+  }
+
+  String _getButtonText() {
+    switch (mode) {
+      case AuthMode.login: return 'Login';
+      case AuthMode.createNew: return 'Create Database';
+      case AuthMode.restore: return 'Restore from Cloud';
+      default: return '';
     }
   }
 
@@ -67,89 +143,131 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       body: Center(
-        child: Container(
-          width: 420,
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.border.withOpacity(0.3),
-                blurRadius: 12,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                hasAccount ? 'Enter PIN' : 'Create PIN',
-                style: textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                hasAccount
-                    ? 'Enter your 4-digit PIN to login'
-                    : 'Create a 4-digit PIN to secure your system',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textLight,
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              TextField(
-                controller: pinCtrl,
-                obscureText: true,
-                maxLength: 4,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: '4-Digit PIN',
-                  prefixIcon: Icon(Icons.lock),
-                ),
-              ),
-
-              if (!hasAccount) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: confirmCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Confirm PIN',
-                    prefixIcon: Icon(Icons.lock_outline),
-                  ),
+        child: SingleChildScrollView(
+          child: Container(
+            width: 420,
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.9,
+            ),
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.border.withOpacity(0.3),
+                  blurRadius: 12,
                 ),
               ],
-
-              if (error != null) ...[
-                const SizedBox(height: 12),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  error!,
+                  _getTitle(),
+                  style: textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _getSubtitle(),
                   style: textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
+                    color: AppColors.textLight,
                   ),
                 ),
+                const SizedBox(height: 24),
+  
+                if (mode == AuthMode.selecting) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: () => setState(() => mode = AuthMode.restore),
+                      child: const Text('Restore Database from Cloud', style: TextStyle(fontSize: 16)),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: () => setState(() => mode = AuthMode.createNew),
+                      child: const Text('Create New Database', style: TextStyle(fontSize: 16)),
+                    ),
+                  ),
+                ] else ...[
+                  TextField(
+                    controller: pinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '4-Digit PIN',
+                      prefixIcon: Icon(Icons.lock),
+                    ),
+                  ),
+  
+                  if (mode == AuthMode.createNew) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm PIN',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                    ),
+                  ],
+  
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error!,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+  
+                  const SizedBox(height: 24),
+  
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: isSyncing ? null : _submit,
+                      child: isSyncing
+                          ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(
+                              _getButtonText(),
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                    ),
+                  ),
+                  
+                  if (mode == AuthMode.createNew || mode == AuthMode.restore) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: () {
+                          pinCtrl.clear();
+                          confirmCtrl.clear();
+                          setState(() {
+                            error = null;
+                            mode = AuthMode.selecting;
+                          });
+                        },
+                        child: const Text('Back'),
+                      ),
+                    ),
+                  ]
+                ],
               ],
-
-              const SizedBox(height: 24),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _submit,
-                  child: Text(
-                    hasAccount ? 'Login' : 'Register',
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

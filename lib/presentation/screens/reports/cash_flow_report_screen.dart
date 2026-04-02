@@ -109,6 +109,15 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Cash Flow', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.reports),
@@ -120,37 +129,30 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
 
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                  padding: EdgeInsets.all(width < 600 ? 12 : 24),
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PageHeader(
-                        onBack: ()=> Navigator.pop(context),
-                        title: 'Cash Flow',
-                        subtitle: _rangeLabel(),
-                      ),
+                      if (showSidebar)
+                        PageHeader(
+                          onBack: ()=> Navigator.pop(context),
+                          title: 'Cash Flow',
+                          subtitle: _rangeLabel(),
+                        )
+                      else
+                        Text(
+                          _rangeLabel(),
+                          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                        ),
                       const SizedBox(height: 16),
 
                       /// FILTERS (RESPONSIVE)
-                      LayoutBuilder(
-                        builder: (_, c) {
-                          final isSmall = c.maxWidth < 600;
-                          final widgets = _filterWidgets();
-
-                          return isSmall
-                              ? Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                            children: widgets,
-                          )
-                              : Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: widgets,
-                          );
-                        },
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: _filterWidgets(),
                       ),
 
                       const SizedBox(height: 24),
@@ -163,31 +165,11 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                           if (isSmall) {
                             return Column(
                               children: [
-                                Expanded(
-                                  child: _stat(
-                                    'Cash In',
-                                    cashIn,
-                                    type: CashFlowStatType.income,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _stat(
-                                    'Cash Out',
-                                    cashOut,
-                                    type: CashFlowStatType.expense,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _stat(
-                                    'Net Flow',
-                                    balance,
-                                    type: CashFlowStatType.net,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
                                 _stat('Cash In', cashIn, type: CashFlowStatType.income),
                                 const SizedBox(height: 12),
                                 _stat('Cash Out', cashOut, type: CashFlowStatType.expense),
+                                const SizedBox(height: 12),
+                                _stat('Net Flow', balance, type: CashFlowStatType.net),
                               ],
                             );
                           }
@@ -201,6 +183,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                                   type: CashFlowStatType.income,
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: _stat(
                                   'Cash Out',
@@ -208,6 +191,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                                   type: CashFlowStatType.expense,
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: _stat(
                                   'Net Flow',
@@ -230,26 +214,28 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                             child: PieChart(
                               PieChartData(
                                 sectionsSpace: 4,
-                                centerSpaceRadius: 60,
+                                centerSpaceRadius: width < 600 ? 40 : 60,
                                 sections: [
                                   PieChartSectionData(
-                                    value: cashIn == 0 ? 1 : cashIn,
-                                    title: 'In\nRs ${_currency.format(cashIn)}',
+                                    value: cashIn == 0 && cashOut == 0 ? 1 : cashIn,
+                                    title: cashIn > 0 ? 'In\n${_currency.format(cashIn)}' : '',
                                     color: scheme.primary,
-                                    radius: 90,
+                                    radius: width < 600 ? 70 : 90,
                                     titleStyle: TextStyle(
                                       color: scheme.onPrimary,
                                       fontWeight: FontWeight.bold,
+                                      fontSize: width < 600 ? 10 : 12,
                                     ),
                                   ),
                                   PieChartSectionData(
-                                    value: cashOut == 0 ? 1 : cashOut,
-                                    title: 'Out\nRs ${_currency.format(cashOut)}',
+                                    value: cashIn == 0 && cashOut == 0 ? 1 : cashOut,
+                                    title: cashOut > 0 ? 'Out\n${_currency.format(cashOut)}' : '',
                                     color: scheme.error,
-                                    radius: 80,
+                                    radius: width < 600 ? 60 : 80,
                                     titleStyle: TextStyle(
                                       color: scheme.onError,
                                       fontWeight: FontWeight.bold,
+                                      fontSize: width < 600 ? 10 : 12,
                                     ),
                                   ),
                                 ],

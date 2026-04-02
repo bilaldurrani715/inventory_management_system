@@ -1,45 +1,72 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class UserDao {
+  static const _storage = FlutterSecureStorage();
+  static const _pinKey = 'user_pin';
+
   /// =========================
   /// CHECK IF PIN EXISTS
   /// =========================
   static Future<bool> hasPin() async {
-    final db = await DatabaseHelper.instance.database;
+    // 1. Check Secure Storage (New Method)
+    final pin = await _storage.read(key: _pinKey);
+    if (pin != null) return true;
 
+    // 2. Fallback to SQLite (Old Method - for Migration)
+    final db = await DatabaseHelper.instance.database;
     final res = await db.query(
       'app_settings',
       columns: ['pin'],
       where: 'id = 1',
       limit: 1,
     );
+    final sqlitePin = res.isNotEmpty ? res.first['pin'] as String? : null;
+    
+    if (sqlitePin != null) {
+      // Migrate to Secure Storage immediately
+      await savePin(sqlitePin);
+      return true;
+    }
 
-    return res.isNotEmpty && res.first['pin'] != null;
+    return false;
   }
 
   /// =========================
   /// GET CURRENT PIN
   /// =========================
   static Future<String?> getPin() async {
-    final db = await DatabaseHelper.instance.database;
+    // Try Secure Storage first
+    final pin = await _storage.read(key: _pinKey);
+    if (pin != null) return pin;
 
+    // Fallback to SQLite
+    final db = await DatabaseHelper.instance.database;
     final res = await db.query(
       'app_settings',
       columns: ['pin'],
       where: 'id = 1',
       limit: 1,
     );
-
     if (res.isEmpty) return null;
-    return res.first['pin'] as String?;
+    final sqlitePin = res.first['pin'] as String?;
+
+    if (sqlitePin != null) {
+      // Migrate
+      await savePin(sqlitePin);
+    }
+    return sqlitePin;
   }
 
   /// =========================
   /// REGISTER / UPDATE PIN
   /// =========================
   static Future<void> savePin(String pin) async {
-    final db = await DatabaseHelper.instance.database;
+    // 1. Save to Secure Storage
+    await _storage.write(key: _pinKey, value: pin);
 
+    // 2. Also keep in SQLite for now (sync/backup purposes if needed)
+    final db = await DatabaseHelper.instance.database;
     final existing = await db.query(
       'app_settings',
       where: 'id = 1',

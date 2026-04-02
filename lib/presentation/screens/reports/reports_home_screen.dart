@@ -20,6 +20,15 @@ class ReportsHomeScreen extends StatelessWidget {
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Reports', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.reports),
@@ -35,11 +44,13 @@ class ReportsHomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Reports',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 24),
+                      if (showSidebar) ...[
+                        Text(
+                          'Reports',
+                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
 
                       /// 🔥 RESPONSIVE REPORT LIST
                       Expanded(

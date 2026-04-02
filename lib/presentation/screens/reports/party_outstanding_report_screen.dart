@@ -6,6 +6,7 @@ import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 
 class PartyOutstandingReportScreen extends StatefulWidget {
   const PartyOutstandingReportScreen({super.key});
@@ -93,90 +94,176 @@ class _PartyOutstandingReportScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Row(
-        children: [
-          const Sidebar(activeRoute: AppRoutes.reports),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final bool showSidebar = width >= 900;
 
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  /// HEADER + FILTER (ONE LINE)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Party Outstanding', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.reports),
+
+          body: Row(
+            children: [
+              if (showSidebar)
+                const Sidebar(activeRoute: AppRoutes.reports),
+
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(width < 600 ? 12 : 24),
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PageHeader(
-                        onBack: ()=> Navigator.pop(context),
-                        title: 'Party Outstanding',
-                        subtitle: _rangeLabel(),
-                      ),
-                      Row(
-                        children: [
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.date_range),
-                            label: Text(_rangeLabel()),
-                            onPressed: _pickRange,
-                          ),
-                          if (range != null) ...[
-                            const SizedBox(width: 8),
-                            TextButton(
-                              onPressed: _clearRange,
-                              child: const Text('Clear'),
+                      /// HEADER + FILTER
+                      if (showSidebar)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            PageHeader(
+                              onBack: () => Navigator.pop(context),
+                              title: 'Party Outstanding',
+                              subtitle: _rangeLabel(),
+                            ),
+                            Row(
+                              children: [
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.date_range),
+                                  label: Text(_rangeLabel()),
+                                  onPressed: _pickRange,
+                                ),
+                                if (range != null) ...[
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: _clearRange,
+                                    child: const Text('Clear'),
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
-                        ],
-                      ),
+                        )
+                      else ...[
+                        Text(
+                          _rangeLabel(),
+                          style: const TextStyle(color: Colors.black54, fontSize: 13),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.date_range, size: 16),
+                              label: const Text('Period'),
+                              onPressed: _pickRange,
+                            ),
+                            if (range != null)
+                              TextButton(
+                                onPressed: _clearRange,
+                                child: const Text('Clear'),
+                              ),
+                          ],
+                        ),
+                      ],
+
+                      const SizedBox(height: 24),
+
+                      /// SUMMARY CARDS
+                      if (width < 600)
+                        Column(
+                          children: [
+                            _stat('Receivable', receivable, Colors.green),
+                            const SizedBox(height: 12),
+                            _stat('Payable', payable, Colors.red),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(child: _stat('Receivable', receivable, Colors.green)),
+                            const SizedBox(width: 16),
+                            Expanded(child: _stat('Payable', payable, Colors.red)),
+                          ],
+                        ),
+
+                      const SizedBox(height: 24),
+
+                      /// MAIN TABLE / LIST
+                      Expanded(child: _partyTable(width < 600)),
+
+                      const SizedBox(height: 24),
+
+                      /// PIE CHART
+                      if (width >= 600)
+                        SizedBox(
+                          height: 280,
+                          child: _pieChart(),
+                        ),
                     ],
                   ),
-
-                  const SizedBox(height: 24),
-
-                  /// SUMMARY CARDS
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _stat(
-                            'Receivable', receivable, Colors.green),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child:
-                        _stat('Payable', payable, Colors.red),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  /// MAIN TABLE (PRIMARY)
-                  Expanded(child: _partyTable()),
-
-                  const SizedBox(height: 24),
-
-                  /// OPTIONAL CHART (SECONDARY)
-                  SizedBox(
-                    height: 280,
-                    child: _pieChart(),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   /* ===================== WIDGETS ===================== */
 
-  Widget _partyTable() {
+  Widget _partyTable(bool isMobile) {
     if (rows.isEmpty) {
       return const Center(child: Text('No outstanding parties'));
+    }
+
+    if (isMobile) {
+      return ListView.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, i) {
+          final r = rows[i];
+          final total = (r['total_business'] as num).toDouble();
+          final cash = (r['total_cash'] as num).toDouble();
+          final outstanding = total - cash;
+          final isCustomer = r['type'] == 'customer';
+
+          return AppCard(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              title: Text(r['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(isCustomer ? 'Customer' : 'Supplier'),
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Rs ${outstanding.toStringAsFixed(0)}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isCustomer ? Colors.green : Colors.red,
+                    ),
+                  ),
+                  Text(
+                    'Bill: Rs ${total.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
     }
 
     return Container(

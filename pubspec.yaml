@@ -47,9 +47,12 @@ dependencies:
   uuid: ^4.5.1
   supabase_flutter: ^2.8.1
   app_links: ^6.3.2
+  flutter_secure_storage: ^9.2.2 # added for hardware-backed PIN security
 
   sqflite_common: any
   path: any
+  sqflite: ^2.3.0 # added for mobile sqflite DB support
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -60,6 +63,12 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/logo/logo.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

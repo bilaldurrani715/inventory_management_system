@@ -14,6 +14,7 @@ import 'package:inventory_management_system/presentation/widgets/components/page
 const double kTabletWidth = 900;
 final NumberFormat _currency =
 NumberFormat.decimalPattern('en_PK');
+
 /* ========================= SCREEN ========================= */
 
 class SalesVsPurchaseReportScreen extends StatefulWidget {
@@ -31,7 +32,6 @@ class _SalesVsPurchaseReportScreenState
   bool loading = true;
 
   DateTimeRange? range;
-  late final scheme = Theme.of(context).colorScheme;
 
   @override
   void initState() {
@@ -100,12 +100,23 @@ class _SalesVsPurchaseReportScreenState
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Sales vs Purchases', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.reports),
@@ -117,37 +128,30 @@ class _SalesVsPurchaseReportScreenState
 
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                  padding: EdgeInsets.all(width < 600 ? 12 : 24),
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PageHeader(
-                        onBack: ()=> Navigator.pop(context),
-                        title: 'Sales vs Purchases',
-                        subtitle: _rangeLabel(),
-                      ),
+                      if (showSidebar)
+                        PageHeader(
+                          onBack: ()=> Navigator.pop(context),
+                          title: 'Sales vs Purchases',
+                          subtitle: _rangeLabel(),
+                        )
+                      else
+                        Text(
+                          _rangeLabel(),
+                          style: const TextStyle(color: Colors.black54, fontSize: 13),
+                        ),
                       const SizedBox(height: 16),
 
                       /// FILTERS (RESPONSIVE)
-                      LayoutBuilder(
-                        builder: (_, c) {
-                          final isSmall = c.maxWidth < 600;
-                          final widgets = _filterWidgets();
-
-                          return isSmall
-                              ? Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                            children: widgets,
-                          )
-                              : Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: widgets,
-                          );
-                        },
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: _filterWidgets(),
                       ),
 
                       const SizedBox(height: 24),
@@ -157,28 +161,24 @@ class _SalesVsPurchaseReportScreenState
                         builder: (_, c) {
                           final isSmall = c.maxWidth < 600;
 
-                          return isSmall
-                              ? Column(
-                            children: [
-                              _stat('Total Sales', sales,
-                                scheme.primary,),
-                              const SizedBox(height: 12),
-                              _stat('Total Purchases', purchases,
-                                scheme.error,),
-                            ],
-                          )
-                              : Row(
+                          if (isSmall) {
+                            return Column(
+                              children: [
+                                _stat('Total Sales', sales, Colors.green),
+                                const SizedBox(height: 12),
+                                _stat('Total Purchases', purchases, Colors.red),
+                              ],
+                            );
+                          }
+
+                          return Row(
                             children: [
                               Expanded(
-                                child: _stat('Total Sales', sales,
-                                    Colors.green),
+                                child: _stat('Total Sales', sales, Colors.green),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
-                                child: _stat(
-                                    'Total Purchases',
-                                    purchases,
-                                    Colors.red),
+                                child: _stat('Total Purchases', purchases, Colors.red),
                               ),
                             ],
                           );
@@ -195,26 +195,28 @@ class _SalesVsPurchaseReportScreenState
                             child: PieChart(
                               PieChartData(
                                 sectionsSpace: 4,
-                                centerSpaceRadius: 60,
+                                centerSpaceRadius: width < 600 ? 40 : 60,
                                 sections: [
                                   PieChartSectionData(
-                                    value: sales == 0 ? 1 : sales,
-                                    title: 'Sales\nRs ${_currency.format(sales)}',
+                                    value: sales == 0 && purchases == 0 ? 1 : sales,
+                                    title: sales > 0 ? 'Sales\n${_currency.format(sales)}' : '',
                                     color: scheme.primary,
-                                    radius: 90,
+                                    radius: width < 600 ? 70 : 90,
                                     titleStyle: TextStyle(
                                       color: scheme.onPrimary,
                                       fontWeight: FontWeight.bold,
+                                      fontSize: width < 600 ? 10 : 12,
                                     ),
                                   ),
                                   PieChartSectionData(
-                                    value: purchases == 0 ? 1 : purchases,
-                                    title: 'Purchases\nRs ${_currency.format(purchases)}',
+                                    value: sales == 0 && purchases == 0 ? 1 : purchases,
+                                    title: purchases > 0 ? 'Purchases\n${_currency.format(purchases)}' : '',
                                     color: scheme.error,
-                                    radius: 80,
+                                    radius: width < 600 ? 60 : 80,
                                     titleStyle: TextStyle(
                                       color: scheme.onError,
                                       fontWeight: FontWeight.bold,
+                                      fontSize: width < 600 ? 10 : 12,
                                     ),
                                   ),
                                 ],
@@ -238,7 +240,7 @@ class _SalesVsPurchaseReportScreenState
 
   List<Widget> _filterWidgets() => [
     AppButton(
-      text: _rangeLabel(),
+      text: 'Select Period',
       icon: Icons.date_range,
       variant: AppButtonVariant.outline,
       onPressed: _pickRange,

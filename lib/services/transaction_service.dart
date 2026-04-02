@@ -99,6 +99,8 @@ class TransactionService {
           price: item.price,
           saleUnit: item.saleUnit,
           baseUnit: item.baseUnit,
+          unitLength: item.unitLength,
+          weightPerUnit: item.weightPerUnit,
           batchId: batchId,
         );
       }
@@ -294,7 +296,7 @@ class TransactionService {
           if (oldSaleMode == 'RESERVED' && oldSaleStatus != 'COMPLETED') {
             await txn.rawUpdate('UPDATE products SET reserved_qty = ROUND(reserved_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?', [baseQty, DateTime.now().toIso8601String(), productId]);
           }
-          await TransactionDao.addItem(db: txn, transactionId: transactionId, productId: productId, saleQty: saleQty, baseQty: baseQty, price: price, saleUnit: n['sale_unit'] ?? '', baseUnit: n['base_unit'] ?? '', batchId: batchId);
+          await TransactionDao.addItem(db: txn, transactionId: transactionId, productId: productId, saleQty: saleQty, baseQty: baseQty, price: price, saleUnit: n['sale_unit'] ?? '', baseUnit: n['base_unit'] ?? '', unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0, weightPerUnit: (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0, batchId: batchId);
         } else {
           int finalBatchId;
           
@@ -352,7 +354,7 @@ class TransactionService {
                 keptBatchIds.add(finalBatchId);
              }
           }
-          await TransactionDao.addItem(db: txn, transactionId: transactionId, productId: productId, saleQty: saleQty, baseQty: baseQty, price: price, saleUnit: n['sale_unit'] ?? '', baseUnit: n['base_unit'] ?? '', batchId: finalBatchId);
+          await TransactionDao.addItem(db: txn, transactionId: transactionId, productId: productId, saleQty: saleQty, baseQty: baseQty, price: price, saleUnit: n['sale_unit'] ?? '', baseUnit: n['base_unit'] ?? '', unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0, weightPerUnit: (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0, batchId: finalBatchId);
         }
       }
 
@@ -663,6 +665,8 @@ class TransactionItemInput {
   final String saleUnit;
   final String baseUnit;
   final double price;
+  final double unitLength;
+  final double weightPerUnit;
 
   TransactionItemInput({
     required this.productId,
@@ -671,6 +675,8 @@ class TransactionItemInput {
     required this.saleUnit,
     required this.baseUnit,
     required this.price,
+    this.unitLength = 1.0,
+    this.weightPerUnit = 1.0,
     this.supplierId,
     this.batchId,
   });

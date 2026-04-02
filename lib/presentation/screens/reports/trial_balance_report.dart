@@ -60,6 +60,15 @@ class TrialBalanceReport extends StatelessWidget {
           final bool showSidebar = width >= kTabletWidth;
 
           return Scaffold(
+            appBar: showSidebar
+                ? null
+                : AppBar(
+                    title: const Text('Trial Balance', style: TextStyle(fontWeight: FontWeight.bold)),
+                    centerTitle: true,
+                    elevation: 0,
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF1152D4),
+                  ),
             drawer: showSidebar
                 ? null
                 : const Sidebar(activeRoute: AppRoutes.reports),
@@ -71,15 +80,15 @@ class TrialBalanceReport extends StatelessWidget {
 
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                    padding: EdgeInsets.all(width < 600 ? 12 : 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        PageHeader(
-
-                          title: 'Trial Balance',
-                          onBack: () => Navigator.pop(context),
-                        ),
+                        if (showSidebar)
+                          PageHeader(
+                            title: 'Trial Balance',
+                            onBack: () => Navigator.pop(context),
+                          ),
                         const SizedBox(height: 20),
                         const Expanded(child: _TrialBalanceTable()),
                       ],

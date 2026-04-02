@@ -40,6 +40,9 @@ class TransactionDao {
     final result = await db.rawQuery('''
     SELECT 
       ti.quantity,
+      ti.base_quantity,
+      ti.sale_unit,
+      ti.base_unit,
       ti.price,
       p.name as product_name,
       sb.container_no,
@@ -103,6 +106,9 @@ class TransactionDao {
     SELECT 
       p.name as product_name,
       i.quantity,
+      i.base_quantity,
+      i.sale_unit,
+      i.base_unit,
       i.price,
       sb.container_no
     FROM transaction_items i
@@ -192,7 +198,7 @@ WHERE t.party_id = ?
           ? DateTime.parse(bDateStr)
           : DateTime.fromMillisecondsSinceEpoch(0);
 
-      return aDate.compareTo(bDate);
+      return bDate.compareTo(aDate);
     });
 
     return combined;
@@ -232,13 +238,10 @@ WHERE t.party_id = ?
     WHERE $where
       AND t.is_deleted = 0
       AND (i.is_deleted = 0 OR i.id IS NULL)
-    ORDER BY datetime(t.created_at) ASC
+    ORDER BY datetime(t.created_at) DESC
   ''', args);
   }
 
-  /// ==============================
-  /// ADD TRANSACTION ITEM
-  /// ==============================
   static Future<void> addItem({
     DatabaseExecutor? db,
     required int transactionId,
@@ -248,6 +251,8 @@ WHERE t.party_id = ?
     required double price,
     required String saleUnit,
     required String baseUnit,
+    required double unitLength,
+    required double weightPerUnit,
     required int batchId,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
@@ -260,6 +265,8 @@ WHERE t.party_id = ?
       'sale_unit': saleUnit,
       'base_unit': baseUnit,
       'price': price,
+      'unit_length': unitLength,
+      'weight_per_unit': weightPerUnit,
       'batch_id': batchId,
     }, executor: executor);
   }
@@ -362,6 +369,8 @@ WHERE t.party_id = ?
       ti.sale_unit,
       ti.base_unit,
       ti.price,
+      ti.unit_length,
+      ti.weight_per_unit,
       ti.batch_id
     FROM transaction_items ti
     JOIN products p ON p.id = ti.product_id
@@ -782,6 +791,8 @@ WHERE t.party_id = ?
           'price': i.unitPrice,
           'sale_unit': i.saleUnit,
           'base_unit': i.baseUnit,
+          'unit_length': i.isIronMode ? i.garderLength : 1.0,
+          'weight_per_unit': i.isIronMode ? i.garderRate : 1.0,
           'batch_id': isSale ? i.batchId : null,
         }, executor: txn);
       }

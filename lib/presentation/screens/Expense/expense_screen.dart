@@ -29,60 +29,82 @@ class ExpenseScreen extends StatelessWidget {
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Expenses', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.expenses),
-
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.expenses),
-
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.expenses),
               Expanded(
                 child: Column(
                   children: [
-                    _Header(vm: vm),
-
-                    Expanded(
-                      child: vm.loading
-                          ? const Center(
-                        child: CircularProgressIndicator(),
-                      )
-                          : Padding(
-                        padding:
-                        EdgeInsets.all(width < 600 ? 12 : 16),
-                        child: Column(
+                    if (showSidebar) _Header(vm: vm),
+                    if (!showSidebar) 
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _TotalCard(total: vm.total),
-                            const SizedBox(height: 12),
-
-                            Expanded(
-                              child: vm.expenses.isEmpty
-                                  ? Center(
-                                child: Text(
-                                  'No expenses for this date',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              )
-                                  : _ExpenseTable(
-                                expenses: vm.expenses,
-                              ),
+                            const Text('Daily Overview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                            TextButton.icon(
+                              onPressed: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: vm.selectedDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (picked != null) vm.changeDate(picked);
+                              },
+                              icon: const Icon(Icons.calendar_today, size: 16),
+                              label: Text(_formatDate(vm.selectedDate)),
                             ),
                           ],
                         ),
                       ),
+
+                    Expanded(
+                      child: vm.loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : Padding(
+                              padding: EdgeInsets.all(width < 600 ? 12 : 16),
+                              child: Column(
+                                children: [
+                                  _TotalCard(total: vm.total),
+                                  const SizedBox(height: 12),
+                                  Expanded(
+                                    child: vm.expenses.isEmpty
+                                        ? Center(
+                                            child: Text(
+                                              'No expenses for this date',
+                                              style: Theme.of(context).textTheme.bodyMedium,
+                                            ),
+                                          )
+                                        : _ExpenseListOrTable(
+                                            expenses: vm.expenses,
+                                            isMobile: width < 600,
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-
-          /* ========================= FAB ========================= */
-
-          floatingActionButton: AppButton(
-            text: 'Add Expense',
-            icon: Icons.add,
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: const Color(0xFF1152D4),
             onPressed: () {
               final provider = context.read<ExpenseProvider>();
               showDialog(
@@ -90,10 +112,15 @@ class ExpenseScreen extends StatelessWidget {
                 builder: (_) => AddExpenseDialog(provider: provider),
               );
             },
+            child: const Icon(Icons.add, color: Colors.white),
           ),
         );
       },
     );
+  }
+
+  static String _formatDate(DateTime d) {
+    return '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
   }
 }
 
@@ -177,13 +204,68 @@ class _TotalCard extends StatelessWidget {
 
 /* ========================= TABLE ========================= */
 
-class _ExpenseTable extends StatelessWidget {
-  final List<DailyExpense> expenses;
+/* ========================= LIST OR TABLE ========================= */
 
-  const _ExpenseTable({required this.expenses});
+class _ExpenseListOrTable extends StatelessWidget {
+  final List<DailyExpense> expenses;
+  final bool isMobile;
+
+  const _ExpenseListOrTable({required this.expenses, required this.isMobile});
 
   @override
   Widget build(BuildContext context) {
+    if (isMobile) {
+      return ListView.separated(
+        itemCount: expenses.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final e = expenses[index];
+          return AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        e.title,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    Text(
+                      'Rs ${e.amount.toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(e.category, style: const TextStyle(fontSize: 10, color: Colors.blue)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(_formatDate(e.expenseDate), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  ],
+                ),
+                if (e.note != null && e.note!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(e.note!, style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic)),
+                ],
+              ],
+            ),
+          );
+        },
+      );
+    }
+
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppPaginatedTable<DailyExpense>(

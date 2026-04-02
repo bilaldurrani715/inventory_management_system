@@ -154,39 +154,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF6F6F8),
-      body: Row(
-        children: [
-          const Sidebar(activeRoute: AppRoutes.settings),
-          Expanded(
-            child: loading
-                ? const Center(child: CircularProgressIndicator())
-                : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _Header(),
-                      const SizedBox(height: 24),
-                      _businessSection(),
-                      const SizedBox(height: 24),
-                      _securitySection(),
-                      const SizedBox(height: 24),
-                      _dataSection(),
-                      const SizedBox(height: 40),
-                      const _Footer(),
-                    ],
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool showSidebar = constraints.maxWidth >= 900;
+
+        return Scaffold(
+          backgroundColor: const Color(0xFFF6F6F8),
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: const Color(0xFFF6F6F8),
+                  foregroundColor: const Color(0xFF1152D4),
                 ),
+          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.settings),
+          bottomNavigationBar: showSidebar
+              ? null
+              : BottomNavigationBar(
+                  currentIndex: 3,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: const Color(0xFF1152D4),
+                  unselectedItemColor: Colors.grey,
+                  onTap: (idx) {
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                  },
+                  items: const [
+                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
+                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
+                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
+                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                  ],
+                ),
+          body: Row(
+            children: [
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.settings),
+              Expanded(
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 900),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Header(isMobile: !showSidebar),
+                                const SizedBox(height: 24),
+                                _businessSection(),
+                                const SizedBox(height: 24),
+                                _securitySection(),
+                                const SizedBox(height: 24),
+                                _dataSection(),
+                                const SizedBox(height: 40),
+                                const _Footer(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -337,37 +372,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
 /* ========================= SHARED UI ========================= */
 
 class _Header extends StatelessWidget {
-  const _Header();
+  final bool isMobile;
+  const _Header({required this.isMobile});
 
   @override
   Widget build(BuildContext context) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: const [
+        Text('Settings', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+        SizedBox(height: 6),
+        Text('Business, security & data management', style: TextStyle(color: Colors.black54)),
+      ],
+    );
+
+    final logo = Column(
+      children: [
+        Image.asset('assets/logo/Web-Black-Logo.png', scale: 20),
+        const Text(
+          'Developed by Jabiru Labs',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1152D4),
+          ),
+        ),
+      ],
+    );
+
+    if (isMobile) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          const SizedBox(height: 24),
+          Center(child: logo),
+        ],
+      );
+    }
+
     return Row(
       children: [
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Settings',
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-            SizedBox(height: 6),
-            Text('Business, security & data management',
-                style: TextStyle(color: Colors.black54)),
-          ],
-        ),
-        Spacer(),
-
-        Column(
-          children: [
-            Image.asset('assets/logo/Web-Black-Logo.png', scale: 20,),
-            Text(
-              'Developed by Jabiru Labs',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF1152D4),
-              ),
-            ),
-          ],
-        ),
+        title,
+        const Spacer(),
+        logo,
       ],
     );
   }
@@ -396,9 +444,11 @@ class _Section extends StatelessWidget {
             children: [
               Icon(icon, color: const Color(0xFF1152D4)),
               const SizedBox(width: 8),
-              Text(title,
-                  style:
-                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Expanded(
+                child: Text(title,
+                    style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ),
             ],
           ),
           const SizedBox(height: 16),

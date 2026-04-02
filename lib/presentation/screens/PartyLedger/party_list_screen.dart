@@ -86,50 +86,62 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final showSidebar = width >= kTabletWidth;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final bool showSidebar = width >= kTabletWidth;
 
-          return Row(
+        return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Parties (Khata)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                ),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.parties),
+          body: Row(
             children: [
               if (showSidebar) const Sidebar(activeRoute: AppRoutes.parties),
-
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.all(width < 600 ? 16 : 24),
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
-                      : _content(),
+                      : _content(isMobile: width < 600),
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _content() {
+  Widget _content({required bool isMobile}) {
     final textTheme = Theme.of(context).textTheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Text(
-              'Khata (Accounts)',
-              style: textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+        if (!isMobile) ...[
+          Text(
+            'Khata (Accounts)',
+            style: textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
+        ],
         TabBar(
           controller: _tabController,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: Colors.grey,
+          indicatorColor: AppColors.primary,
           tabs: const [
             Tab(text: 'Customers'),
             Tab(text: 'Suppliers'),
@@ -146,16 +158,17 @@ class _PartyListScreenState extends State<PartyListScreen>
                     controller: _customerSearchCtrl,
                     label: 'Search Customer',
                     onChanged: _searchCustomers,
+                    prefixIcon: const Icon(Icons.search),
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear),
+                      icon: const Icon(Icons.clear, size: 18),
                       onPressed: () {
                         _customerSearchCtrl.clear();
                         _searchCustomers('');
                       },
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(child: _table(filteredCustomers, isCustomer: true)),
+                  const SizedBox(height: 16),
+                  Expanded(child: _tableOrList(filteredCustomers, isCustomer: true, isMobile: isMobile)),
                 ],
               ),
 
@@ -165,31 +178,122 @@ class _PartyListScreenState extends State<PartyListScreen>
                     controller: _supplierSearchCtrl,
                     label: 'Search Supplier',
                     onChanged: _searchSuppliers,
+                    prefixIcon: const Icon(Icons.search),
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear),
+                      icon: const Icon(Icons.clear, size: 18),
                       onPressed: () {
                         _supplierSearchCtrl.clear();
                         _searchSuppliers('');
                       },
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(child: _table(filteredSuppliers, isCustomer: false)),
+                  const SizedBox(height: 16),
+                  Expanded(child: _tableOrList(filteredSuppliers, isCustomer: false, isMobile: isMobile)),
                 ],
               ),
             ],
           ),
-        )
+        ),
       ],
     );
   }
 
   /* ========================= TABLE ========================= */
 
-  Widget _table(List<Map<String, dynamic>> data, {required bool isCustomer}) {
+  /* ========================= TABLE OR LIST ========================= */
+
+  Widget _tableOrList(List<Map<String, dynamic>> data, {required bool isCustomer, required bool isMobile}) {
     if (data.isEmpty) {
       return Center(
         child: Text(isCustomer ? 'No customers found' : 'No suppliers found'),
+      );
+    }
+
+    if (isMobile) {
+      return ListView.separated(
+        itemCount: data.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final p = data[index];
+          final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
+          final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
+          final double pending = total - settled;
+
+          final Color color = isCustomer ? AppColors.success : Theme.of(context).colorScheme.error;
+
+          return AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        p['name'],
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    Text(
+                      pending == 0 ? 'Settled' : (isCustomer ? 'To Receive' : 'To Pay'),
+                      style: TextStyle(
+                        color: pending == 0 ? Colors.grey : color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Total: Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                        Text('Paid: Rs ${settled.toStringAsFixed(0)}', style: TextStyle(fontSize: 13, color: AppColors.primary.withOpacity(0.7))),
+                      ],
+                    ),
+                    Text(
+                      'Pending: Rs ${pending.abs().toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: pending == 0 ? Colors.grey : color,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.history, size: 18),
+                      onPressed: () {
+                        Navigator.pushNamed(context, AppRoutes.partyLedger, arguments: p);
+                      },
+                      label: const Text('Ledger'),
+                    ),
+                    if (pending > 0) ...[
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () => _openSettlement(p, isCustomer),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          minimumSize: Size.zero,
+                        ),
+                        child: Text(isCustomer ? 'Receive' : 'Pay'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       );
     }
 
@@ -211,25 +315,19 @@ class _PartyListScreenState extends State<PartyListScreen>
         ],
         buildRow: (p) {
           final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
-
-          final double settled =
-              (p['settled_amount'] as num?)?.toDouble() ?? 0;
-
+          final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           final double pending = total - settled;
 
           return DataRow(
             cells: [
               DataCell(Text(p['name'])),
-
               DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
-
               DataCell(
                 Text(
                   'Rs ${settled.toStringAsFixed(0)}',
                   style: TextStyle(color: AppColors.primary),
                 ),
               ),
-
               DataCell(
                 Text(
                   'Rs ${pending.abs().toStringAsFixed(0)}',
@@ -239,7 +337,6 @@ class _PartyListScreenState extends State<PartyListScreen>
                   ),
                 ),
               ),
-
               DataCell(
                 Text(
                   pending == 0
@@ -253,7 +350,6 @@ class _PartyListScreenState extends State<PartyListScreen>
                   ),
                 ),
               ),
-
               DataCell(
                 Row(
                   spacing: 8,

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/data/daos/cash_book_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_segmented_button.dart';
@@ -11,8 +12,7 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 /* ========================= BREAKPOINT ========================= */
 
 const double kTabletWidth = 900;
-final NumberFormat _currency =
-NumberFormat.decimalPattern('en_PK');
+final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
 
 /* ========================= CASH BOOK SCREEN ========================= */
 
@@ -49,22 +49,13 @@ class _CashBookScreenState extends State<CashBookScreen> {
 
     if (singleDate != null) {
       from = DateTime(singleDate!.year, singleDate!.month, singleDate!.day);
-      to = DateTime(
-          singleDate!.year, singleDate!.month, singleDate!.day, 23, 59, 59);
+      to = DateTime(singleDate!.year, singleDate!.month, singleDate!.day, 23, 59, 59);
     } else if (range != null) {
       from = range!.start;
-      to = DateTime(
-        range!.end.year,
-        range!.end.month,
-        range!.end.day,
-        23,
-        59,
-        59,
-      );
+      to = DateTime(range!.end.year, range!.end.month, range!.end.day, 23, 59, 59);
     }
 
     final summary = await CashBookDao.getSummary(from: from, to: to);
-
     entries = await CashBookDao.getEntries(
       type: filterType == 'all' ? null : filterType,
       from: from,
@@ -89,32 +80,6 @@ class _CashBookScreenState extends State<CashBookScreen> {
     _load();
   }
 
-  /* ========================= DATE HELPERS ========================= */
-
-  Future<void> _pickRange() async {
-    final now = DateTime.now();
-
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2010),
-      lastDate: DateTime(now.year + 1),
-      initialDateRange: range ??
-          DateTimeRange(
-            start: DateTime(now.year, now.month, 1),
-            end: now,
-          ),
-      helpText: 'Select period',
-    );
-
-    if (picked != null) {
-      setState(() {
-        range = picked;
-        singleDate = null;
-      });
-      _load();
-    }
-  }
-
   void _setToday() {
     setState(() {
       singleDate = DateTime.now();
@@ -122,17 +87,6 @@ class _CashBookScreenState extends State<CashBookScreen> {
     });
     _load();
   }
-
-  String _rangeLabel() {
-    if (singleDate != null) return _fmt(singleDate!);
-    if (range != null) {
-      return '${_fmt(range!.start)} → ${_fmt(range!.end)}';
-    }
-    return 'All Time';
-  }
-
-  String _fmt(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /* ========================= UI ========================= */
 
@@ -144,78 +98,52 @@ class _CashBookScreenState extends State<CashBookScreen> {
         final bool showSidebar = width >= kTabletWidth;
 
         return Scaffold(
-          drawer: showSidebar
+          appBar: showSidebar
               ? null
-              : const Sidebar(activeRoute: AppRoutes.cashBook),
+              : AppBar(
+                  title: const Text('Cash Book', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                ),
+          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.cashBook),
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.cashBook),
-
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.cashBook),
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.all(width < 600 ? 16 : 24),
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Cash Book',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 16),
-
-                      /// SUMMARY (RESPONSIVE)
-                      LayoutBuilder(
-                        builder: (_, c) {
-                          final isSmall = c.maxWidth < 600;
-                          return isSmall
-                              ? Column(
-                            children: [
-                              _stat(context, 'Cash In', cashIn, true),
-                              const SizedBox(height: 12),
-                              _stat(context, 'Cash Out', cashOut, false)
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showSidebar) ...[
+                              Text(
+                                'Cash Book',
+                                style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 16),
                             ],
-                          )
-                              : Row(
-                            children: [
-                              Expanded(
-                                  child: _stat(context, 'Cash In', cashIn, true)),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                  child: _stat(context, 'Cash Out', cashOut, false)),
-                            ],
-                          );
-                        },
-                      ),
+                            
+                            _SummaryCards(cashIn: cashIn, cashOut: cashOut, balance: balance, isMobile: width < 600),
 
-                      const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                      /// FILTERS (RESPONSIVE)
-                      LayoutBuilder(
-                        builder: (_, c) {
-                          final isSmall = c.maxWidth < 700;
-                          return isSmall
-                              ? Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                            children: _filterWidgets(),
-                          )
-                              : Wrap(
-                            spacing: 16,
-                            runSpacing: 8,
-                            children: _filterWidgets(),
-                          );
-                        },
-                      ),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                spacing: 12,
+                                children: _filterWidgets(),
+                              ),
+                            ),
 
-                      const SizedBox(height: 16),
+                            const SizedBox(height: 16),
 
-                      /// TABLE / LIST
-                      Expanded(child: _table()),
-                    ],
-                  ),
+                            Expanded(child: _table()),
+                          ],
+                        ),
                 ),
               ),
             ],
@@ -225,80 +153,34 @@ class _CashBookScreenState extends State<CashBookScreen> {
     );
   }
 
-  /* ========================= WIDGETS ========================= */
-
   List<Widget> _filterWidgets() => [
         _typeFilter(),
-
-
-    AppButton(
-      text: 'Today',
-      onPressed: _setToday,
-      variant: AppButtonVariant.outline,
-    ),
-    AppButton(
-      icon: Icons.clear,
-      text: 'Clear Filters',
-      onPressed: _clearAllFilters,
-      variant: AppButtonVariant.outline,
-    ),
-    if (filterType != 'all' || singleDate != null || range != null)
-      AppButton(
-        text: 'Clear Filters',
-        icon: Icons.clear,
-        variant: AppButtonVariant.text,
-        onPressed: _clearAllFilters,
-      )
-  ];
+        AppButton(
+          text: 'Today',
+          onPressed: _setToday,
+          variant: AppButtonVariant.outline,
+        ),
+        if (filterType != 'all' || singleDate != null || range != null)
+          AppButton(
+            text: 'Clear',
+            icon: Icons.clear,
+            variant: AppButtonVariant.text,
+            onPressed: _clearAllFilters,
+          )
+      ];
 
   Widget _typeFilter() {
     return AppSegmentedButton<String>(
       selected: {filterType},
       segments: const [
         ButtonSegment(value: 'all', label: Text('All')),
-        ButtonSegment(value: 'in', label: Text('Cash In')),
-        ButtonSegment(value: 'out', label: Text('Cash Out')),
+        ButtonSegment(value: 'in', label: Text('In')),
+        ButtonSegment(value: 'out', label: Text('Out')),
       ],
       onSelectionChanged: (value) {
         setState(() => filterType = value);
         _load();
       },
-    );
-  }
-
-  Widget _stat(
-      BuildContext context,
-      String label,
-      double value,
-      bool isPositive,
-      ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    final valueColor = isPositive
-        ? scheme.primary
-        : scheme.error;
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Rs ${_currency.format(value)}',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -320,22 +202,72 @@ class _CashBookScreenState extends State<CashBookScreen> {
           return ListTile(
             leading: Icon(
               isIn ? Icons.call_received : Icons.call_made,
-
-            color: isIn ? scheme.primary : scheme.error,
+              color: isIn ? AppColors.success : scheme.error,
             ),
             title: Text(
               'Rs ${_currency.format(e['amount'])}',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(e['transaction_type'] ?? 'Cash'),
             trailing: Text(
               e['created_at'].toString().split('T').first,
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SummaryCards extends StatelessWidget {
+  final double cashIn;
+  final double cashOut;
+  final double balance;
+  final bool isMobile;
+
+  const _SummaryCards({required this.cashIn, required this.cashOut, required this.balance, required this.isMobile});
+
+  @override
+  Widget build(BuildContext context) {
+    if (isMobile) {
+      return Column(
+        children: [
+          _stat(context, 'Cash In', cashIn, true),
+          const SizedBox(height: 12),
+          _stat(context, 'Cash Out', cashOut, false),
+          const SizedBox(height: 12),
+          _stat(context, 'Balance', balance, balance >= 0),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: _stat(context, 'Cash In', cashIn, true)),
+        const SizedBox(width: 16),
+        Expanded(child: _stat(context, 'Cash Out', cashOut, false)),
+        const SizedBox(width: 16),
+        Expanded(child: _stat(context, 'Balance', balance, balance >= 0)),
+      ],
+    );
+  }
+
+  Widget _stat(BuildContext context, String label, double value, bool isPositive) {
+    final theme = Theme.of(context);
+    final color = isPositive ? AppColors.success : theme.colorScheme.error;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text(
+            'Rs ${_currency.format(value)}',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: color),
+          ),
+        ],
       ),
     );
   }

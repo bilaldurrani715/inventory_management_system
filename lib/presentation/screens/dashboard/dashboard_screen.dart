@@ -88,9 +88,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final showSidebar = width >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.dashboard),
+          bottomNavigationBar: showSidebar
+              ? null
+              : BottomNavigationBar(
+                  currentIndex: 0,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: AppColors.primary,
+                  unselectedItemColor: Colors.grey,
+                  onTap: (idx) {
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                  },
+                  items: const [
+                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
+                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
+                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
+                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                  ],
+                ),
           body: Row(
             children: [
               if (showSidebar) const Sidebar(activeRoute: AppRoutes.dashboard),
@@ -109,6 +137,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         payable: totalPayable,
                         stockValue: totalStockValue,
                         cashInHand: cashInHand,
+                        isMobile: width < 600,
                       ),
 
                       const SizedBox(height: 24),
@@ -116,15 +145,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _DailyStats(
                         sales: todaysSales,
                         purchases: todaysPurchases,
+                        isMobile: width < 600,
                       ),
 
                       const SizedBox(height: 32),
-
+                      
+                      const _SectionHeader(title: 'Quick Actions'),
+                      const SizedBox(height: 16),
                       Row(
                         children: [
                           Expanded(
                             child: _TabButton(
-                              title: 'Recent Sales',
+                              title: 'Sales',
                               isSelected: _selectedTab == 0,
                               onTap: () => setState(() => _selectedTab = 0),
                             ),
@@ -132,7 +164,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const SizedBox(width: 16),
                           Expanded(
                             child: _TabButton(
-                              title: 'Recent Purchases',
+                              title: 'Purchases',
                               isSelected: _selectedTab == 1,
                               onTap: () => setState(() => _selectedTab = 1),
                             ),
@@ -142,7 +174,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(height: 16),
                       TextField(
                         decoration: InputDecoration(
-                          hintText: 'Search by Customer or Supplier name...',
+                          hintText: 'Search Party...',
                           prefixIcon: const Icon(Icons.search),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -169,6 +201,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/* ========================= SECTION HEADER ========================= */
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.bold,
+      ),
     );
   }
 }
@@ -206,6 +255,7 @@ class _StatsGrid extends StatelessWidget {
   final double payable;
   final double stockValue;
   final double cashInHand;
+  final bool isMobile;
 
   const _StatsGrid({
     required this.totalProducts,
@@ -213,10 +263,25 @@ class _StatsGrid extends StatelessWidget {
     required this.payable,
     required this.stockValue,
     required this.cashInHand,
+    required this.isMobile,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (isMobile) {
+      return Column(
+        children: [
+          _card(context, 'Products', '$totalProducts', Icons.inventory_2, AppColors.primary),
+          const SizedBox(height: 16),
+          _card(context, 'Receivable', 'Rs ${_currency.format(receivable)}', Icons.arrow_downward, AppColors.success),
+          const SizedBox(height: 16),
+          _card(context, 'Payable', 'Rs ${_currency.format(payable)}', Icons.arrow_upward, Theme.of(context).colorScheme.error),
+          const SizedBox(height: 16),
+          _card(context, 'Stock Value', 'Rs ${_currency.format(stockValue)}', Icons.store, AppColors.textDark),
+        ],
+      );
+    }
+
     return GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -227,34 +292,10 @@ class _StatsGrid extends StatelessWidget {
         childAspectRatio: 1.4,
       ),
       children: [
-        _card(
-          context,
-          'Total Products',
-          '$totalProducts',
-          Icons.inventory_2,
-          AppColors.primary,
-        ),
-        _card(
-          context,
-          'Receivable',
-          'Rs ${_currency.format(receivable)}',
-          Icons.arrow_downward,
-          AppColors.success,
-        ),
-        _card(
-          context,
-          'Payable',
-          'Rs ${_currency.format(payable)}',
-          Icons.arrow_upward,
-          Theme.of(context).colorScheme.error,
-        ),
-        _card(
-          context,
-          'Stock Value',
-          'Rs ${_currency.format(stockValue)}',
-          Icons.store,
-          AppColors.textDark,
-        ),
+        _card(context, 'Total Products', '$totalProducts', Icons.inventory_2, AppColors.primary),
+        _card(context, 'Receivable', 'Rs ${_currency.format(receivable)}', Icons.arrow_downward, AppColors.success),
+        _card(context, 'Payable', 'Rs ${_currency.format(payable)}', Icons.arrow_upward, Theme.of(context).colorScheme.error),
+        _card(context, 'Stock Value', 'Rs ${_currency.format(stockValue)}', Icons.store, AppColors.textDark),
       ],
     );
   }
@@ -304,11 +345,22 @@ class _StatsGrid extends StatelessWidget {
 class _DailyStats extends StatelessWidget {
   final double sales;
   final double purchases;
+  final bool isMobile;
 
-  const _DailyStats({required this.sales, required this.purchases});
+  const _DailyStats({required this.sales, required this.purchases, required this.isMobile});
 
   @override
   Widget build(BuildContext context) {
+    if (isMobile) {
+      return Column(
+        children: [
+          _miniCard(context, 'Today Sales', sales, AppColors.success),
+          const SizedBox(height: 12),
+          _miniCard(context, 'Today Purchases', purchases, Theme.of(context).colorScheme.error),
+        ],
+      );
+    }
+
     return Row(
       children: [
         Expanded(
@@ -593,15 +645,34 @@ class _ExpandableTxList extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _s(i['product_name']),
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                            Row(
+                              children: [
+                                Text(
+                                  _s(i['product_name']),
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                if (((i['quantity'] as num?) ?? 0) != ((i['base_quantity'] as num?) ?? 0)) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.shade50,
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: Colors.blue.shade200),
+                                    ),
+                                    child: const Text(
+                                      'Converted',
+                                      style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Qty: ${_s(i['quantity'])} ${_s((i['sale_unit']?.toString() ?? '').trim().isEmpty ? i['base_unit'] : i['sale_unit'])}  •  Rate: Rs ${_s(i['price'])}',
+                              'Qty: ${_s(i['base_quantity'])} ${_s(i['base_unit'])}  •  Rate: Rs ${_s(i['price'])}',
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: AppColors.textLight,
                               ),

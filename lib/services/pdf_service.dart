@@ -48,10 +48,17 @@ class PdfService {
             headers: ["Product", "Qty", "Unit Price", "Total"],
             data: items.map((item) {
               final qty = (item['quantity'] as num).toDouble();
+              final bQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
               final price = (item['price'] as num).toDouble();
+              final bUnit = item['base_unit']?.toString() ?? '';
+              final sUnit = item['sale_unit']?.toString() ?? '';
+              final hasConv = qty != bQty;
+              
+              final qtyStr = '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
+
               return [
                 item['product_name'],
-                qty.toString(),
+                qtyStr,
                 price.toStringAsFixed(2),
                 (qty * price).toStringAsFixed(2),
               ];

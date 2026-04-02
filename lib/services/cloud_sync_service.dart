@@ -90,50 +90,92 @@ class CloudSyncService {
   }
 
   /// Pull remote changes from Supabase
-  Future<void> pullChanges({Function(String table, int progress, int total, int syncedCount)? onProgress}) async {
+  Future<void> pullChanges({
+    bool forceFullDownload = false,
+    Function(String table, int progress, int total, int syncedCount)? onProgress,
+  }) async {
     final db = await DatabaseHelper.instance.database;
     int totalSynced = 0;
-    
+
     final settings = await db.query('app_settings', where: 'id = 1', limit: 1);
-    final lastSyncStr = settings.isNotEmpty ? settings.first['last_sync_time'] as String? : null;
+    final lastSyncStr = !forceFullDownload && settings.isNotEmpty
+        ? settings.first['last_sync_time'] as String?
+        : null;
 
     for (int i = 0; i < _syncTables.length; i++) {
       final table = _syncTables[i];
-      if (onProgress != null) {
-        onProgress(table, i, _syncTables.length, totalSynced);
-      }
+      bool hasMore = true;
+      int offset = 0;
+      const int pageSize = 1000;
 
-      var query = _supabase.from(table).select();
-      if (lastSyncStr != null) {
-        query = query.gt('updated_at', lastSyncStr);
-      }
+      while (hasMore) {
+        if (onProgress != null) {
+          onProgress(table, i, _syncTables.length, totalSynced);
+        }
 
-      final remoteData = await query;
+        var query = _supabase.from(table).select();
+        if (lastSyncStr != null) {
+          query = query.gt('updated_at', lastSyncStr);
+        }
+        
+        // Apply pagination with explicit ordering for consistency
+        final remoteData = await query
+            .order('uuid', ascending: true)
+            .range(offset, offset + pageSize - 1);
 
-      for (final remoteRow in remoteData) {
-        final uuid = remoteRow['uuid'];
-        final local = await db.query(table, where: 'uuid = ?', whereArgs: [uuid], limit: 1);
+        if (remoteData.isEmpty) {
+          hasMore = false;
+          break;
+        }
 
-        if (local.isEmpty) {
-          final data = Map<String, dynamic>.from(remoteRow);
-          data['is_synced'] = 1;
-          await db.insert(table, data);
-        } else {
-          final localUpdatedAtStr = local.first['updated_at'] as String?;
-          final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
-          
-          if (localUpdatedAtStr != null && remoteUpdatedAtStr != null) {
-            final localUpdatedAt = DateTime.parse(localUpdatedAtStr);
-            final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr);
+        for (final remoteRow in remoteData) {
+          final uuid = remoteRow['uuid'];
+          final id = remoteRow['id'];
+          final isAppSettings = table == 'app_settings';
 
-            if (remoteUpdatedAt.isAfter(localUpdatedAt)) {
-              final data = Map<String, dynamic>.from(remoteRow);
-              data['is_synced'] = 1;
-              await db.update(table, data, where: 'uuid = ?', whereArgs: [uuid]);
+          // For app_settings, we must match by ID (primary key) because it's a singleton
+          // For other tables, we match by UUID to handle multi-device synchronization
+          final local = isAppSettings
+              ? await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1)
+              : await db.query(table, where: 'uuid = ?', whereArgs: [uuid], limit: 1);
+
+          if (local.isEmpty) {
+            final data = Map<String, dynamic>.from(remoteRow);
+            data['is_synced'] = 1;
+            await db.insert(table, data);
+          } else {
+            final localUpdatedAtStr = local.first['updated_at'] as String?;
+            final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
+
+            if (forceFullDownload || (localUpdatedAtStr != null && remoteUpdatedAtStr != null)) {
+              bool shouldUpdate = forceFullDownload;
+              if (!shouldUpdate) {
+                final localUpdatedAt = DateTime.parse(localUpdatedAtStr!);
+                final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr!);
+                shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt);
+              }
+
+              if (shouldUpdate) {
+                final data = Map<String, dynamic>.from(remoteRow);
+                data['is_synced'] = 1;
+                
+                if (isAppSettings) {
+                  await db.update(table, data, where: 'id = ?', whereArgs: [id]);
+                } else {
+                  await db.update(table, data, where: 'uuid = ?', whereArgs: [uuid]);
+                }
+              }
             }
           }
+          totalSynced++;
         }
-        totalSynced++;
+
+        if (remoteData.length < pageSize) {
+          hasMore = false;
+        } else {
+          offset += pageSize;
+        }
+
         if (onProgress != null) {
           onProgress(table, i, _syncTables.length, totalSynced);
         }

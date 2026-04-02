@@ -384,6 +384,15 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
         final showSidebar = constraints.maxWidth >= kTabletWidth;
 
         return Scaffold(
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Reserved Sales', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  elevation: 0,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1152D4),
+                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.reservedSales),
@@ -401,30 +410,50 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                       /// =========================
                       /// PAGE HEADER (MATCHES OTHER SCREENS)
                       /// =========================
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Reserved Sales',
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          TextButton.icon(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                  const CompletedReservedSalesScreen(),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.check_circle_outline),
-                            label: const Text('Completed'),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
+                      if (showSidebar) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Reserved Sales',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                    const CompletedReservedSalesScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.check_circle_outline),
+                              label: const Text('Completed'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (!showSidebar) ...[
+                         Align(
+                           alignment: Alignment.centerRight,
+                           child: TextButton.icon(
+                             onPressed: () {
+                               Navigator.push(
+                                 context,
+                                 MaterialPageRoute(
+                                   builder: (_) =>
+                                   const CompletedReservedSalesScreen(),
+                                 ),
+                               );
+                             },
+                             icon: const Icon(Icons.check_circle_outline),
+                             label: const Text('View Completed'),
+                           ),
+                         ),
+                         const SizedBox(height: 8),
+                      ],
 
                       /// =========================
                       /// CONTENT

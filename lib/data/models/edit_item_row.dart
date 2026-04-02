@@ -19,6 +19,7 @@ class EditItemRow {
   String baseUnit;
   bool useConversion;
   bool isIronMode;
+  bool isTRMode;
   double conversionFactor;
   bool conversionMultiply;
   double garderLength;
@@ -39,6 +40,7 @@ class EditItemRow {
     required this.baseUnit,
     this.useConversion = false,
     this.isIronMode = false,
+    this.isTRMode = false,
     this.conversionFactor = 1.0,
     this.conversionMultiply = true,
     this.garderLength = 1.0,
