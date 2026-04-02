@@ -24,21 +24,21 @@ class CloudSyncService {
     'parties',
     'products',
     'app_settings',
-    'transactions',
-    'transaction_items',
-    'stock_batches',
-    'cash_ledger',
-    'expenses',
-    'payment_details',
-    'direct_sales',
-    'transaction_charges',
-    'cash_entries',
-    'stock_transactions',
-    'product_units',
     'devices',
     'accounts',
+    'stock_batches',       // Pull before items
+    'transactions',        // Pull before items
+    'transaction_items',
+    'stock_transactions',
+    'payment_details',
+    'cash_entries',
     'journal_entries',
-    'journal_lines'
+    'journal_lines',
+    'expenses',
+    'direct_sales',
+    'transaction_charges',
+    'product_units',
+    'cash_ledger'
   ];
 
   /// Push local changes to Supabase
@@ -133,41 +133,45 @@ class CloudSyncService {
           final id = remoteRow['id'];
           final isAppSettings = table == 'app_settings';
 
-          // For app_settings, we must match by ID (primary key) because it's a singleton
-          // For other tables, we match by UUID to handle multi-device synchronization
-          final local = isAppSettings
-              ? await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1)
-              : await db.query(table, where: 'uuid = ?', whereArgs: [uuid], limit: 1);
+          try {
+            // For app_settings, we must match by ID (primary key) because it's a singleton
+            final local = isAppSettings
+                ? await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1)
+                : await db.query(table, where: 'uuid = ?', whereArgs: [uuid], limit: 1);
 
-          if (local.isEmpty) {
-            final data = Map<String, dynamic>.from(remoteRow);
-            data['is_synced'] = 1;
-            await db.insert(table, data);
-          } else {
-            final localUpdatedAtStr = local.first['updated_at'] as String?;
-            final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
+            if (local.isEmpty) {
+              final data = Map<String, dynamic>.from(remoteRow);
+              data['is_synced'] = 1;
+              await db.insert(table, data);
+            } else {
+              final localUpdatedAtStr = local.first['updated_at'] as String?;
+              final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
 
-            if (forceFullDownload || (localUpdatedAtStr != null && remoteUpdatedAtStr != null)) {
-              bool shouldUpdate = forceFullDownload;
-              if (!shouldUpdate) {
-                final localUpdatedAt = DateTime.parse(localUpdatedAtStr!);
-                final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr!);
-                shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt);
-              }
+              if (forceFullDownload || (localUpdatedAtStr != null && remoteUpdatedAtStr != null)) {
+                bool shouldUpdate = forceFullDownload;
+                if (!shouldUpdate) {
+                  final localUpdatedAt = DateTime.parse(localUpdatedAtStr!);
+                  final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr!);
+                  shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt);
+                }
 
-              if (shouldUpdate) {
-                final data = Map<String, dynamic>.from(remoteRow);
-                data['is_synced'] = 1;
-                
-                if (isAppSettings) {
-                  await db.update(table, data, where: 'id = ?', whereArgs: [id]);
-                } else {
-                  await db.update(table, data, where: 'uuid = ?', whereArgs: [uuid]);
+                if (shouldUpdate) {
+                  final data = Map<String, dynamic>.from(remoteRow);
+                  data['is_synced'] = 1;
+                  
+                  if (isAppSettings) {
+                    await db.update(table, data, where: 'id = ?', whereArgs: [id]);
+                  } else {
+                    await db.update(table, data, where: 'uuid = ?', whereArgs: [uuid]);
+                  }
                 }
               }
             }
+            totalSynced++;
+          } catch (e) {
+            print('Error pulling row in $table (uuid: $uuid, id: $id): $e');
+            // Record failure but continue with next row
           }
-          totalSynced++;
         }
 
         if (remoteData.length < pageSize) {

@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 8;
+  static const int _dbVersion = 9;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -592,6 +592,50 @@ class DatabaseHelper {
     if (oldVersion < 8) {
       await db.execute('ALTER TABLE transaction_items ADD COLUMN unit_length REAL DEFAULT 1.0');
       await db.execute('ALTER TABLE transaction_items ADD COLUMN weight_per_unit REAL DEFAULT 1.0');
+    }
+
+    if (oldVersion < 9) {
+      // 🚀 CRITICAL: Fix missing columns in transaction_items
+      await _addColumnIfMissing(db, 'transaction_items', 'base_quantity', 'REAL NOT NULL DEFAULT 0');
+      await _addColumnIfMissing(db, 'transaction_items', 'sale_unit', 'TEXT');
+      await _addColumnIfMissing(db, 'transaction_items', 'base_unit', 'TEXT');
+
+      // 🚀 Ensure missing tables exist for older installs
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS direct_sales (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          supplier_id INTEGER NOT NULL,
+          customer_id INTEGER NOT NULL,
+          product_id INTEGER NOT NULL,
+          quantity INTEGER NOT NULL,
+          buy_price REAL NOT NULL,
+          sale_price REAL NOT NULL,
+          total_buy REAL NOT NULL,
+          total_sale REAL NOT NULL,
+          profit REAL NOT NULL,
+          created_at TEXT NOT NULL,
+          $_syncColumns
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS product_units (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          product_id INTEGER NOT NULL,
+          base_unit TEXT NOT NULL,
+          sale_unit TEXT NOT NULL,
+          conversion_factor REAL NOT NULL,
+          created_at TEXT,
+          $_syncColumns
+        )
+      ''');
+    }
+  }
+
+  Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
+    final cols = await _getTableColumns(db, table);
+    if (!cols.contains(column)) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
     }
   }
 
