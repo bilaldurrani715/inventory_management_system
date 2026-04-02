@@ -48,6 +48,7 @@ dependencies:
   supabase_flutter: ^2.8.1
   app_links: ^6.3.2
   flutter_secure_storage: ^9.2.2 # added for hardware-backed PIN security
+  local_auth: ^2.3.0 # added for biometric authentication
 
   sqflite_common: any
   path: any

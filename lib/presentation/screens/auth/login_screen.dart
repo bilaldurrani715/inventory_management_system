@@ -22,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   AuthMode mode = AuthMode.login;
   bool loading = true;
   bool isSyncing = false;
+  bool canBiometric = false;
   String? error;
 
   @override
@@ -33,7 +34,22 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _checkAccount() async {
     final hasAccount = await UserDao.hasPin();
     mode = hasAccount ? AuthMode.login : AuthMode.selecting;
+    
+    if (mode == AuthMode.login) {
+      canBiometric = await UserDao.canCheckBiometrics();
+      if (canBiometric) {
+        _handleBiometric();
+      }
+    }
+    
     setState(() => loading = false);
+  }
+
+  Future<void> _handleBiometric() async {
+    final authenticated = await UserDao.authenticateWithBiometrics();
+    if (authenticated && mounted) {
+      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+    }
   }
 
   Future<void> _submit() async {
@@ -203,9 +219,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: true,
                     maxLength: 4,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: '4-Digit PIN',
-                      prefixIcon: Icon(Icons.lock),
+                      prefixIcon: const Icon(Icons.lock),
+                      suffixIcon: (mode == AuthMode.login && canBiometric)
+                          ? IconButton(
+                              icon: const Icon(Icons.fingerprint, color: AppColors.primary),
+                              onPressed: _handleBiometric,
+                            )
+                          : null,
                     ),
                   ),
   

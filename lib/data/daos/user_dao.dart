@@ -1,8 +1,10 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class UserDao {
   static const _storage = FlutterSecureStorage();
+  static final _auth = LocalAuthentication();
   static const _pinKey = 'user_pin';
 
   /// =========================
@@ -97,5 +99,32 @@ class UserDao {
   static Future<bool> login(String pin) async {
     final savedPin = await getPin();
     return savedPin != null && savedPin == pin;
+  }
+
+  /// =========================
+  /// BIOMETRIC AUTH
+  /// =========================
+  static Future<bool> canCheckBiometrics() async {
+    try {
+      final bool canAuthenticateWithBiometrics = await _auth.canCheckBiometrics;
+      final bool isDeviceSupported = await _auth.isDeviceSupported();
+      return canAuthenticateWithBiometrics && isDeviceSupported;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static Future<bool> authenticateWithBiometrics() async {
+    try {
+      return await _auth.authenticate(
+        localizedReason: 'Please authenticate to log in',
+        options: const AuthenticationOptions(
+          stickyAuth: true,
+          biometricOnly: true,
+        ),
+      );
+    } catch (e) {
+      return false;
+    }
   }
 }
