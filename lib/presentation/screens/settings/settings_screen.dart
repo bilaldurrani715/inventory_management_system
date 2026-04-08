@@ -72,16 +72,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /* ========================= PIN LOGIC ========================= */
 
-  Future<String?> _getCurrentPin() {
-    return UserDao.getPin();
+  Future<String?> _getCurrentPassword() {
+    return UserDao.getPassword();
   }
 
-  Future<void> _updatePin(String newPin) {
-    return UserDao.savePin(newPin);
+  Future<void> _updatePassword(String newPass) {
+    return UserDao.savePassword(newPass);
   }
 
 
-  Future<void> _changePinDialog() async {
+  Future<void> _changePasswordDialog() async {
     final oldCtrl = TextEditingController();
     final newCtrl = TextEditingController();
     final confirmCtrl = TextEditingController();
@@ -89,15 +89,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Change PIN'),
+        title: const Text('Change Password'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _pinField('Current PIN', oldCtrl),
+            _passwordField('Current Password', oldCtrl),
             const SizedBox(height: 12),
-            _pinField('New PIN (4 digits)', newCtrl),
+            _passwordField('New Password', newCtrl),
             const SizedBox(height: 12),
-            _pinField('Confirm New PIN', confirmCtrl),
+            _passwordField('Confirm New Password', confirmCtrl),
           ],
         ),
         actions: [
@@ -106,29 +106,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Update PIN'),
+            child: const Text('Update Password'),
             onPressed: () async {
-              final currentPin = await _getCurrentPin();
+              final currentPass = await _getCurrentPassword();
 
-              if (oldCtrl.text != currentPin) {
-                _msg('Incorrect current PIN');
+              if (oldCtrl.text != currentPass) {
+                _msg('Incorrect current password');
                 return;
               }
 
-              if (newCtrl.text.length != 4) {
-                _msg('PIN must be 4 digits');
+              if (newCtrl.text.isEmpty) {
+                _msg('Password cannot be empty');
                 return;
               }
 
               if (newCtrl.text != confirmCtrl.text) {
-                _msg('PIN does not match');
+                _msg('Passwords do not match');
                 return;
               }
 
-              await _updatePin(newCtrl.text);
+              await _updatePassword(newCtrl.text);
               if (!mounted) return;
               Navigator.pop(context);
-              _msg('PIN updated successfully');
+              _msg('Password updated successfully');
             },
           ),
         ],
@@ -136,15 +136,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _pinField(String label, TextEditingController ctrl) {
+  Widget _passwordField(String label, TextEditingController ctrl) {
     return TextField(
       controller: ctrl,
       obscureText: true,
-      keyboardType: TextInputType.number,
-      maxLength: 4,
       decoration: InputDecoration(
         labelText: label,
-        counterText: '',
         border: const OutlineInputBorder(),
       ),
     );
@@ -251,14 +248,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Protect access using a 4-digit PIN.',
+          'Protect access using a secure password.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
         ElevatedButton.icon(
           icon: const Icon(Icons.password),
-          label: const Text('Change PIN'),
-          onPressed: _changePinDialog,
+          label: const Text('Change Password'),
+          onPressed: _changePasswordDialog,
         ),
       ],
     ),
@@ -290,9 +287,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ElevatedButton.icon(
               icon: syncing
@@ -301,10 +297,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: Text(syncing ? 'Syncing...' : 'Backup & Sync Now'),
               onPressed: syncing ? null : _syncNow,
             ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.refresh, color: Colors.redAccent),
               label: const Text('Force Re-sync All', style: TextStyle(color: Colors.redAccent)),
               onPressed: syncing ? null : _forceResync,
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              icon: syncing
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.cloud_download),
+              label: Text(syncing ? 'Downloading...' : 'Download Data from Cloud'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green.shade700, 
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onPressed: syncing ? null : _downloadNow,
             ),
           ],
         ),
@@ -362,6 +372,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
       debugPrint('Sync error: $e');
       if (mounted) {
         _msg('Sync failed: Check your internet connection or cloud credentials');
+      }
+    } finally {
+      if (mounted) setState(() => syncing = false);
+    }
+  }
+
+  Future<void> _downloadNow() async {
+    final syncService = CloudSyncService();
+    if (syncService.state.value == SyncState.syncing) return;
+
+    setState(() {
+      syncing = true;
+      syncProgress = 0.5; // Start halfway since it's only pull
+      syncStatus = 'Downloading...';
+      syncCount = 0;
+    });
+
+    try {
+      await syncService.pullChanges(
+        forceFullDownload: true,
+        onProgress: (table, idx, total, count) {
+          if (mounted) {
+            setState(() {
+              syncStatus = 'Downloading $table...';
+              syncProgress = (idx / total);
+              syncCount = count;
+            });
+          }
+        },
+      );
+      if (mounted) {
+        await _loadBusiness(); // Refresh last sync time
+        _msg('Data downloaded successfully');
+      }
+    } catch (e) {
+      debugPrint('Sync error: $e');
+      if (mounted) {
+        _msg('Download failed: Check your internet connection or cloud credentials');
       }
     } finally {
       if (mounted) setState(() => syncing = false);

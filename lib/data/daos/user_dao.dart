@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
@@ -5,29 +6,35 @@ import 'package:inventory_management_system/data/database/database_helper.dart';
 class UserDao {
   static const _storage = FlutterSecureStorage();
   static final _auth = LocalAuthentication();
-  static const _pinKey = 'user_pin';
+  static const _passwordKey = 'user_password';
+  static const _oldPinKey = 'user_pin';
 
   /// =========================
-  /// CHECK IF PIN EXISTS
+  /// CHECK IF PASSWORD EXISTS
   /// =========================
-  static Future<bool> hasPin() async {
-    // 1. Check Secure Storage (New Method)
-    final pin = await _storage.read(key: _pinKey);
-    if (pin != null) return true;
-
-    // 2. Fallback to SQLite (Old Method - for Migration)
+  static Future<bool> hasPassword() async {
+    // 1. Check SQLite FIRST
     final db = await DatabaseHelper.instance.database;
     final res = await db.query(
       'app_settings',
-      columns: ['pin'],
+      columns: ['password'], // Only check password column
       where: 'id = 1',
       limit: 1,
     );
-    final sqlitePin = res.isNotEmpty ? res.first['pin'] as String? : null;
-    
-    if (sqlitePin != null) {
-      // Migrate to Secure Storage immediately
-      await savePin(sqlitePin);
+
+    if (res.isNotEmpty) {
+      final pass = res.first['password'] as String?;
+      if (pass != null) return true;
+    }
+
+    // 2. Fallback to Secure Storage
+    final pass = await _storage.read(key: _passwordKey);
+    if (pass != null) return true;
+
+    // 3. Fallback to old PIN key for migration
+    final oldPin = await _storage.read(key: _oldPinKey);
+    if (oldPin != null) {
+      await savePassword(oldPin);
       return true;
     }
 
@@ -35,39 +42,47 @@ class UserDao {
   }
 
   /// =========================
-  /// GET CURRENT PIN
+  /// GET CURRENT PASSWORD
   /// =========================
-  static Future<String?> getPin() async {
+  static Future<String?> getPassword() async {
     // Try Secure Storage first
-    final pin = await _storage.read(key: _pinKey);
-    if (pin != null) return pin;
+    var pass = await _storage.read(key: _passwordKey);
+    if (pass != null) return pass;
+
+    // Try old PIN key
+    final oldPin = await _storage.read(key: _oldPinKey);
+    if (oldPin != null) {
+      await savePassword(oldPin);
+      return oldPin;
+    }
 
     // Fallback to SQLite
     final db = await DatabaseHelper.instance.database;
     final res = await db.query(
       'app_settings',
-      columns: ['pin'],
+      columns: ['password'],
       where: 'id = 1',
       limit: 1,
     );
     if (res.isEmpty) return null;
-    final sqlitePin = res.first['pin'] as String?;
 
-    if (sqlitePin != null) {
-      // Migrate
-      await savePin(sqlitePin);
+    final sqlitePass = res.first['password'] as String?;
+    if (sqlitePass != null) {
+      await _storage.write(key: _passwordKey, value: sqlitePass);
+      return sqlitePass;
     }
-    return sqlitePin;
+
+    return null;
   }
 
   /// =========================
-  /// REGISTER / UPDATE PIN
+  /// REGISTER / UPDATE PASSWORD
   /// =========================
-  static Future<void> savePin(String pin) async {
+  static Future<void> savePassword(String password) async {
     // 1. Save to Secure Storage
-    await _storage.write(key: _pinKey, value: pin);
+    await _storage.write(key: _passwordKey, value: password);
 
-    // 2. Also keep in SQLite for now (sync/backup purposes if needed)
+    // 2. Also keep in SQLite
     final db = await DatabaseHelper.instance.database;
     final existing = await db.query(
       'app_settings',
@@ -78,14 +93,14 @@ class UserDao {
     if (existing.isEmpty) {
       await DatabaseHelper.instance.insertSync('app_settings', {
         'id': 1,
-        'pin': pin,
+        'password': password,
         'created_at': DateTime.now().toIso8601String(),
       });
     } else {
       await DatabaseHelper.instance.updateSync(
         'app_settings',
         {
-          'pin': pin,
+          'password': password,
           'updated_at': DateTime.now().toIso8601String(),
         },
         where: 'id = 1',
@@ -96,15 +111,18 @@ class UserDao {
   /// =========================
   /// LOGIN
   /// =========================
-  static Future<bool> login(String pin) async {
-    final savedPin = await getPin();
-    return savedPin != null && savedPin == pin;
+  static Future<bool> login(String password) async {
+    final savedPass = await getPassword();
+    return savedPass != null && savedPass == password;
   }
 
   /// =========================
   /// BIOMETRIC AUTH
   /// =========================
   static Future<bool> canCheckBiometrics() async {
+    // 🛡️ RESTRICT TO MOBILE ONLY
+    if (!(Platform.isAndroid || Platform.isIOS)) return false;
+
     try {
       final bool canAuthenticateWithBiometrics = await _auth.canCheckBiometrics;
       final bool isDeviceSupported = await _auth.isDeviceSupported();

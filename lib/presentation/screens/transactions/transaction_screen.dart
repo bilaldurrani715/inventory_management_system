@@ -14,7 +14,9 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 
-import '../../../data/daos/stockBatchDao.dart';
+import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
+import 'package:inventory_management_system/data/daos/business_dao.dart';
+
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -31,7 +33,8 @@ class TransactionScreen extends StatefulWidget {
 }
 
 class _TransactionScreenState extends State<TransactionScreen> {
-  static const int currentBusinessId = 1;
+  int currentBusinessId = 1;
+
 
   CashFlow flow = CashFlow.cashIn;
   PaymentType payment = PaymentType.cash;
@@ -77,6 +80,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   /* ========================= DATA ========================= */
 
   Future<void> _loadBaseData() async {
+    currentBusinessId = await BusinessDao.getFirstBusinessId();
     products = await ProductDao.getAll(businessId: currentBusinessId);
     await _loadParties();
 
@@ -821,20 +825,28 @@ class _TransactionScreenState extends State<TransactionScreen> {
               );
 
               if (result != null) {
-                row.productId = result['id'];
-                row.baseUnit = result['unit'];
+                setState(() {
+                  row.productId = result['id'];
+                  row.baseUnit = result['unit'] ?? 'KG';
 
-                row.supplierId = null;
-                row.batchId = null;
-                row.batches.clear();
+                  // Auto-fill price from product defaults
+                  row.price = (result['sale_price'] as num).toDouble();
+                  row.priceController.text = row.price > 0 ? row.price.toStringAsFixed(0) : '';
+
+                  row.supplierId = null;
+                  row.batchId = null;
+                  row.batches = [];
+                  row.suppliers = [];
+                });
 
                 if (flow == CashFlow.cashIn) {
-                  row.suppliers = await StockBatchDao.getSuppliersByProduct(
+                  final suppliers = await StockBatchDao.getSuppliersByProduct(
                     productId: row.productId!,
                   );
+                  setState(() {
+                    row.suppliers = suppliers;
+                  });
                 }
-
-                setState(() {});
               }
             },
             child: InputDecorator(
@@ -842,8 +854,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
               child: Text(
                 row.productId == null
                     ? 'Select Product'
-                    : products
-                    .firstWhere((p) => p['id'] == row.productId)['name'],
+                    : (products.firstWhere(
+                        (p) => p['id'] == row.productId,
+                        orElse: () => {'name': 'Unknown Product'},
+                      )['name'] ?? 'Unknown Product'),
               ),
             ),
           ),

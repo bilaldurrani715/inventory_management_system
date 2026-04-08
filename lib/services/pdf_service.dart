@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -6,12 +7,26 @@ import 'package:printing/printing.dart';
 class PdfService {
   PdfService._();
 
-
+  /// Helper to choose between Direct Print (Desktop) and Share (Mobile)
+  static Future<void> _handleOutput(pw.Document pdf, bool share, String fileName) async {
+    if (share || Platform.isAndroid || Platform.isIOS) {
+      await Printing.sharePdf(
+        bytes: await pdf.save(),
+        filename: '$fileName.pdf',
+      );
+    } else {
+      await Printing.layoutPdf(
+        onLayout: (format) async => pdf.save(),
+        name: fileName,
+      );
+    }
+  }
 
   static Future<void> generateInvoicePdf({
     required Map<String, dynamic> party,
     required Map<String, dynamic> invoice,
     required List<Map<String, dynamic>> items,
+    bool share = false,
   }) async {
     final pdf = pw.Document();
 
@@ -81,15 +96,13 @@ class PdfService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-    );
+    await _handleOutput(pdf, share, "Invoice_${invoice['bill_no']}");
   }
-
 
   static Future<void> generatePaymentPdf({
     required Map<String, dynamic> party,
     required Map<String, dynamic> payment,
+    bool share = false,
   }) async {
     final pdf = pw.Document();
 
@@ -170,11 +183,8 @@ class PdfService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-    );
+    await _handleOutput(pdf, share, "Receipt_${payment['id']}");
   }
-
 
   static Future<void> generateFullStatementPdf({
     required Map<String, dynamic> party,
@@ -182,6 +192,7 @@ class PdfService {
     required List<Map<String, dynamic>> payments,
     required double totalDebit,
     required double totalCredit,
+    bool share = false,
   }) async {
     final pdf = pw.Document();
 
@@ -260,10 +271,6 @@ class PdfService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-    );
+    await _handleOutput(pdf, share, "Statement_${party['name'].toString().replaceAll(' ', '_')}");
   }
 }
-
-

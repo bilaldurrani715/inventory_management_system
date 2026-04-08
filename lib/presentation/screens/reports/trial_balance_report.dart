@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
+import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:provider/provider.dart';
 
 import 'package:inventory_management_system/data/models/trial_balance_row.dart';
@@ -47,13 +48,31 @@ class TrialBalanceViewModel extends ChangeNotifier {
 
 /* ========================= SCREEN ========================= */
 
-class TrialBalanceReport extends StatelessWidget {
+class TrialBalanceReport extends StatefulWidget {
   const TrialBalanceReport({super.key});
+
+  @override
+  State<TrialBalanceReport> createState() => _TrialBalanceReportState();
+}
+
+class _TrialBalanceReportState extends State<TrialBalanceReport> {
+  int businessId = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    businessId = await BusinessDao.getFirstBusinessId();
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => TrialBalanceViewModel()..load(businessId: 1),
+      create: (_) => TrialBalanceViewModel()..load(businessId: businessId),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -100,29 +119,6 @@ class TrialBalanceReport extends StatelessWidget {
           );
         },
       ),
-    );
-  }
-}
-
-/* ========================= HEADER ========================= */
-
-class _Header extends StatelessWidget {
-  const _Header();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        const SizedBox(width: 8),
-        const Text(
-          'Trial Balance',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-        ),
-      ],
     );
   }
 }
@@ -202,7 +198,7 @@ class _TrialBalanceTable extends StatelessWidget {
               footerRows: [
                 DataRow(
                   color: WidgetStateProperty.all(
-                    scheme.primary.withOpacity(0.05),
+                    scheme.primary.withValues(alpha: 0.05),
                   ),
                   cells: [
                     DataCell(

@@ -193,7 +193,7 @@ class _SidebarState extends State<Sidebar> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: isActive ? const Color(0xFF1152D4).withOpacity(0.1) : null,
+        color: isActive ? const Color(0xFF1152D4).withValues(alpha: 0.1) : null,
         borderRadius: BorderRadius.circular(8),
       ),
       child: ListTile(
@@ -263,10 +263,10 @@ class _CloudStatusWidget extends StatelessWidget {
                     label = 'Sync Error';
                     break;
                   case SyncState.idle:
-                  default:
                     color = Colors.green;
                     icon = Icons.cloud_done_outlined;
                     label = 'Cloud Backed Up';
+                    break;
                 }
 
                 return Container(
@@ -294,7 +294,7 @@ class _CloudStatusWidget extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
-                                color: color.withOpacity(0.8),
+                                color: color.withValues(alpha: 0.8),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -308,7 +308,7 @@ class _CloudStatusWidget extends StatelessWidget {
                           borderRadius: BorderRadius.circular(4),
                           child: LinearProgressIndicator(
                             value: progress,
-                            backgroundColor: Colors.blue.withOpacity(0.1),
+                            backgroundColor: Colors.blue.withValues(alpha: 0.1),
                             valueColor: const AlwaysStoppedAnimation(Colors.blue),
                             minHeight: 4,
                           ),

@@ -104,36 +104,6 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
    * RELEASE FLOW
    * ========================= */
 
-  Future<void> _confirmRelease(int txId) async {
-    final ok = await AppConfirmDialog.show(
-      context: context,
-      title: 'Release Product',
-      message:
-      'Are you sure you want to release this reserved sale?\n\n'
-          'This will mark the sale as completed.',
-      confirmText: 'Release',
-      icon: Icons.inventory,
-      confirmColor: null,
-    );
-
-    if (!ok) return;
-
-    if (ok != true) return;
-
-    setState(() => releasing = true);
-
-    try {
-      await TransactionDao.releaseReservedSale(txId);
-      await _loadReservedSales();
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Product released successfully')),
-      );
-    } finally {
-      if (mounted) setState(() => releasing = false);
-    }
-  }
 
   Future<void> _handleReleaseFlow(int txId) async {
     final data = await TransactionDao.getTransactionWithItems(txId);
@@ -563,8 +533,6 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
 
   Widget _row(String label, String value) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(

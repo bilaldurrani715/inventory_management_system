@@ -49,6 +49,11 @@ dependencies:
   app_links: ^6.3.2
   flutter_secure_storage: ^9.2.2 # added for hardware-backed PIN security
   local_auth: ^2.3.0 # added for biometric authentication
+  workmanager:
+    git:
+      url: https://github.com/fluttercommunity/flutter_workmanager.git
+      path: workmanager
+      ref: main
 
   sqflite_common: any
   path: any

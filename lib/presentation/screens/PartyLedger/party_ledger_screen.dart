@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
-import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/dialogs/app_confirm_dialog.dart';
-import 'package:inventory_management_system/presentation/widgets/dialogs/app_pin_dialog.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_password_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:intl/intl.dart';
 
 class PartyLedgerScreen extends StatefulWidget {
@@ -160,6 +160,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 party = freshParty;
               }
 
+              if (!mounted) return;
               Navigator.pop(context);
 
               loading = true;
@@ -173,8 +174,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
-    final ok = await AppPinDialog.confirm(context);
+    final ok = await AppPasswordDialog.confirm(context);
     if (!ok) return;
+
+    if (!mounted) return;
 
     try {
       await TransactionService.deleteTransaction(transactionId);
@@ -189,6 +192,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       setState(() => loading = true);
       await _load();
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString().replaceFirst('Exception: ', '')),
@@ -354,6 +358,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
                       icon: const Icon(Icons.edit, size: 20),
                       onPressed: _showEditPartyDialog,
+                    ),
+                    IconButton(
+                      tooltip: 'Share Statement',
+                      icon: const Icon(Icons.share, size: 20, color: Color(0xFF1152D4)),
+                      onPressed: () async {
+                        final data = await PartyDao.ledgerDetailed(party!['id']);
+                        final summary = await PartyDao.partySummaryByItems(party!['id']);
+                        
+                        await PdfService.generateFullStatementPdf(
+                          party: party!,
+                          invoices: data['products']!,
+                          payments: data['cash']!,
+                          totalDebit: summary['total']!,
+                          totalCredit: summary['cash']!,
+                          share: true,
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -532,7 +553,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       ? IconButton(
                           icon: const Icon(Icons.delete, color: Colors.red),
                           onPressed: () async {
-                            final ok = await AppPinDialog.confirm(context);
+                            final ok = await AppPasswordDialog.confirm(context);
                             if (!ok) return;
                             await _deleteSingleCashEntry(r['id'] as int);
                           },
@@ -610,7 +631,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                   icon: const Icon(Icons.delete, color: Colors.red),
                                   tooltip: 'Delete entry',
                                   onPressed: () async {
-                                    final ok = await AppPinDialog.confirm(context);
+                                    final ok = await AppPasswordDialog.confirm(context);
                                     if (!ok) return;
                                     await _deleteSingleCashEntry(transactionId);
                                   },
@@ -707,11 +728,27 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                               'Container: ${b['container_no'] ?? '-'}',
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            subtitle: Text(
-                              'Qty: $purchased | Sold: $sold | Rem: $remaining\n'
-                              'Rate: Rs ${formatRate(rate)} | '
-                              'Date: ${formatDateTime(b['received_at'] as String)}',
-                              style: const TextStyle(fontSize: 12),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Qty: $purchased | Sold: $sold | Rem: $remaining',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                Text(
+                                  'Rate: Rs ${formatRate(rate)} | Date: ${formatDateTime(b['received_at'] as String)}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                if ((b['labour_charge'] ?? 0) > 0 || (b['transport_charge'] ?? 0) > 0)
+                                  Text(
+                                    'Labour: Rs ${(b['labour_charge'] ?? 0).toStringAsFixed(0)} | Transport: Rs ${(b['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w500),
+                                  ),
+                                Text(
+                                  'Bill Total: Rs ${(b['bill_total'] ?? (purchased * rate)).toStringAsFixed(0)}',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                                ),
+                              ],
                             ),
                             trailing: IconButton(
                               icon: const Icon(Icons.edit, size: 20),
@@ -777,7 +814,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Item: Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                      if ((r['labour_charge'] ?? 0) > 0 || (r['transport_charge'] ?? 0) > 0)
+                        Text(
+                          'L: Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)} | T: Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                          style: const TextStyle(fontSize: 10, color: Colors.blueGrey),
+                        ),
+                      Text('Bill Total: Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       Text('Bill: ${r['bill_no'] ?? '-'}', style: const TextStyle(fontSize: 10)),
                     ],
                   ),
@@ -797,7 +840,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               DataColumn(label: Text('BILL')),
               DataColumn(label: Text('SOLD QTY')),
               DataColumn(label: Text('UNIT PRICE')),
-              DataColumn(label: Text('TOTAL')),
+              DataColumn(label: Text('ITEM TOTAL')),
+              DataColumn(label: Text('LABOUR')),
+              DataColumn(label: Text('TRANSPORT')),
+              DataColumn(label: Text('BILL TOTAL')),
               DataColumn(label: Text('ACTION')),
             ],
             buildRow: (r) {
@@ -812,7 +858,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   DataCell(Text(r['bill_no'] != null ? '${r['bill_no']}' : '-')),
                   DataCell(Text(qty.toStringAsFixed(2))),
                   DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
-                  DataCell(Text('Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                  DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold))),
                   DataCell(
                     Row(
                       children: [

@@ -77,7 +77,7 @@ class StockBatchDao {
 
     return executor.query(
       'stock_batches',
-      where: 'product_id = ? AND remaining_qty > 0',
+      where: 'product_id = ? AND remaining_qty > 0 AND is_deleted = 0',
       whereArgs: [productId],
       orderBy: 'received_at ASC',
     );
@@ -154,7 +154,7 @@ class StockBatchDao {
     final result = await executor.rawQuery('''
     SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
     FROM stock_batches
-    WHERE product_id = ?
+    WHERE product_id = ? AND is_deleted = 0
   ''', [productId]);
 
     return (result.first['stock'] as num).toDouble();
@@ -194,7 +194,7 @@ class StockBatchDao {
     SELECT DISTINCT p.id, p.name
     FROM stock_batches sb
     JOIN parties p ON p.id = sb.supplier_id
-    WHERE sb.product_id = ? AND sb.remaining_qty > 0
+    WHERE sb.product_id = ? AND sb.remaining_qty > 0 AND sb.is_deleted = 0
   ''', [productId]);
   }
 
@@ -207,7 +207,7 @@ class StockBatchDao {
 
     return executor.query(
       'stock_batches',
-      where: 'product_id = ? AND supplier_id = ? AND remaining_qty > 0',
+      where: 'product_id = ? AND supplier_id = ? AND remaining_qty > 0 AND is_deleted = 0',
       whereArgs: [productId, supplierId],
       orderBy: 'received_at ASC',
     );

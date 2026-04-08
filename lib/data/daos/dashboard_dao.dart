@@ -172,6 +172,7 @@ class DashboardDao {
       ti.quantity             AS quantity,
       ti.base_quantity        AS base_quantity,
       ti.sale_unit            AS sale_unit,
+      ti.base_unit            AS base_unit,
       ti.price                AS price,
 
       sb.container_no         AS container_no,
@@ -225,7 +226,9 @@ class DashboardDao {
       ti.id                   AS item_id,
       p.name                  AS product_name,
       ti.quantity             AS quantity,
+      ti.base_quantity        AS base_quantity,
       ti.sale_unit            AS sale_unit,
+      ti.base_unit            AS base_unit,
       ti.price                AS price,
 
       sb.container_no         AS container_no,
@@ -442,5 +445,28 @@ class DashboardDao {
     ORDER BY display_date DESC, t.id DESC
     LIMIT 30
   ''');
+  }
+
+  /// ===============================
+  /// DAILY SALES (CHART DATA)
+  /// ===============================
+  static Future<List<Map<String, dynamic>>> getDailySales({int days = 7}) async {
+    final db = await DatabaseHelper.instance.database;
+    final now = DateTime.now();
+    final startDate = DateTime(now.year, now.month, now.day).subtract(Duration(days: days - 1));
+
+    final res = await db.rawQuery('''
+      SELECT 
+        DATE(created_at) as date,
+        ROUND(SUM(total), 4) as total
+      FROM transactions
+      WHERE type = 'sale' 
+        AND is_deleted = 0
+        AND created_at >= ?
+      GROUP BY DATE(created_at)
+      ORDER BY date ASC
+    ''', [startDate.toIso8601String()]);
+
+    return res;
   }
 }

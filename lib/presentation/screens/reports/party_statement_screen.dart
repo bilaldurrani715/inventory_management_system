@@ -21,7 +21,6 @@ class PartyStatementScreen extends StatefulWidget {
 class _PartyStatementScreenState extends State<PartyStatementScreen>
     with SingleTickerProviderStateMixin {
   final PartyDao _partyDao = PartyDao();
-  final TransactionDao _transactionDao = TransactionDao();
 
   late TabController _tabController;
 
@@ -58,6 +57,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       _filteredParties = data;
     });
   }
+
   String formatDateTime(String isoString) {
     final dateTime = DateTime.parse(isoString);
 
@@ -86,7 +86,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
     double totalPaidAmount = 0;
     double runningBalance = 0;
 
-    final rawEntries = await _transactionDao.fetchPartyLedger(
+    final rawEntries = await TransactionDao.fetchPartyLedger(
       partyId: partyId,
       partyType: partyType,
     );
@@ -100,11 +100,10 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
     for (final row in entries) {
       final entry = Map<String, dynamic>.from(row);
 
-      final amount =
-          (entry['total'] as num?)?.toDouble() ?? 0.0;
+      final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
 
       if (entry['entry_type'] == 'transaction') {
-        final items = await _transactionDao
+        final items = await TransactionDao
             .fetchInvoiceItemsFromBatch(entry['id'] as int);
 
         entry['items'] = items;
@@ -113,8 +112,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         totalInvoiceAmount += amount;
 
         runningBalance += amount;
-      }
-      else {
+      } else {
         payments.add(entry);
         totalPaidAmount += amount;
 
@@ -195,34 +193,34 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           ],
                         ),
                       ),
-                    
                     if (isMobile && _selectedParty == null)
-                       Padding(
-                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                         child: Row(
-                           children: [
-                             Expanded(
-                               child: AppButton(
-                                 text: 'Customers',
-                                 variant: AppButtonVariant.outline,
-                                 onPressed: () => _filterByType('customer'),
-                               ),
-                             ),
-                             const SizedBox(width: 8),
-                             Expanded(
-                               child: AppButton(
-                                 text: 'Suppliers',
-                                 variant: AppButtonVariant.outline,
-                                 onPressed: () => _filterByType('supplier'),
-                               ),
-                             ),
-                           ],
-                         ),
-                       ),
-
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: AppButton(
+                                text: 'Customers',
+                                variant: AppButtonVariant.outline,
+                                onPressed: () => _filterByType('customer'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: AppButton(
+                                text: 'Suppliers',
+                                variant: AppButtonVariant.outline,
+                                onPressed: () => _filterByType('supplier'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     Expanded(
                       child: isMobile
-                          ? (_selectedParty == null ? _buildPartyList(width) : _buildStatementView(width))
+                          ? (_selectedParty == null
+                              ? _buildPartyList(width)
+                              : _buildStatementView(width))
                           : Row(
                               children: [
                                 SizedBox(
@@ -232,7 +230,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                 const VerticalDivider(width: 1),
                                 Expanded(
                                   child: _selectedParty == null
-                                      ? const Center(child: Text("Select a party to view statement"))
+                                      ? const Center(
+                                          child: Text("Select a party to view statement"))
                                       : _buildStatementView(width - 280),
                                 ),
                               ],
@@ -276,7 +275,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
               final isSelected = _selectedParty?['id'] == party['id'];
 
               return ListTile(
-                title: Text(party['name'], style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                title: Text(party['name'],
+                    style: TextStyle(
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                 subtitle: Text(party['type'] == 'customer' ? "Customer" : "Supplier"),
                 selected: isSelected,
                 selectedTileColor: const Color(0xFF1152D4).withOpacity(0.05),
@@ -342,7 +343,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Total Amount', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                    Text('Rs ${totalDebit.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('Rs ${totalDebit.toStringAsFixed(0)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   ],
                 ),
               ),
@@ -351,7 +353,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Text('Paid', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                    Text('Rs ${totalCredit.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green)),
+                    Text('Rs ${totalCredit.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green)),
                   ],
                 ),
               ),
@@ -360,10 +364,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text('Balance', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                    Text('Rs ${(totalDebit - totalCredit).toStringAsFixed(0)}', 
+                    Text(
+                      'Rs ${(totalDebit - totalCredit).toStringAsFixed(0)}',
                       style: TextStyle(
-                        fontWeight: FontWeight.bold, 
-                        fontSize: 16, 
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                         color: (totalDebit - totalCredit) > 0 ? Colors.red : Colors.blue,
                       ),
                     ),
@@ -373,21 +378,42 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
             ],
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: AppButton(
-              text: "Download Statement PDF",
-              icon: Icons.picture_as_pdf,
-              onPressed: () {
-                PdfService.generateFullStatementPdf(
-                  party: _selectedParty!,
-                  invoices: _invoices,
-                  payments: _payments,
-                  totalDebit: totalDebit,
-                  totalCredit: totalCredit,
-                );
-              },
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: "Download PDF",
+                  icon: Icons.picture_as_pdf,
+                  onPressed: () {
+                    PdfService.generateFullStatementPdf(
+                      party: _selectedParty!,
+                      invoices: _invoices,
+                      payments: _payments,
+                      totalDebit: totalDebit,
+                      totalCredit: totalCredit,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton(
+                  text: "Share",
+                  icon: Icons.share,
+                  variant: AppButtonVariant.outline,
+                  onPressed: () {
+                    PdfService.generateFullStatementPdf(
+                      party: _selectedParty!,
+                      invoices: _invoices,
+                      payments: _payments,
+                      totalDebit: totalDebit,
+                      totalCredit: totalCredit,
+                      share: true,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -404,15 +430,17 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ExpansionTile(
-            title: Text("Invoice #${tx['bill_no'] ?? '-'}", style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text("Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: Rs ${tx['total']}"),
+            title: Text("Invoice #${tx['bill_no'] ?? '-'}",
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(
+                "Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: Rs ${tx['total']}"),
             children: [
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   children: [
                     FutureBuilder(
-                      future: _transactionDao.fetchBillItems(tx['id']),
+                      future: TransactionDao.fetchBillItems(tx['id']),
                       builder: (context, snapshot) {
                         if (!snapshot.hasData) return const LinearProgressIndicator();
 
@@ -426,7 +454,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                               final bUnit = item['base_unit']?.toString() ?? '';
                               final sUnit = item['sale_unit']?.toString() ?? '';
                               final hasConv = qty != bQty;
-                              
+
                               return Container(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                 child: Column(
@@ -435,8 +463,12 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(item['product_name'], style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                                        Text('Rs ${(qty * price).toStringAsFixed(0)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                                        Text(item['product_name'],
+                                            style: const TextStyle(
+                                                fontSize: 13, fontWeight: FontWeight.bold)),
+                                        Text('Rs ${(qty * price).toStringAsFixed(0)}',
+                                            style: const TextStyle(
+                                                fontSize: 13, fontWeight: FontWeight.bold)),
                                       ],
                                     ),
                                     Text(
@@ -466,10 +498,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             final sUnit = item['sale_unit']?.toString() ?? '';
                             final hasConv = qty != bQty;
                             final total = qty * price;
-                            
+
                             return DataRow(cells: [
                               DataCell(Text(item['product_name'])),
-                              DataCell(Text('${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}')),
+                              DataCell(Text(
+                                  '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}')),
                               DataCell(Text(price.toStringAsFixed(0))),
                               DataCell(Text(total.toStringAsFixed(0))),
                             ]);
@@ -481,14 +514,28 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        IconButton(
+                          onPressed: () async {
+                            final items = await TransactionDao.fetchBillItems(tx['id']);
+                            await PdfService.generateInvoicePdf(
+                              party: _selectedParty!,
+                              invoice: tx,
+                              items: items,
+                              share: true, // Trigger share sheet
+                            );
+                          },
+                          icon: const Icon(Icons.share, size: 16, color: Color(0xFF1152D4)),
+                          tooltip: "Share Invoice",
+                        ),
+                        const SizedBox(width: 8),
                         TextButton.icon(
                           onPressed: () async {
-                             final items = await _transactionDao.fetchBillItems(tx['id']);
-                             await PdfService.generateInvoicePdf(
-                               party: _selectedParty!,
-                               invoice: tx,
-                               items: items,
-                             );
+                            final items = await TransactionDao.fetchBillItems(tx['id']);
+                            await PdfService.generateInvoicePdf(
+                              party: _selectedParty!,
+                              invoice: tx,
+                              items: items,
+                            );
                           },
                           icon: const Icon(Icons.picture_as_pdf, size: 16),
                           label: const Text("Invoice PDF"),
@@ -517,23 +564,42 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ListTile(
-            title: Text("Payment: Rs ${pay['total']}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+            title: Text("Payment: Rs ${pay['total']}",
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("Date: ${formatDateTime((pay['payment_date'] ?? pay['created_at']) as String)}"),
+                Text(
+                    "Date: ${formatDateTime((pay['payment_date'] ?? pay['created_at']) as String)}"),
                 Text("Against Bill #${pay['bill_no'] ?? '-'}"),
-                if (isBank) Text("Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}"),
+                if (isBank)
+                  Text(
+                      "Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}"),
               ],
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.picture_as_pdf, color: Color(0xFF1152D4)),
-              onPressed: () {
-                PdfService.generatePaymentPdf(
-                  party: _selectedParty!,
-                  payment: pay,
-                );
-              },
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.share, color: Color(0xFF1152D4)),
+                  onPressed: () {
+                    PdfService.generatePaymentPdf(
+                      party: _selectedParty!,
+                      payment: pay,
+                      share: true,
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.picture_as_pdf, color: Color(0xFF1152D4)),
+                  onPressed: () {
+                    PdfService.generatePaymentPdf(
+                      party: _selectedParty!,
+                      payment: pay,
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         );

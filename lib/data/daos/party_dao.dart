@@ -73,21 +73,24 @@ class PartyDao {
     // -------------------------
     final products = await db.rawQuery(
       '''
-  SELECT
-    ti.id AS transaction_item_id,
-    ti.product_id,
-    t.id AS transaction_id,
-    t.type,
-    t.bill_no,
-    t.created_at,
-    ti.quantity,
-    ti.price,
-    p.name AS product_name
-  FROM transactions t
-  JOIN transaction_items ti ON ti.transaction_id = t.id
-  JOIN products p ON p.id = ti.product_id
-  WHERE t.party_id = ? AND t.is_deleted = 0 AND ti.is_deleted = 0
-  ORDER BY t.created_at DESC
+    SELECT
+      ti.id AS transaction_item_id,
+      ti.product_id,
+      t.id AS transaction_id,
+      t.type,
+      t.bill_no,
+      t.created_at,
+      ti.quantity,
+      ti.price,
+      p.name AS product_name,
+      t.total AS bill_total,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'labour') AS labour_charge,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'transport') AS transport_charge
+    FROM transactions t
+    JOIN transaction_items ti ON ti.transaction_id = t.id
+    JOIN products p ON p.id = ti.product_id
+    WHERE t.party_id = ? AND t.is_deleted = 0 AND ti.is_deleted = 0
+    ORDER BY t.created_at DESC
 ''',
       [partyId],
     );
@@ -270,17 +273,17 @@ ORDER BY c.created_at DESC
       (sb.received_qty - sb.remaining_qty) AS sold,
       sb.remaining_qty AS remaining,
       sb.purchase_rate,
-      t.bill_no AS container_no
-
+      t.bill_no AS container_no,
+      t.total AS bill_total,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'labour') AS labour_charge,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'transport') AS transport_charge
     FROM stock_batches sb
     JOIN transactions t 
       ON t.id = sb.source_transaction_id
-
     WHERE sb.supplier_id = ?
       AND sb.product_id = ?
       AND sb.is_deleted = 0
       AND t.is_deleted = 0
-
     ORDER BY sb.received_at ASC
   ''',
       [supplierId, productId],
@@ -686,13 +689,11 @@ ORDER BY c.created_at DESC
     // TOTAL BUSINESS (SALE / PURCHASE) — ITEM BASED
     final totalRes = await db.rawQuery(
       '''
-    SELECT ROUND(IFNULL(SUM(ti.quantity * ti.price), 0), 4) AS total
-    FROM transaction_items ti
-    JOIN transactions t ON t.id = ti.transaction_id
-    WHERE t.party_id = ?
-      AND t.type IN ('sale','purchase')
-      AND t.is_deleted = 0
-      AND ti.is_deleted = 0
+    SELECT ROUND(IFNULL(SUM(total), 0), 4) AS total
+    FROM transactions
+    WHERE party_id = ?
+      AND type IN ('sale','purchase')
+      AND is_deleted = 0
   ''',
       [partyId],
     );

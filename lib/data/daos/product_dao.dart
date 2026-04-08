@@ -51,12 +51,17 @@ class ProductDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.query(
-      'products',
-      where: 'business_id = ?',
-      whereArgs: [businessId],
-      orderBy: 'name',
-    );
+    return db.rawQuery('''
+      SELECT 
+        p.*,
+        (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
+         FROM stock_batches sb 
+         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
+      FROM products p
+      WHERE (p.business_id = ? OR p.business_id IS NULL) 
+        AND p.is_deleted = 0
+      ORDER BY p.name
+    ''', [businessId]);
   }
 
   /// ==============================
@@ -73,11 +78,12 @@ class ProductDao {
         p.name,
         p.unit,
         p.sale_price,
-        ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) AS stock
+        (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
+         FROM stock_batches sb 
+         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
       FROM products p
-      LEFT JOIN stock_batches sb ON sb.product_id = p.id
-      WHERE p.business_id = ?
-      GROUP BY p.id
+      WHERE (p.business_id = ? OR p.business_id IS NULL)
+        AND p.is_deleted = 0
       ORDER BY p.name
     ''', [businessId]);
   }

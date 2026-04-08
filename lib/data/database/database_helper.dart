@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 9;
+  static const int _dbVersion = 11;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -44,10 +44,21 @@ class DatabaseHelper {
    * SYNC HELPERS
    * ========================================================= */
 
+  static double _roundValue(double value) =>
+      double.parse(value.toStringAsFixed(4));
+
   Future<int> insertSync(String table, Map<String, dynamic> values,
       {DatabaseExecutor? executor}) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
+
+    // 🔢 ENFORCE 4-DECIMAL PRECISION
+    map.forEach((key, value) {
+      if (value is double) {
+        map[key] = _roundValue(value);
+      }
+    });
+
     map['uuid'] ??= _uuid.v4();
     map['is_synced'] = 0;
     map['is_deleted'] ??= 0;
@@ -59,6 +70,14 @@ class DatabaseHelper {
       {String? where, List<Object?>? whereArgs, DatabaseExecutor? executor}) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
+
+    // 🔢 ENFORCE 4-DECIMAL PRECISION
+    map.forEach((key, value) {
+      if (value is double) {
+        map[key] = _roundValue(value);
+      }
+    });
+
     map['is_synced'] = 0;
     map['updated_at'] = DateTime.now().toIso8601String();
     return db.update(table, map, where: where, whereArgs: whereArgs);
@@ -109,8 +128,17 @@ class DatabaseHelper {
       for (final table in tables) {
         await txn.delete(table);
       }
+      
+      // 🔥 RESET AUTOINCREMENT: Clear the sequence table so the business ID starts at 1 again.
+      // This is crucial for UI screens that hardcode businessId: 1.
+      try {
+        await txn.delete('sqlite_sequence');
+      } catch (e) {
+        // Table might not exist yet
+      }
     });
   }
+
 
   /* =========================================================
    * CREATE DATABASE (FRESH INSTALL)
@@ -266,7 +294,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE app_settings (
         id INTEGER PRIMARY KEY,
-        pin TEXT,
+        password TEXT,
         created_at TEXT,
         last_sync_time TEXT,
         $_syncColumns
@@ -403,27 +431,11 @@ class DatabaseHelper {
   Future<void> _insertDefaults(Database db) async {
     final now = DateTime.now().toIso8601String();
 
-    await db.insert('users', {
-      'phone': '0000000000',
-      'name': 'Admin',
-      'created_at': now,
-      'uuid': _uuid.v4(),
-      'updated_at': now,
-      'is_synced': 0,
-    });
-
-    await db.insert('businesses', {
-      'user_id': 1,
-      'name': 'My Business',
-      'created_at': now,
-      'uuid': _uuid.v4(),
-      'updated_at': now,
-      'is_synced': 0,
-    });
-
+    // 💿 ONLY insert the settings record with a NULL password initially.
+    // Business and User will be created manually by the user during the setup flow.
     await db.insert('app_settings', {
       'id': 1,
-      'pin': null,
+      'password': null,
       'created_at': now,
       'uuid': _uuid.v4(),
       'updated_at': now,
@@ -431,12 +443,20 @@ class DatabaseHelper {
     });
   }
 
+  /// 🏢 Checks if at least one business exists. 
+  /// Used to determine if the app needs to go into setup mode.
+  Future<bool> hasBusiness() async {
+    final db = await database;
+    final res = await db.query('businesses', limit: 1);
+    return res.isNotEmpty;
+  }
+
+
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
 
     /// Client will upgrade from version 1 → 2
     if (oldVersion < 2) {
-      print('oldversion $oldVersion is start');
       await db.transaction((txn) async {
 
         /// 1️⃣ Add new column
@@ -454,9 +474,6 @@ class DatabaseHelper {
 
           final transactionId = cash['transaction_id'];
           final createdAt = cash['created_at'];
-          print('Transection is is: $transactionId');
-          print('Transection crated date is is: $createdAt');
-
 
           if (transactionId == null || createdAt == null) continue;
 
@@ -577,8 +594,8 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 5) {
-      await db.execute('ALTER TABLE cash_entries ADD COLUMN source TEXT DEFAULT "bill"');
-      await db.execute('ALTER TABLE payment_details ADD COLUMN source TEXT DEFAULT "bill"');
+      await _addColumnIfMissing(db, 'cash_entries', 'source', 'TEXT DEFAULT "bill"');
+      await _addColumnIfMissing(db, 'payment_details', 'source', 'TEXT DEFAULT "bill"');
     }
 
     if (oldVersion < 6) {
@@ -590,8 +607,8 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 8) {
-      await db.execute('ALTER TABLE transaction_items ADD COLUMN unit_length REAL DEFAULT 1.0');
-      await db.execute('ALTER TABLE transaction_items ADD COLUMN weight_per_unit REAL DEFAULT 1.0');
+      await _addColumnIfMissing(db, 'transaction_items', 'unit_length', 'REAL DEFAULT 1.0');
+      await _addColumnIfMissing(db, 'transaction_items', 'weight_per_unit', 'REAL DEFAULT 1.0');
     }
 
     if (oldVersion < 9) {
@@ -630,6 +647,19 @@ class DatabaseHelper {
         )
       ''');
     }
+
+    if (oldVersion < 10) {
+      await _repairDataPrecision(db);
+    }
+
+    if (oldVersion < 11) {
+      // 🚀 Rename pin to password in app_settings
+      await _addColumnIfMissing(db, 'app_settings', 'password', 'TEXT');
+      final cols = await _getTableColumns(db, 'app_settings');
+      if (cols.contains('pin')) {
+        await db.execute('UPDATE app_settings SET password = pin WHERE pin IS NOT NULL');
+      }
+    }
   }
 
   Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
@@ -648,12 +678,9 @@ class DatabaseHelper {
       'devices', 'cash_ledger', 'direct_sales', 'transaction_charges'
     ];
 
-    print('Starting UUID healing for ${tables.length} tables...');
-
     for (final table in tables) {
       try {
         final rows = await db.query(table, columns: ['id', 'uuid']);
-        int fixedCount = 0;
         
         for (final row in rows) {
           final id = row['id'];
@@ -670,18 +697,12 @@ class DatabaseHelper {
               where: 'id = ?',
               whereArgs: [id],
             );
-            fixedCount++;
           }
-        }
-        if (fixedCount > 0) {
-          print('Healed $fixedCount rows in table: $table');
         }
       } catch (e) {
         // Table might not exist yet if it was added in a later version
-        print('Skipping healing for $table: ${e.toString()}');
       }
     }
-    print('UUID healing complete.');
   }
 
   Future<void> _repairDataPrecision(Database db) async {
@@ -689,18 +710,40 @@ class DatabaseHelper {
     
     final tablesAndCols = {
       'parties': ['balance'],
-      'products': ['stock', 'reserved_qty'],
+      'products': [
+        'stock',
+        'reserved_qty',
+        'sale_price',
+        'cost_price'
+      ],
       'transactions': ['total'],
-      'transaction_items': ['quantity', 'base_quantity', 'price'],
+      'transaction_items': [
+        'quantity',
+        'base_quantity',
+        'price',
+        'unit_length',
+        'weight_per_unit'
+      ],
       'cash_entries': ['amount'],
-      'stock_batches': ['received_qty', 'remaining_qty', 'purchase_rate'],
+      'stock_batches': [
+        'received_qty',
+        'remaining_qty',
+        'purchase_rate'
+      ],
       'journal_lines': ['debit', 'credit'],
       'cash_ledger': ['amount'],
-      'direct_sales': ['quantity', 'buy_price', 'sale_price', 'total_buy', 'total_sale', 'profit'],
+      'direct_sales': [
+        'buy_price',
+        'sale_price',
+        'total_buy',
+        'total_sale',
+        'profit'
+      ],
       'transaction_charges': ['amount'],
+      'expenses': ['amount'],
+      'product_units': ['conversion_factor'],
+      'stock_transactions': ['quantity'],
     };
-
-    print('Starting Data Precision Repair...');
 
     for (final entry in tablesAndCols.entries) {
       final table = entry.key;
@@ -709,23 +752,18 @@ class DatabaseHelper {
       for (final col in columns) {
         try {
           // Only update if rounding actually changes the value (beyond float noise)
-          final updated = await db.rawUpdate('''
+          await db.rawUpdate('''
             UPDATE $table 
             SET $col = ROUND($col, 4),
                 is_synced = 0,
                 updated_at = ?
             WHERE ABS($col - ROUND($col, 4)) > 0.000001
           ''', [now]);
-          
-          if (updated > 0) {
-            print('Repaired $updated rows in $table.$col');
-          }
         } catch (e) {
-          print('Error repairing $table.$col: ${e.toString()}');
+          // Ignore errors
         }
       }
     }
-    print('Data Precision Repair complete.');
   }
 
   Future<List<String>> _getTableColumns(Database db, String table) async {

@@ -5,6 +5,7 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:uuid/uuid.dart';
 
 enum AuthMode { login, selecting, createNew, restore }
 
@@ -16,7 +17,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final pinCtrl = TextEditingController();
+  final passCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
 
   AuthMode mode = AuthMode.login;
@@ -26,23 +27,39 @@ class _LoginScreenState extends State<LoginScreen> {
   String? error;
 
   @override
+  void dispose() {
+    passCtrl.dispose();
+    confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
     _checkAccount();
   }
 
   Future<void> _checkAccount() async {
-    final hasAccount = await UserDao.hasPin();
-    mode = hasAccount ? AuthMode.login : AuthMode.selecting;
-    
-    if (mode == AuthMode.login) {
+    final hasPass = await UserDao.hasPassword();
+    final hasBus = await DatabaseHelper.instance.hasBusiness();
+
+    if (mounted) {
+      setState(() {
+        // 🔥 If no password OR no business → Setup mode
+        mode = (hasPass && hasBus) ? AuthMode.login : AuthMode.selecting;
+      });
+    }
+
+    if (hasPass && hasBus) {
       canBiometric = await UserDao.canCheckBiometrics();
-      if (canBiometric) {
+      if (canBiometric && mounted) {
         _handleBiometric();
       }
     }
     
-    setState(() => loading = false);
+    if (mounted) {
+      setState(() => loading = false);
+    }
   }
 
   Future<void> _handleBiometric() async {
@@ -53,26 +70,53 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    final pin = pinCtrl.text.trim();
+    final pass = passCtrl.text.trim();
     final confirm = confirmCtrl.text.trim();
 
-    if (pin.length != 4) {
-      setState(() => error = 'Enter 4-digit PIN');
+    if (pass.isEmpty) {
+      setState(() => error = 'Please enter a password');
       return;
     }
 
     if (mode == AuthMode.createNew) {
-      if (pin != confirm) {
-        setState(() => error = 'PIN does not match');
+      if (pass != confirm) {
+        setState(() => error = 'Passwords do not match');
         return;
       }
-      await UserDao.savePin(pin);
+      setState(() => isSyncing = true); // Using as saving state
+      
+      await UserDao.savePassword(pass);
+
+      // 🔥 CREATE INITIAL ADMIN AND BUSINESS DATA HERE (Delayed from DatabaseHelper)
+      final db = await DatabaseHelper.instance.database;
+      final now = DateTime.now().toIso8601String();
+      
+      await db.insert('users', {
+        'id': 1,
+        'phone': '0000000000',
+        'name': 'Admin',
+        'created_at': now,
+        'uuid': const Uuid().v4(),
+        'updated_at': now,
+        'is_synced': 0,
+      });
+
+      await db.insert('businesses', {
+        'id': 1,
+        'user_id': 1,
+        'name': 'My Business',
+        'created_at': now,
+        'uuid': const Uuid().v4(),
+        'updated_at': now,
+        'is_synced': 0,
+      });
+
       if (!mounted) return;
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     } else if (mode == AuthMode.login) {
-      final ok = await UserDao.login(pin);
+      final ok = await UserDao.login(pass);
       if (!ok) {
-        setState(() => error = 'Invalid PIN');
+        setState(() => error = 'Invalid Password');
         return;
       }
       if (!mounted) return;
@@ -80,16 +124,28 @@ class _LoginScreenState extends State<LoginScreen> {
     } else if (mode == AuthMode.restore) {
       setState(() => isSyncing = true);
       try {
-        final response = await Supabase.instance.client
-            .from('app_settings')
-            .select('pin')
-            .limit(1)
-            .maybeSingle();
+        late final String? remotePass;
+        int retries = 0;
+        bool success = false;
+        
+        while (retries < 3 && !success) {
+          try {
+            final response = await Supabase.instance.client
+                .from('app_settings')
+                .select('password')
+                .limit(1)
+                .maybeSingle();
+            remotePass = response?['password']?.toString();
+            success = true;
+          } catch (e) {
+            retries++;
+            if (retries >= 3) rethrow;
+            await Future.delayed(Duration(milliseconds: 500 * retries));
+          }
+        }
 
-        final remotePin = response?['pin']?.toString();
-
-        if (remotePin == pin) {
-          await UserDao.savePin(pin);
+        if (remotePass == pass) {
+          await UserDao.savePassword(pass);
           
           // 🔥 Wipe default local tables before restore to prevent duplicates (e.g. My Business #1)
           await DatabaseHelper.instance.clearLocalDataExceptSettings();
@@ -101,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
         } else {
           setState(() {
-            error = remotePin == null ? 'No Cloud Database found' : 'Incorrect PIN for Cloud Database';
+            error = remotePass == null ? 'No Cloud Database found' : 'Incorrect Password for Cloud Database';
             isSyncing = false;
           });
         }
@@ -114,27 +170,23 @@ class _LoginScreenState extends State<LoginScreen> {
         debugPrint('Auth Error: $error');
       }
     }
-    
-    if (error != null && !isSyncing) {
-      debugPrint('Validation Error: $error');
-    }
   }
 
   String _getTitle() {
     switch (mode) {
-      case AuthMode.login: return 'Enter PIN';
+      case AuthMode.login: return 'Enter Password';
       case AuthMode.selecting: return 'Welcome';
-      case AuthMode.createNew: return 'Create PIN';
+      case AuthMode.createNew: return 'Create Password';
       case AuthMode.restore: return 'Restore Database';
     }
   }
 
   String _getSubtitle() {
     switch (mode) {
-      case AuthMode.login: return 'Enter your 4-digit PIN to login';
+      case AuthMode.login: return 'Enter your password to login';
       case AuthMode.selecting: return 'Would you like to restore an existing database or create a new one?';
-      case AuthMode.createNew: return 'Create a 4-digit PIN to secure your system';
-      case AuthMode.restore: return 'Enter your existing 4-digit PIN to restore your database from the Cloud';
+      case AuthMode.createNew: return 'Create a password to secure your system';
+      case AuthMode.restore: return 'Enter your existing password to restore your database from the Cloud';
     }
   }
 
@@ -215,12 +267,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ] else ...[
                   TextField(
-                    controller: pinCtrl,
+                    controller: passCtrl,
                     obscureText: true,
-                    maxLength: 4,
-                    keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: '4-Digit PIN',
+                      labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock),
                       suffixIcon: (mode == AuthMode.login && canBiometric)
                           ? IconButton(
@@ -229,6 +279,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : null,
                     ),
+                    onSubmitted: (_) => _submit(),
                   ),
   
                   if (mode == AuthMode.createNew) ...[
@@ -236,12 +287,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: confirmCtrl,
                       obscureText: true,
-                      maxLength: 4,
-                      keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                        labelText: 'Confirm PIN',
+                        labelText: 'Confirm Password',
                         prefixIcon: Icon(Icons.lock_outline),
                       ),
+                      onSubmitted: (_) => _submit(),
                     ),
                   ],
   
@@ -276,7 +326,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Center(
                       child: TextButton(
                         onPressed: () {
-                          pinCtrl.clear();
+                          passCtrl.clear();
                           confirmCtrl.clear();
                           setState(() {
                             error = null;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/data/daos/business_dao.dart';
 
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -8,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= BREAKPOINTS ========================= */
 
@@ -36,17 +38,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
     super.initState();
     _loadProducts();
     _searchCtrl.addListener(_applyFilters);
+    
+    // 🔥 Listen for sync completion to refresh product data
+    CloudSyncService().syncFinishedTrigger.addListener(_loadProducts);
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadProducts);
     super.dispose();
   }
 
   Future<void> _loadProducts() async {
+    final businessId = await BusinessDao.getFirstBusinessId();
     final data = await ProductDao.getProductsWithStock(
-      businessId: 1
+      businessId: businessId
     );
     setState(() {
       _allProducts = data;

@@ -5,7 +5,7 @@ import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/services/account_service.dart';
 import 'package:inventory_management_system/services/journal_service.dart';
-import '../data/daos/stockBatchDao.dart';
+import '../data/daos/stock_batch_dao.dart';
 
 class TransactionService {
   TransactionService._();
@@ -70,6 +70,12 @@ class TransactionService {
             purchaseRate: item.price,
             sourceTransactionId: txId,
           );
+
+          // 🔥 PROMPT: Also update products.stock cached column
+          await txn.rawUpdate(
+            'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+            [item.baseQty, DateTime.now().toIso8601String(), item.productId],
+          );
         } else {
           if (batchId == null) throw Exception('Batch ID is required for sales');
           
@@ -78,6 +84,12 @@ class TransactionService {
             db: txn,
             batchId: batchId,
             quantityBaseUnit: item.baseQty,
+          );
+
+          // 🔥 PROMPT: Also update products.stock cached column
+          await txn.rawUpdate(
+            'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+            [item.baseQty, DateTime.now().toIso8601String(), item.productId],
           );
 
           // 📦 ALSO increment reserved_qty if it's a reservation
@@ -523,6 +535,12 @@ class TransactionService {
             WHERE id = ?
           ''',
               [restoreQty, DateTime.now().toIso8601String(), batchId],
+            );
+
+            // 🔥 PROMPT: Also update products.stock cached column
+            await txn.rawUpdate(
+              'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [restoreQty, DateTime.now().toIso8601String(), productId],
             );
 
             remainingToRestore -= restoreQty;

@@ -32,7 +32,7 @@ class TransactionDao {
   }
 
 
-  Future<List<Map<String, dynamic>>> fetchInvoiceItemsFromBatch(
+  static Future<List<Map<String, dynamic>>> fetchInvoiceItemsFromBatch(
       int transactionId) async {
 
     final db = await DatabaseHelper.instance.database;
@@ -99,7 +99,7 @@ class TransactionDao {
   }
 
 
-  Future<List<Map<String, dynamic>>> fetchBillItems(int transactionId) async {
+  static Future<List<Map<String, dynamic>>> fetchBillItems(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
 
     return await db.rawQuery('''
@@ -135,7 +135,7 @@ class TransactionDao {
     return result.first;
   }
 
-  Future<List<Map<String, dynamic>>> fetchPartyLedger({
+  static Future<List<Map<String, dynamic>>> fetchPartyLedger({
     required int partyId,
     required String partyType,
   }) async {
@@ -284,7 +284,7 @@ WHERE t.party_id = ?
     await executor.rawUpdate('''
     UPDATE products
     SET
-      reserved_qty = reserved_qty + ?,
+      reserved_qty = ROUND(reserved_qty + ?, 4),
       is_synced = 0,
       updated_at = ?
     WHERE id = ?
@@ -518,24 +518,15 @@ WHERE t.party_id = ?
         throw Exception('Invalid release quantity');
       }
 
-      // conversion factor must use ORIGINAL ratio
-      final double originalSaleQty =
-      originalBaseQty == 0
-          ? 0
-          : (originalBaseQty / remainingSaleQty) * remainingSaleQty;
-
-      final double factor = originalBaseQty /
-          (remainingSaleQty + (originalBaseQty - remainingSaleQty));
-
-      final double releaseBaseQty =
-          (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
-
       // 1️⃣ Reduce ONLY remaining quantity
       await txn.rawUpdate('''
       UPDATE transaction_items
       SET quantity = quantity - ?
       WHERE id = ?
     ''', [releaseQty, itemId]);
+
+      final double releaseBaseQty =
+          (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
 
       // 2️⃣ Reduce reserved stock
       await txn.rawUpdate('''
@@ -689,7 +680,7 @@ WHERE t.party_id = ?
         await txn.rawUpdate('''
         UPDATE products
         SET 
-          stock = stock + ?,
+          stock = ROUND(stock + ?, 4),
           is_synced = 0,
           updated_at = ?
         WHERE id = ?
