@@ -176,8 +176,8 @@ class DashboardDao {
       ti.price                AS price,
 
       sb.container_no         AS container_no,
-
-      COALESCE(pd_dates.payment_date, t.created_at) AS display_date
+      pd_dates.payment_date   AS payment_date,
+      COALESCE(t.transaction_date, pd_dates.payment_date, t.created_at) AS display_date
 
     FROM (
       SELECT * FROM transactions 
@@ -232,8 +232,8 @@ class DashboardDao {
       ti.price                AS price,
 
       sb.container_no         AS container_no,
-
-      COALESCE(pd.payment_date, t.created_at) AS display_date
+      pd.payment_date         AS payment_date,
+      COALESCE(t.transaction_date, pd.payment_date, t.created_at) AS display_date
 
     FROM (
       SELECT * FROM transactions 

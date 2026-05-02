@@ -86,7 +86,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     paymentType = tx['payment_type'] ?? 'cash';
 
-    paymentDate = DateTime.tryParse(tx['payment_date'] ?? '') ??
+    paymentDate = DateTime.tryParse(tx['transaction_date'] ?? tx['payment_date'] ?? '') ??
         DateTime.now();
 
     bankCtrl.text = tx['bank_name'] ?? '';
@@ -378,6 +378,71 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     super.dispose();
   }
 
+  Future<Map<String, dynamic>?> _searchDialog({
+    required String label,
+    required List<Map<String, dynamic>> items,
+    String nameField = 'name',
+  }) async {
+    final controller = TextEditingController();
+    List<Map<String, dynamic>> filtered = List.from(items);
+
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            void filter(String value) {
+              setDialog(() {
+                filtered = items.where((e) {
+                  final text =
+                  (e[nameField] ?? '').toString().toLowerCase();
+                  return text.contains(value.toLowerCase());
+                }).toList();
+              });
+            }
+
+            return AlertDialog(
+              title: Text('Search $label'),
+              content: SizedBox(
+                width: 420,
+                height: 450,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Type to search...',
+                      ),
+                      onChanged: filter,
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final item = filtered[i];
+
+                          return ListTile(
+                            title: Text(item[nameField]),
+                            onTap: () {
+                              Navigator.pop(context, item);
+                            },
+                          );
+                        },
+                      ),
+                    )
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   /* ================= UI ================= */
 
   @override
@@ -430,20 +495,63 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                  /// PARTY
-                  AppDropdown<int>(
-                    value: parties.any((p) => p['id'] == selectedPartyId) ? selectedPartyId : null,
-                    label: 'Party',
-                    items: parties
-                        .map(
-                          (p) => DropdownMenuItem<int>(
-                        value: p['id'],
-                        child: Text(p['name']),
+                  const SizedBox(height: 16),
+
+                  /// 📅 TRANSACTION DATE PICKER (TOP)
+                  InkWell(
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: paymentDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now(),
+                      );
+                      if (d != null) setState(() => paymentDate = d);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Transaction Date',
+                        prefixIcon: Icon(Icons.calendar_today),
                       ),
-                    )
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => selectedPartyId = v),
+                      child: Text(
+                        "${paymentDate.toIso8601String().split('T').first}",
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  /// PARTY
+                  InkWell(
+                    onTap: () async {
+                      final result = await _searchDialog(
+                        label: txType == 'sale' ? 'Customer' : 'Supplier',
+                        items: parties,
+                      );
+
+                      if (result != null) {
+                        setState(() => selectedPartyId = result['id']);
+                      }
+                    },
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: txType == 'sale' ? 'Customer' : 'Supplier',
+                      ),
+                      child: Text(
+                        selectedPartyId == null
+                            ? 'Select ${txType == 'sale' ? 'Customer' : 'Supplier'}'
+                            : (parties.firstWhere(
+                                (p) => p['id'] == selectedPartyId,
+                                orElse: () => {'name': ''},
+                              )['name'] ?? ''),
+                        style: TextStyle(
+                          color: selectedPartyId == null
+                              ? Colors.grey
+                              : Theme.of(context).textTheme.bodyMedium!.color,
+                        ),
+                      ),
+                    ),
                   ),
 
                   const SizedBox(height: 16),
@@ -588,34 +696,45 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           ),
 
           /// PRODUCT
-          AppDropdown<int>(
-            value: products.any((p) => p['id'] == row.productId) ? row.productId : null,
-            label: 'Product',
-            items: products
-                .map((p) => DropdownMenuItem<int>(
-              value: p['id'],
-              child: Text(p['name']),
-            ))
-                .toList(),
-            onChanged: (v) async {
-              row.productId = v;
-              row.supplierId = null;
-              row.batchId = null;
+          InkWell(
+            onTap: () async {
+              final result = await _searchDialog(
+                label: 'Product',
+                items: products,
+              );
 
-              row.suppliers.clear();
-              row.batches.clear();
+              if (result != null) {
+                final v = result['id'] as int?;
+                row.productId = v;
+                row.supplierId = null;
+                row.batchId = null;
 
-              /// SALE → load suppliers
-              if (txType == 'sale' && v != null) {
-                row.suppliers = List<Map<String, dynamic>>.from(
-                  await StockBatchDao.getSuppliersByProduct(
-                    productId: v,
-                  ),
-                );
+                row.suppliers.clear();
+                row.batches.clear();
+
+                /// SALE → load suppliers
+                if (txType == 'sale' && v != null) {
+                  row.suppliers = List<Map<String, dynamic>>.from(
+                    await StockBatchDao.getSuppliersByProduct(
+                      productId: v,
+                    ),
+                  );
+                }
+
+                setState(() {});
               }
-
-              setState(() {});
             },
+            child: InputDecorator(
+              decoration: const InputDecoration(labelText: 'Product'),
+              child: Text(
+                row.productId == null
+                    ? 'Select Product'
+                    : (products.firstWhere(
+                        (p) => p['id'] == row.productId,
+                        orElse: () => {'name': 'Unknown Product'},
+                      )['name'] ?? 'Unknown Product'),
+              ),
+            ),
           ),
 
           const SizedBox(height: 12),

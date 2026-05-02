@@ -14,9 +14,11 @@ class StockBatchDao {
     required double quantityBaseUnit,
     required double purchaseRate,
     required int sourceTransactionId,
+    DateTime? receivedAt,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
+    final dateStr = (receivedAt ?? DateTime.now()).toIso8601String();
 
     return DatabaseHelper.instance.insertSync('stock_batches', {
       'product_id': productId,
@@ -25,7 +27,7 @@ class StockBatchDao {
       'received_qty': quantityBaseUnit,
       'remaining_qty': quantityBaseUnit,
       'purchase_rate': purchaseRate,
-      'received_at': now,
+      'received_at': dateStr,
       'created_at': now,
       'source_transaction_id': sourceTransactionId,
     }, executor: executor);
@@ -213,4 +215,44 @@ class StockBatchDao {
     );
   }
 
+  static Future<Map<String, dynamic>?> getBatchBasicInfo(int batchId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.rawQuery(
+      '''
+      SELECT 
+       sb.container_no,
+       sb.received_qty,
+       sb.remaining_qty,
+       sb.purchase_rate,
+       sb.received_at,
+       p.name as product_name
+      FROM stock_batches sb
+      JOIN products p ON p.id = sb.product_id
+      WHERE sb.id = ? AND sb.is_deleted = 0
+      ''',
+      [batchId],
+    );
+    return res.isNotEmpty ? res.first : null;
+  }
+
+  static Future<List<Map<String, dynamic>>> getBatchSalesAudit(int batchId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    return db.rawQuery(
+      '''
+      SELECT 
+        COALESCE(t.transaction_date, t.created_at) as sale_date,
+        p.name as customer_name,
+        ti.quantity,
+        ti.price as unit_price,
+        (ti.quantity * ti.price) as total_price
+      FROM transaction_items ti
+      JOIN transactions t ON t.id = ti.transaction_id
+      JOIN parties p ON p.id = t.party_id
+      WHERE ti.batch_id = ? AND ti.is_deleted = 0 AND t.is_deleted = 0 AND t.type = 'sale'
+      ORDER BY datetime(COALESCE(t.transaction_date, t.created_at)) ASC
+      ''',
+      [batchId],
+    );
+  }
 }

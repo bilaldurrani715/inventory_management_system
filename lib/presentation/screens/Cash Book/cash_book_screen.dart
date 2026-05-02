@@ -192,29 +192,32 @@ class _CashBookScreenState extends State<CashBookScreen> {
 
     return AppCard(
       padding: EdgeInsets.zero,
-      child: ListView.separated(
-        itemCount: entries.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (_, i) {
-          final e = entries[i];
-          final isIn = e['type'] == 'in';
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView.separated(
+          itemCount: entries.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (_, i) {
+            final e = entries[i];
+            final isIn = e['type'] == 'in';
 
-          return ListTile(
-            leading: Icon(
-              isIn ? Icons.call_received : Icons.call_made,
-              color: isIn ? AppColors.success : scheme.error,
-            ),
-            title: Text(
-              'Rs ${_currency.format(e['amount'])}',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text(e['transaction_type'] ?? 'Cash'),
-            trailing: Text(
-              e['created_at'].toString().split('T').first,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-          );
-        },
+            return ListTile(
+              leading: Icon(
+                isIn ? Icons.call_received : Icons.call_made,
+                color: isIn ? AppColors.success : scheme.error,
+              ),
+              title: Text(
+                'Rs ${_currency.format(e['amount'])}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(e['transaction_type'] ?? 'Cash'),
+              trailing: Text(
+                e['created_at'].toString().split('T').first,
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

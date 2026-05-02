@@ -21,10 +21,8 @@ import 'package:inventory_management_system/presentation/screens/reserved_sales.
 import 'package:inventory_management_system/presentation/screens/settings/settings_screen.dart';
 import 'package:inventory_management_system/presentation/screens/transaction_edit_screen.dart';
 import 'package:inventory_management_system/presentation/screens/transactions/transaction_screen.dart';
-import 'package:sqflite_common/sqlite_api.dart';
-
-
-class AppRoutes {
+import 'package:inventory_management_system/presentation/screens/reports/batch_audit_screen.dart';
+import 'package:sqflite_common/sqlite_api.dart';class AppRoutes {
   // ==========================
   // ROUTE NAMES
   // ==========================
@@ -48,6 +46,7 @@ class AppRoutes {
   static const reservedSales = '/reserved-sales';
   static const directSales = '/direct-sales';
   static const partyStatementReport = '/party-statement-screen';
+  static const batchAudit = '/batch-audit';
 
   // ==========================
   // ROUTE MAP (NO PROVIDERS)
@@ -97,6 +96,12 @@ class AppRoutes {
         return MaterialPageRoute(
           settings: settings,
           builder: (_) => const PartyLedgerScreen(),
+        );
+
+      case batchAudit:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const BatchAuditScreen(),
         );
 
       default:

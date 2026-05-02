@@ -89,9 +89,12 @@ class ExpenseScreen extends StatelessWidget {
                                               style: Theme.of(context).textTheme.bodyMedium,
                                             ),
                                           )
-                                        : _ExpenseListOrTable(
-                                            expenses: vm.expenses,
-                                            isMobile: width < 600,
+                                        : RefreshIndicator(
+                                            onRefresh: () => vm.load(),
+                                            child: _ExpenseListOrTable(
+                                              expenses: vm.expenses,
+                                              isMobile: width < 600,
+                                            ),
                                           ),
                                   ),
                                 ],

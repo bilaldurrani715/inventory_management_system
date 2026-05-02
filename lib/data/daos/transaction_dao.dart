@@ -16,6 +16,7 @@ class TransactionDao {
     String? billNo,
     String saleMode = 'DIRECT',
     String saleStatus = 'COMPLETED',
+    DateTime? transactionDate,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
@@ -27,6 +28,7 @@ class TransactionDao {
       'bill_no': billNo,
       'sale_mode': saleMode,
       'sale_status': saleStatus,
+      'transaction_date': transactionDate?.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
     }, executor: executor);
   }
@@ -68,7 +70,7 @@ class TransactionDao {
     List<dynamic> args = [partyId];
 
     if (fromDate != null && toDate != null) {
-      where += ' AND date(created_at) BETWEEN date(?) AND date(?)';
+      where += ' AND date(COALESCE(transaction_date, created_at)) BETWEEN date(?) AND date(?)';
       args.addAll([fromDate, toDate]);
     }
 
@@ -78,10 +80,10 @@ class TransactionDao {
       bill_no,
       type,
       total,
-      created_at
+      COALESCE(transaction_date, created_at) as created_at
     FROM transactions
     WHERE $where AND is_deleted = 0
-    ORDER BY datetime(created_at) ASC
+    ORDER BY datetime(COALESCE(transaction_date, created_at)) ASC
   ''', args);
   }
 
@@ -144,16 +146,17 @@ class TransactionDao {
     // 🔹 Only REAL invoices (sale / purchase)
     final tx = await db.rawQuery('''
     SELECT 
-      id,
-      bill_no,
-      type,
-      total,
-      created_at,
+      t.id,
+      t.bill_no,
+      t.type,
+      t.total,
+      COALESCE(t.transaction_date, pd.payment_date, t.created_at) as created_at,
       'transaction' as entry_type
-    FROM transactions
-    WHERE party_id = ?
-      AND type IN ('sale','purchase')
-      AND is_deleted = 0
+    FROM transactions t
+    LEFT JOIN payment_details pd ON pd.transaction_id = t.id AND pd.is_deleted = 0
+    WHERE t.party_id = ?
+      AND t.type IN ('sale','purchase')
+      AND t.is_deleted = 0
   ''', [partyId]);
 
     // 🔹 Payments only from cash_entries
@@ -216,7 +219,7 @@ WHERE t.party_id = ?
     List<dynamic> args = [partyId];
 
     if (fromDate != null && toDate != null) {
-      where += ' AND date(t.created_at) BETWEEN date(?) AND date(?)';
+      where += ' AND date(COALESCE(t.transaction_date, t.created_at)) BETWEEN date(?) AND date(?)';
       args.addAll([fromDate, toDate]);
     }
 
@@ -226,7 +229,7 @@ WHERE t.party_id = ?
       t.type,
       t.total,
       t.bill_no,
-      t.created_at,
+      COALESCE(t.transaction_date, t.created_at) as created_at,
       t.sale_mode,
       t.sale_status,
       i.quantity,
@@ -238,7 +241,7 @@ WHERE t.party_id = ?
     WHERE $where
       AND t.is_deleted = 0
       AND (i.is_deleted = 0 OR i.id IS NULL)
-    ORDER BY datetime(t.created_at) DESC
+    ORDER BY datetime(COALESCE(t.transaction_date, t.created_at)) DESC
   ''', args);
   }
 
@@ -253,7 +256,7 @@ WHERE t.party_id = ?
     required String baseUnit,
     required double unitLength,
     required double weightPerUnit,
-    required int batchId,
+    int? batchId,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
@@ -496,52 +499,92 @@ WHERE t.party_id = ?
     required int transactionId,
     required int itemId,
     required double releaseQty, // SALE UNIT
+    required int batchId,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
     await db.transaction((txn) async {
-      final row = (await txn.rawQuery('''
-      SELECT product_id, quantity, base_quantity
-      FROM transaction_items
-      WHERE id = ?
-    ''', [itemId])).first;
+      // 1️⃣ Get original item details
+      final items = await txn.query(
+        'transaction_items',
+        where: 'id = ?',
+        whereArgs: [itemId],
+      );
 
-      final productId = row['product_id'] as int;
-
-      final double remainingSaleQty =
-      (row['quantity'] as num).toDouble();
-
-      final double originalBaseQty =
-      (row['base_quantity'] as num).toDouble();
+      if (items.isEmpty) throw Exception('Item not found');
+      final originalRow = Map<String, dynamic>.from(items.first);
+      final productId = originalRow['product_id'] as int;
+      final remainingSaleQty = (originalRow['quantity'] as num).toDouble();
+      final originalBaseQty = (originalRow['base_quantity'] as num).toDouble();
 
       if (releaseQty <= 0 || releaseQty > remainingSaleQty) {
         throw Exception('Invalid release quantity');
       }
 
-      // 1️⃣ Reduce ONLY remaining quantity
+      final double releaseBaseQty = (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
+
+      // 2️⃣ DEDUCT PHYSICAL STOCK
+      // Deduct from batch
+      final updated = await txn.rawUpdate('''
+        UPDATE stock_batches
+        SET remaining_qty = ROUND(remaining_qty - ?, 4),
+            is_synced = 0,
+            updated_at = ?
+        WHERE id = ? AND remaining_qty >= ?
+      ''', [releaseBaseQty, DateTime.now().toIso8601String(), batchId, releaseBaseQty]);
+
+      if (updated == 0) {
+        throw Exception('Insufficient stock in the selected batch.');
+      }
+
+      // Deduct from actual product stock
       await txn.rawUpdate('''
-      UPDATE transaction_items
-      SET quantity = quantity - ?
-      WHERE id = ?
-    ''', [releaseQty, itemId]);
+        UPDATE products
+        SET stock = ROUND(stock - ?, 4),
+            reserved_qty = ROUND(reserved_qty - ?, 4),
+            is_synced = 0,
+            updated_at = ?
+        WHERE id = ?
+      ''', [releaseBaseQty, releaseBaseQty, DateTime.now().toIso8601String(), productId]);
 
-      final double releaseBaseQty =
-          (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
+      // 3️⃣ HANDLE ITEM ROW (SPLITTING)
+      if (releaseQty < remainingSaleQty) {
+        // Partial Release: Split the row
+        // A. Update original row to reflect remaining reservation
+        await txn.rawUpdate('''
+          UPDATE transaction_items
+          SET 
+            quantity = ROUND(quantity - ?, 4),
+            base_quantity = ROUND(base_quantity - ?, 4)
+          WHERE id = ?
+        ''', [releaseQty, releaseBaseQty, itemId]);
 
-      // 2️⃣ Reduce reserved stock
-      await txn.rawUpdate('''
-      UPDATE products
-      SET reserved_qty = ROUND(reserved_qty - ?, 4)
-      WHERE id = ?
-    ''', [releaseBaseQty, productId]);
+        // B. Create a new row for the released part
+        final newRow = Map<String, dynamic>.from(originalRow);
+        newRow.remove('id'); // DB will generate new ID
+        newRow.remove('uuid'); // Generate new UUID for the split row
+        newRow['quantity'] = releaseQty;
+        newRow['base_quantity'] = releaseBaseQty;
+        newRow['batch_id'] = batchId;
+        
+        await DatabaseHelper.instance.insertSync('transaction_items', newRow, executor: txn);
+      } else {
+        // Full Release: Just update the existing row
+        await txn.rawUpdate('''
+          UPDATE transaction_items
+          SET batch_id = ?
+          WHERE id = ?
+        ''', [batchId, itemId]);
+      }
 
-      // 3️⃣ Complete sale if all items fully released
+      // 4️⃣ Check if transaction is fully completed
       final remaining = await txn.rawQuery('''
-      SELECT COUNT(*) AS cnt
-      FROM transaction_items
-      WHERE transaction_id = ?
-        AND quantity > 0
-    ''', [transactionId]);
+        SELECT COUNT(*) AS cnt
+        FROM transaction_items
+        WHERE transaction_id = ?
+          AND batch_id IS NULL
+          AND is_deleted = 0
+      ''', [transactionId]);
 
       if ((remaining.first['cnt'] as int) == 0) {
         await txn.update(
@@ -696,6 +739,7 @@ WHERE t.party_id = ?
     int? partyId,
     String? billNo,
     required double total,
+    DateTime? transactionDate,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -705,6 +749,7 @@ WHERE t.party_id = ?
         'party_id': partyId,
         'bill_no': billNo,
         'total': total,
+        'transaction_date': transactionDate?.toIso8601String(),
       },
       where: 'id = ?',
       whereArgs: [transactionId],

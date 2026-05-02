@@ -168,7 +168,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Expanded(child: _tableOrList(filteredCustomers, isCustomer: true, isMobile: isMobile)),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _load,
+                      child: _tableOrList(filteredCustomers, isCustomer: true, isMobile: isMobile),
+                    ),
+                  ),
                 ],
               ),
 
@@ -188,7 +193,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Expanded(child: _tableOrList(filteredSuppliers, isCustomer: false, isMobile: isMobile)),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _load,
+                      child: _tableOrList(filteredSuppliers, isCustomer: false, isMobile: isMobile),
+                    ),
+                  ),
                 ],
               ),
             ],

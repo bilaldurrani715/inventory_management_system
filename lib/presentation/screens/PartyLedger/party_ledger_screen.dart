@@ -710,6 +710,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     return Column(
                       children: batches.map((b) {
+                        final int batchId = b['id'] as int;
                         final int transactionId = b['source_transaction_id'] as int;
                         final double purchased = (b['purchased'] as num?)?.toDouble() ?? 0;
                         final double sold = (b['sold'] as num?)?.toDouble() ?? 0;
@@ -723,45 +724,75 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         }
                         return AppCard(
                           margin: const EdgeInsets.symmetric(vertical: 6),
-                          child: ListTile(
-                            title: Text(
-                              'Container: ${b['container_no'] ?? '-'}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Qty: $purchased | Sold: $sold | Rem: $remaining',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                Text(
-                                  'Rate: Rs ${formatRate(rate)} | Date: ${formatDateTime(b['received_at'] as String)}',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                if ((b['labour_charge'] ?? 0) > 0 || (b['transport_charge'] ?? 0) > 0)
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
                                   Text(
+                                    'Container: ${b['container_no'] ?? '-'}',
+                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                                  ),
+                                  Text(
+                                    formatDateTime(b['received_at'] as String),
+                                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Qty: $purchased | Sold: $sold | Rem: $remaining',
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Rate: Rs ${formatRate(rate)} | Bill Total: Rs ${(b['bill_total'] ?? (purchased * rate)).toStringAsFixed(0)}',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
+                              ),
+                              if ((b['labour_charge'] ?? 0) > 0 || (b['transport_charge'] ?? 0) > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4.0),
+                                  child: Text(
                                     'Labour: Rs ${(b['labour_charge'] ?? 0).toStringAsFixed(0)} | Transport: Rs ${(b['transport_charge'] ?? 0).toStringAsFixed(0)}',
                                     style: const TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w500),
                                   ),
-                                Text(
-                                  'Bill Total: Rs ${(b['bill_total'] ?? (purchased * rate)).toStringAsFixed(0)}',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
                                 ),
-                              ],
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.edit, size: 20),
-                              onPressed: () async {
-                                await Navigator.pushNamed(
-                                  context,
-                                  AppRoutes.transactionEdit,
-                                  arguments: transactionId,
-                                );
-                                setState(() => loading = true);
-                                await _load();
-                              },
-                            ),
+                              const Divider(height: 20),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.analytics_outlined, color: Colors.blue, size: 18),
+                                    label: const Text('Audit'),
+                                    onPressed: () {
+                                      Navigator.pushNamed(context, AppRoutes.batchAudit, arguments: batchId);
+                                    },
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.edit, size: 18),
+                                    label: const Text('Edit Invoice'),
+                                    onPressed: () async {
+                                      await Navigator.pushNamed(
+                                        context,
+                                        AppRoutes.transactionEdit,
+                                        arguments: transactionId,
+                                      );
+                                      setState(() => loading = true);
+                                      await _load();
+                                    },
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       }).toList(),

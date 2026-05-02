@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     sale_mode TEXT CHECK(sale_mode IN ('DIRECT','RESERVED')) DEFAULT 'DIRECT',
     sale_status TEXT CHECK(sale_status IN ('RESERVED','COMPLETED')) DEFAULT 'COMPLETED',
     release_date TEXT,
+    transaction_date TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0

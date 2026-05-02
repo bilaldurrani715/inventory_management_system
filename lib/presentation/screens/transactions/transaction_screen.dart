@@ -452,7 +452,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           return;
         }
 
-        if (flow == CashFlow.cashIn && i.batchId == null) {
+        if (flow == CashFlow.cashIn && i.batchId == null && !isReservedSale) {
           _msg('Select batch for all products');
           return;
         }
@@ -604,13 +604,38 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       const SizedBox(height: 16),
                       _flowSelector(),
                       const SizedBox(height: 16),
+                      
+                      /// 📅 TRANSACTION DATE PICKER (MOVING TO TOP)
+                      InkWell(
+                        onTap: () async {
+                          final d = await showDatePicker(
+                            context: context,
+                            initialDate: paymentDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (d != null) setState(() => paymentDate = d);
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Transaction Date',
+                            prefixIcon: Icon(Icons.calendar_today),
+                          ),
+                          child: Text(
+                            "${paymentDate.toIso8601String().split('T').first}",
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
                       _partySelector(),
                       const SizedBox(height: 16),
                       if (flow == CashFlow.cashIn)
                         SwitchListTile(
                           title: const Text('Reserve product (deliver later)'),
                           subtitle: const Text(
-                            'Stock will be locked and deducted from batch, but not delivered',
+                            'Products will be recorded as reserved. Stock won\'t be locked or deducted until you release it later.',
                           ),
                           value: isReservedSale,
                           onChanged: (v) => setState(() => isReservedSale = v),
@@ -867,7 +892,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// SUPPLIER SELECT (SALE ONLY)
           /// =========================
-          if (flow == CashFlow.cashIn && row.suppliers.isNotEmpty)
+          if (flow == CashFlow.cashIn && row.suppliers.isNotEmpty && !isReservedSale)
             AppDropdown<int>(
               value: row.supplierId,
               label: 'Supplier',
@@ -898,7 +923,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// BATCH SELECT
           /// =========================
-          if (flow == CashFlow.cashIn && row.batches.isNotEmpty)
+          if (flow == CashFlow.cashIn && row.batches.isNotEmpty && !isReservedSale)
             AppDropdown<int>(
               value: row.batchId,
               label: 'Batch / Container',
@@ -1207,21 +1232,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget _paymentDetailsSection() =>
       Column(
         children: [
-          TextButton(
-            onPressed: () async {
-              final d = await showDatePicker(
-                context: context,
-                initialDate: paymentDate,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-              );
-              if (d != null) setState(() => paymentDate = d);
-            },
-            child: Text('Payment Date: ${paymentDate
-                .toIso8601String()
-                .split('T')
-                .first}'),
-          ),
           if (payment == PaymentType.credit) ...[
             AppTextField(controller: bankCtrl, label: 'Bank'),
             SizedBox(height: 5,),

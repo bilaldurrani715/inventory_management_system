@@ -36,7 +36,7 @@ class PdfService {
 
     final date = DateFormat('dd MMM yyyy hh:mm a').format(
       DateTime.parse(
-        invoice['payment_date'] ?? invoice['created_at'],
+        invoice['payment_date'] ?? invoice['display_date'] ?? invoice['created_at'],
       ),
     );
 

@@ -47,6 +47,7 @@ class UserDao {
   static Future<String?> getPassword() async {
     // Try Secure Storage first
     var pass = await _storage.read(key: _passwordKey);
+    print(pass);
     if (pass != null) return pass;
 
     // Try old PIN key

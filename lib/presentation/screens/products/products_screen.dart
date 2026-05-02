@@ -159,6 +159,107 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
+  Future<void> _showAddProductDialog() async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController();
+    final salePriceCtrl = TextEditingController();
+
+    String unit = 'KG';
+
+    await showDialog(
+      context: context,
+      builder: (_) =>
+          StatefulBuilder(
+            builder: (context, setStateDialog) =>
+                AlertDialog(
+                  title: const Text('Add Product'),
+                  content: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+
+                        /// PRODUCT NAME
+                        TextFormField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Product Name',
+                          ),
+                          validator: (v) =>
+                          v == null || v
+                              .trim()
+                              .isEmpty ? 'Required' : null,
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        /// UNIT (DISPLAY / SALE UNIT)
+                        DropdownButtonFormField<String>(
+                          value: unit,
+                          decoration: const InputDecoration(labelText: 'Unit'),
+                          items: const [
+                            DropdownMenuItem(value: 'KG', child: Text('KG')),
+                            DropdownMenuItem(
+                                value: 'PCS', child: Text('Piece')),
+                            DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                            DropdownMenuItem(value: 'M', child: Text('Meter')),
+                            DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                          ],
+                          onChanged: (v) => setStateDialog(() => unit = v!),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        /// SALE PRICE
+                        TextFormField(
+                          controller: salePriceCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Sale Price',
+                            prefixText: 'Rs ',
+                          ),
+                          keyboardType: TextInputType.number,
+                          validator: (v) {
+                            final val = double.tryParse(v ?? '');
+                            if (val == null || val < 0) {
+                              return 'Enter valid price';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      child: const Text('Save'),
+                      onPressed: () async {
+                        if (!formKey.currentState!.validate()) return;
+
+                        final businessId = await BusinessDao.getFirstBusinessId();
+
+                        await ProductDao.insertProduct(
+                          businessId: businessId,
+                          name: nameCtrl.text.trim(),
+                          saleUnit: unit,
+                          salePrice: double.parse(salePriceCtrl.text.trim()),
+                        );
+
+                        await _loadProducts();
+
+                        if (!mounted) return;
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ],
+                ),
+          ),
+    );
+  }
+
 
 
   @override
@@ -210,7 +311,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _Header(),
+                    _Header(onAddProduct: _showAddProductDialog),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                       child: _FilterBar(
@@ -227,10 +328,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         padding: EdgeInsets.all(width < 600 ? 16 : 24),
                         child: loading
                             ? const Center(child: CircularProgressIndicator())
-                            : _ProductsListOrTable(
-                                products: _filteredProducts,
-                                onEdit: _editProduct,
-                                isMobile: width < 800,
+                            : RefreshIndicator(
+                                onRefresh: _loadProducts,
+                                child: _ProductsListOrTable(
+                                  products: _filteredProducts,
+                                  onEdit: _editProduct,
+                                  isMobile: width < 800,
+                                ),
                               ),
                       ),
                     ),
@@ -248,7 +352,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
 /* ========================== HEADER ========================== */
 
 class _Header extends StatelessWidget {
-  const _Header();
+  final VoidCallback onAddProduct;
+  const _Header({required this.onAddProduct});
 
   @override
   Widget build(BuildContext context) {
@@ -261,20 +366,35 @@ class _Header extends StatelessWidget {
           bottom: BorderSide(color: AppColors.border),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Products',
-            style: textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Products',
+                  style: textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Master product list & stock overview',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textLight,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Master product list & stock overview',
-            style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.textLight,
+          ElevatedButton.icon(
+            onPressed: onAddProduct,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Product'),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             ),
           ),
         ],

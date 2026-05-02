@@ -141,81 +141,84 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.all(width < 600 ? 16 : 24),
-                  child: ListView(
-                    children: [
-                      const _Header(),
-                      const SizedBox(height: 24),
+                  child: RefreshIndicator(
+                    onRefresh: _loadDashboard,
+                    child: ListView(
+                      children: [
+                        const _Header(),
+                        const SizedBox(height: 24),
 
-                      _StatsGrid(
-                        totalProducts: totalProducts,
-                        receivable: totalReceivable,
-                        payable: totalPayable,
-                        stockValue: totalStockValue,
-                        cashInHand: cashInHand,
-                        isMobile: width < 600,
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      _SalesChartSection(
-                        data: dailySales,
-                        isMobile: width < 600,
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      _DailyStats(
-                        sales: todaysSales,
-                        purchases: todaysPurchases,
-                        isMobile: width < 600,
-                      ),
-
-                      const SizedBox(height: 32),
-                      
-                      const _SectionHeader(title: 'Quick Actions'),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _TabButton(
-                              title: 'Sales',
-                              isSelected: _selectedTab == 0,
-                              onTap: () => setState(() => _selectedTab = 0),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: _TabButton(
-                              title: 'Purchases',
-                              isSelected: _selectedTab == 1,
-                              onTap: () => setState(() => _selectedTab = 1),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        decoration: InputDecoration(
-                          hintText: 'Search Party...',
-                          prefixIcon: const Icon(Icons.search),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        _StatsGrid(
+                          totalProducts: totalProducts,
+                          receivable: totalReceivable,
+                          payable: totalPayable,
+                          stockValue: totalStockValue,
+                          cashInHand: cashInHand,
+                          isMobile: width < 600,
                         ),
-                        onChanged: (v) => setState(() => _searchQuery = v),
-                      ),
-                      const SizedBox(height: 24),
-                      
-                      _RecentSection(
-                        title: _selectedTab == 0 ? 'Recent Sales' : 'Recent Purchases',
-                        rows: (_selectedTab == 0 ? recentSales : recentPurchases)
-                            .where((r) => _s(r['party_name']).toLowerCase().contains(_searchQuery.toLowerCase()))
-                            .toList(),
-                        onRefresh: _loadDashboard,
-                        isSale: _selectedTab == 0,
-                      ),
-                    ],
+
+                        const SizedBox(height: 24),
+
+                        _SalesChartSection(
+                          data: dailySales,
+                          isMobile: width < 600,
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        _DailyStats(
+                          sales: todaysSales,
+                          purchases: todaysPurchases,
+                          isMobile: width < 600,
+                        ),
+
+                        const SizedBox(height: 32),
+                        
+                        const _SectionHeader(title: 'Quick Actions'),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _TabButton(
+                                title: 'Sales',
+                                isSelected: _selectedTab == 0,
+                                onTap: () => setState(() => _selectedTab = 0),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _TabButton(
+                                title: 'Purchases',
+                                isSelected: _selectedTab == 1,
+                                onTap: () => setState(() => _selectedTab = 1),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          decoration: InputDecoration(
+                            hintText: 'Search Party...',
+                            prefixIcon: const Icon(Icons.search),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          ),
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                        ),
+                        const SizedBox(height: 24),
+                        
+                        _RecentSection(
+                          title: _selectedTab == 0 ? 'Recent Sales' : 'Recent Purchases',
+                          rows: (_selectedTab == 0 ? recentSales : recentPurchases)
+                              .where((r) => _s(r['party_name']).toLowerCase().contains(_searchQuery.toLowerCase()))
+                              .toList(),
+                          onRefresh: _loadDashboard,
+                          isSale: _selectedTab == 0,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -592,7 +595,7 @@ class _ExpandableTxList extends StatelessWidget {
                 ],
               ),
               subtitle: Text(
-                '${isSale ? 'Bill No' : 'Batch No'}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['created_at'])}',
+                '${isSale ? 'Bill No' : 'Batch No'}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['display_date'] ?? head['created_at'])}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.textLight,
                   fontWeight: FontWeight.w500,
@@ -620,7 +623,10 @@ class _ExpandableTxList extends StatelessWidget {
                     
                     await PdfService.generateInvoicePdf(
                       party: party,
-                      invoice: invoice,
+                      invoice: {
+                        ...invoice,
+                        'payment_date': invoice['payment_date'] ?? invoice['display_date'],
+                      },
                       items: itemsForPdf,
                       share: true,
                     );

@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/screens/completed_reserved_sales_screen.dart';
+import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 
 /* =========================
  * BREAKPOINT
@@ -100,173 +101,194 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     setState(() => loading = false);
   }
 
+  void _msg(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
   /* =========================
    * RELEASE FLOW
    * ========================= */
 
 
   Future<void> _handleReleaseFlow(int txId) async {
+    print('📦 _handleReleaseFlow started for TX: $txId');
     final data = await TransactionDao.getTransactionWithItems(txId);
-    final items = List<Map<String, dynamic>>.from(data['items']);
+    final allItems = List<Map<String, dynamic>>.from(data['items']);
+    
+    // Filter to only reserved items (those without a batch_id)
+    final items = allItems.where((i) => i['batch_id'] == null).toList();
+    print('🔍 Found ${items.length} unreleased items');
 
-    if (!mounted) return;
-
-    if (items.length == 1) {
-      await _releaseSingleProduct(txId, items.first);
-    } else {
-      await _releaseMultipleProducts(txId, items);
-    }
-
-    await _loadReservedSales();
-  }
-
-  void _msg(String text) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _releaseSingleProduct(
-      int txId,
-      Map<String, dynamic> item,
-      ) async {
-    final qtyCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Column(
-          children: [
-            Text('Release ${item['product_name']}'),
-            Text('Remaning ${item['quantity']}',
-              style: Theme.of(context).textTheme.bodySmall,)
-          ],
-        ),
-        content: AppTextField(
-          controller: qtyCtrl,
-          label: 'Release Quantity',
-          keyboardType: TextInputType.number,
-          helperText:
-          'Reserved: ${item['quantity']} ${item['sale_unit']}',
-        ),
-        actions: [
-          AppButton(
-            text: 'Cancel',
-            variant: AppButtonVariant.text,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          AppButton(
-            text: 'Release',
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-      ),
-    );
-
-    if (ok != true) return;
-
-    final qty = double.tryParse(qtyCtrl.text) ?? 0;
-    final maxQty = (item['quantity'] as num).toDouble();
-
-    if (qty <= 0 || qty > maxQty) {
-      _msg('Invalid release quantity');
+    if (items.isEmpty) {
+      _msg('All items are already released');
       return;
     }
 
-    await TransactionDao.releaseReservedItem(
-      transactionId: txId,
-      itemId: item['item_id'],
-      releaseQty: qty,
-    );
+    if (!mounted) return;
 
-    _msg('Product released successfully');
-  }
-
-
-  Future<void> _releaseMultipleProducts(
-      int txId,
-      List<Map<String, dynamic>> items,
-      ) async {
-    final Map<int, TextEditingController> ctrls = {
-      for (final i in items)
-        i['item_id'] as int: TextEditingController()
-    };
-
-
-    final ok = await showDialog<bool>(
+    await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Release Products'),
+        title: const Text('Release Reserved Items'),
         content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              children: items.map((i) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        i['product_name'],
-                          style: Theme.of(context).textTheme.titleSmall!
-                      ),
-                      Text(
-                        'Reserved: ${i['quantity']} ${i['sale_unit']}',
-                          style: Theme.of(context).textTheme.bodySmall
-                      ),
-                      TextField(
-                        controller: ctrls[i['item_id']],
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Release Quantity',
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
+          width: 500,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Select a product to release from stock:'),
+              const SizedBox(height: 16),
+              Expanded(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ListTile(
+                      title: Text(item['product_name']),
+                      subtitle: Text('Reserved: ${item['quantity']} ${item['sale_unit']}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showDetailedReleaseDialog(txId, item);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Release Selected'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
           ),
         ],
       ),
     );
 
-    if (ok != true) return;
+    await _loadReservedSales();
+  }
 
-    for (final i in items) {
-      final itemId = i['item_id'] as int; // ✅ single source of truth
+  Future<void> _showDetailedReleaseDialog(int txId, Map<String, dynamic> item) async {
+    int? selectedSupplierId;
+    int? selectedBatchId;
+    List<Map<String, dynamic>> suppliers = [];
+    List<Map<String, dynamic>> batches = [];
+    final qtyCtrl = TextEditingController(text: item['quantity'].toString());
 
-      final qty =
-          double.tryParse(ctrls[itemId]!.text) ?? 0;
+    // Load initial suppliers
+    print('💎 Loading suppliers for Product: ${item['product_id']}');
+    suppliers = await StockBatchDao.getSuppliersByProduct(productId: item['product_id']);
 
-      final maxQty = (i['quantity'] as num).toDouble();
+    if (!mounted) return;
 
-      if (qty <= 0) continue;
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Release ${item['product_name']}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Supplier Dropdown
+                DropdownButtonFormField<int>(
+                  value: selectedSupplierId,
+                  decoration: const InputDecoration(labelText: 'Source Supplier'),
+                  items: suppliers.map((s) => DropdownMenuItem<int>(
+                    value: s['id'],
+                    child: Text(s['name']),
+                  )).toList(),
+                  onChanged: (v) async {
+                    selectedSupplierId = v;
+                    selectedBatchId = null;
+                    batches = await StockBatchDao.getBatchesForSale(
+                      productId: item['product_id'],
+                      supplierId: v!,
+                    );
+                    setDialogState(() {});
+                  },
+                ),
+                const SizedBox(height: 16),
 
-      if (qty > maxQty) {
-        _msg('Invalid quantity for ${i['product_name']}');
-        return;
-      }
+                // Batch Dropdown
+                if (selectedSupplierId != null)
+                  DropdownButtonFormField<int>(
+                    value: selectedBatchId,
+                    decoration: const InputDecoration(labelText: 'Batch / Container'),
+                    items: batches.map((b) => DropdownMenuItem<int>(
+                      value: b['id'],
+                      child: Text('${b['container_no']} (Avail: ${b['remaining_qty']})'),
+                    )).toList(),
+                    onChanged: (v) => setDialogState(() => selectedBatchId = v),
+                  ),
+                
+                const SizedBox(height: 16),
 
-      await TransactionDao.releaseReservedItem(
-        transactionId: txId,
-        itemId: itemId,
-        releaseQty: qty,
-      );
-    }
+                // Quantity Field
+                AppTextField(
+                  controller: qtyCtrl,
+                  label: 'Release Quantity',
+                  keyboardType: TextInputType.number,
+                  helperText: 'Max Reserved: ${item['quantity']} ${item['sale_unit']}',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: (selectedBatchId == null) ? null : () async {
+                final qty = double.tryParse(qtyCtrl.text) ?? 0;
+                final maxReserved = (item['quantity'] as num).toDouble();
+                
+                if (qty <= 0 || qty > maxReserved) {
+                  _msg('Invalid quantity');
+                  return;
+                }
 
+                final selectedBatch = batches.firstWhere((b) => b['id'] == selectedBatchId);
+                final availQty = (selectedBatch['remaining_qty'] as num).toDouble();
+                
+                // Calculate base quantity required for validation
+                final originalBaseQty = (item['base_quantity'] as num).toDouble();
+                final originalSaleQty = (item['quantity'] as num).toDouble();
+                final releaseBaseQty = (originalBaseQty / (originalSaleQty + 0.0000001)) * qty;
 
-    _msg('Products released successfully');
+                if (releaseBaseQty > (availQty + 0.0001)) {
+                  _msg('Not enough stock in selected batch (Available: $availQty)');
+                  return;
+                }
+
+                try {
+                  print('🚀 Releasing Qty: $qty from Batch: $selectedBatchId');
+                  await TransactionDao.releaseReservedItem(
+                    transactionId: txId,
+                    itemId: item['item_id'],
+                    releaseQty: qty,
+                    batchId: selectedBatchId!,
+                  );
+                  if (context.mounted) Navigator.pop(context);
+                  _msg('Stock released successfully');
+                } catch (e, stack) {
+                  print('❌ Release ERROR: $e');
+                  print(stack);
+                  _msg(e.toString().replaceFirst('Exception: ', ''));
+                }
+              },
+              child: const Text('Confirm Release'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
 
@@ -433,92 +455,99 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                             ? const Center(
                           child: CircularProgressIndicator(),
                         )
-                            : reservedSales.isEmpty
-                            ? const Center(
-                          child: Text(
-                            'No reserved sales found',
-                            style: TextStyle(fontSize: 16),
-                          ),
-                        )
-                            : ListView.separated(
-                          itemCount: reservedSales.length,
-                          separatorBuilder: (_, __) =>
-                          const SizedBox(height: 8),
-                          itemBuilder: (context, i) {
-                            final sale = reservedSales[i];
-
-                            return AppCard(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => _showSaleDetails(sale['id'] as int),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            sale['customer_name'] ?? 'Unknown Customer',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium!
-                                                .copyWith(fontWeight: FontWeight.bold),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            'Total: Rs ${sale['total']}',
-                                            style: Theme.of(context).textTheme.bodyMedium,
-                                          ),
-                                          Text(
-                                            'Date: ${sale['created_at'].toString().split('T').first}',
-                                            style: Theme.of(context).textTheme.bodySmall,
+                            : RefreshIndicator(
+                                onRefresh: _loadReservedSales,
+                                child: reservedSales.isEmpty
+                                    ? ListView(
+                                        children: const [
+                                          SizedBox(height: 100),
+                                          Center(
+                                            child: Text(
+                                              'No reserved sales found',
+                                              style: TextStyle(fontSize: 16),
+                                            ),
                                           ),
                                         ],
-                                      ),
-                                    ),
-                                  ),
+                                      )
+                                    : ListView.separated(
+                                        itemCount: reservedSales.length,
+                                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                        itemBuilder: (context, i) {
+                                          final sale = reservedSales[i];
 
-                                  const SizedBox(width: 12),
+                                          return AppCard(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Row(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Expanded(
+                                                  child: InkWell(
+                                                    onTap: () => _showSaleDetails(sale['id'] as int),
+                                                    child: Column(
+                                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                                      children: [
+                                                        Text(
+                                                          sale['customer_name'] ?? 'Unknown Customer',
+                                                          style: Theme.of(context)
+                                                              .textTheme
+                                                              .titleMedium!
+                                                              .copyWith(fontWeight: FontWeight.bold),
+                                                        ),
+                                                        const SizedBox(height: 6),
+                                                        Text(
+                                                          'Total: Rs ${sale['total']}',
+                                                          style: Theme.of(context).textTheme.bodyMedium,
+                                                        ),
+                                                        Text(
+                                                          'Date: ${sale['created_at'].toString().split('T').first}',
+                                                          style: Theme.of(context).textTheme.bodySmall,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
 
-                                  /// 🔹 ACTION BUTTONS
-                                  Column(
-                                    children: [
-                                      AppButton(
-                                        text: 'Release',
-                                        isLoading: releasing,
-                                        onPressed: releasing
-                                            ? null
-                                            : () => _handleReleaseFlow(sale['id'] as int),
-                                      ),
-                                      const SizedBox(height: 6),
+                                                const SizedBox(width: 12),
 
-                                      AppButton(
-                                        text: 'Edit',
-                                        variant: AppButtonVariant.outline,
-                                        onPressed: () async {
-                                          await Navigator.pushNamed(
-                                            context,
-                                            AppRoutes.transactionEdit,
-                                            arguments: sale['id'],
+                                                /// 🔹 ACTION BUTTONS
+                                                Column(
+                                                  children: [
+                                                    AppButton(
+                                                      text: 'Release',
+                                                      isLoading: releasing,
+                                                      onPressed: releasing
+                                                          ? null
+                                                          : () => _handleReleaseFlow(sale['id'] as int),
+                                                    ),
+                                                    const SizedBox(height: 6),
+
+                                                    AppButton(
+                                                      text: 'Edit',
+                                                      variant: AppButtonVariant.outline,
+                                                      onPressed: () async {
+                                                        await Navigator.pushNamed(
+                                                          context,
+                                                          AppRoutes.transactionEdit,
+                                                          arguments: sale['id'],
+                                                        );
+                                                        _loadReservedSales();
+                                                      },
+                                                    ),
+                                                    const SizedBox(height: 6),
+
+                                                    AppButton(
+                                                      text: 'Delete',
+                                                      variant: AppButtonVariant.text,
+                                                      onPressed: () => _deleteSale(sale['id'] as int),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
                                           );
-                                          _loadReservedSales();
                                         },
                                       ),
-                                      const SizedBox(height: 6),
-
-                                      AppButton(
-                                        text: 'Delete',
-                                        variant: AppButtonVariant.text,
-                                        onPressed: () => _deleteSale(sale['id'] as int),
-                                      ),
-                                    ],
-                                  ),
-                                ],
                               ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   ),

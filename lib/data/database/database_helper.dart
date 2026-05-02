@@ -13,7 +13,8 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 11;
+  static const int _dbVersion = 12;
+
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -214,6 +215,7 @@ class DatabaseHelper {
         sale_mode TEXT CHECK(sale_mode IN ('DIRECT','RESERVED')) DEFAULT 'DIRECT',
         sale_status TEXT CHECK(sale_status IN ('RESERVED','COMPLETED')) DEFAULT 'COMPLETED',
         release_date TEXT,
+        transaction_date TEXT,
         $_syncColumns
       )
     ''');
@@ -659,6 +661,10 @@ class DatabaseHelper {
       if (cols.contains('pin')) {
         await db.execute('UPDATE app_settings SET password = pin WHERE pin IS NOT NULL');
       }
+    }
+
+    if (oldVersion < 12) {
+      await _addColumnIfMissing(db, 'transactions', 'transaction_date', 'TEXT');
     }
   }
 

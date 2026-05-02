@@ -23,7 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   AuthMode mode = AuthMode.login;
   bool loading = true;
   bool isSyncing = false;
-  bool canBiometric = false;
+  bool _obscurePassword = true;
   String? error;
 
   @override
@@ -50,24 +50,20 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
 
+    /*
     if (hasPass && hasBus) {
       canBiometric = await UserDao.canCheckBiometrics();
       if (canBiometric && mounted) {
         _handleBiometric();
       }
     }
+    */
     
     if (mounted) {
       setState(() => loading = false);
     }
   }
 
-  Future<void> _handleBiometric() async {
-    final authenticated = await UserDao.authenticateWithBiometrics();
-    if (authenticated && mounted) {
-      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-    }
-  }
 
   Future<void> _submit() async {
     final pass = passCtrl.text.trim();
@@ -268,16 +264,17 @@ class _LoginScreenState extends State<LoginScreen> {
                 ] else ...[
                   TextField(
                     controller: passCtrl,
-                    obscureText: true,
+                    obscureText: _obscurePassword,
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock),
-                      suffixIcon: (mode == AuthMode.login && canBiometric)
-                          ? IconButton(
-                              icon: const Icon(Icons.fingerprint, color: AppColors.primary),
-                              onPressed: _handleBiometric,
-                            )
-                          : null,
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                          color: AppColors.textLight,
+                        ),
+                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      ),
                     ),
                     onSubmitted: (_) => _submit(),
                   ),
@@ -286,10 +283,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     TextField(
                       controller: confirmCtrl,
-                      obscureText: true,
-                      decoration: const InputDecoration(
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
                         labelText: 'Confirm Password',
-                        prefixIcon: Icon(Icons.lock_outline),
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                            color: AppColors.textLight,
+                          ),
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        ),
                       ),
                       onSubmitted: (_) => _submit(),
                     ),
