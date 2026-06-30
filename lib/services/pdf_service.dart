@@ -8,7 +8,11 @@ class PdfService {
   PdfService._();
 
   /// Helper to choose between Direct Print (Desktop) and Share (Mobile)
-  static Future<void> _handleOutput(pw.Document pdf, bool share, String fileName) async {
+  static Future<void> _handleOutput(
+    pw.Document pdf,
+    bool share,
+    String fileName,
+  ) async {
     if (share || Platform.isAndroid || Platform.isIOS) {
       await Printing.sharePdf(
         bytes: await pdf.save(),
@@ -36,7 +40,9 @@ class PdfService {
 
     final date = DateFormat('dd MMM yyyy hh:mm a').format(
       DateTime.parse(
-        invoice['payment_date'] ?? invoice['display_date'] ?? invoice['created_at'],
+        invoice['payment_date'] ??
+            invoice['display_date'] ??
+            invoice['created_at'],
       ),
     );
 
@@ -46,10 +52,7 @@ class PdfService {
         build: (context) => [
           pw.Text(
             "INVOICE",
-            style: pw.TextStyle(
-              fontSize: 24,
-              fontWeight: pw.FontWeight.bold,
-            ),
+            style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 20),
 
@@ -59,7 +62,7 @@ class PdfService {
 
           pw.SizedBox(height: 20),
 
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             headers: ["Product", "Qty", "Unit Price", "Total"],
             data: items.map((item) {
               final qty = (item['quantity'] as num).toDouble();
@@ -68,8 +71,9 @@ class PdfService {
               final bUnit = item['base_unit']?.toString() ?? '';
               final sUnit = item['sale_unit']?.toString() ?? '';
               final hasConv = qty != bQty;
-              
-              final qtyStr = '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
+
+              final qtyStr =
+                  '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
 
               return [
                 item['product_name'],
@@ -86,10 +90,7 @@ class PdfService {
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
               "Total: ${invoice['total']}",
-              style: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                fontSize: 16,
-              ),
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16),
             ),
           ),
         ],
@@ -110,11 +111,9 @@ class PdfService {
       await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
     );
 
-    final date = DateFormat('dd MMM yyyy hh:mm a').format(
-      DateTime.parse(
-        payment['payment_date'] ?? payment['created_at'],
-      ),
-    );
+    final date = DateFormat(
+      'dd MMM yyyy hh:mm a',
+    ).format(DateTime.parse(payment['payment_date'] ?? payment['created_at']));
 
     pdf.addPage(
       pw.MultiPage(
@@ -122,19 +121,14 @@ class PdfService {
         build: (context) => [
           pw.Text(
             "PAYMENT RECEIPT",
-            style: pw.TextStyle(
-              fontSize: 24,
-              fontWeight: pw.FontWeight.bold,
-            ),
+            style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
           ),
 
           pw.SizedBox(height: 20),
 
           pw.Container(
             padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(),
-            ),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
@@ -148,7 +142,7 @@ class PdfService {
 
           pw.SizedBox(height: 20),
 
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             headers: ["Description", "Amount"],
             data: [
               ["Payment Amount", payment['total'].toString()],
@@ -173,10 +167,7 @@ class PdfService {
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
               "Received Amount: ${payment['total']}",
-              style: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                fontSize: 16,
-              ),
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16),
             ),
           ),
         ],
@@ -213,10 +204,7 @@ class PdfService {
 
     for (final pay in payments) {
       rows.add([
-        (pay['payment_date'] ?? pay['created_at'])
-            .toString()
-            .split("T")
-            .first,
+        (pay['payment_date'] ?? pay['created_at']).toString().split("T").first,
         "Payment",
         "",
         pay['total'].toString(),
@@ -229,10 +217,7 @@ class PdfService {
         build: (context) => [
           pw.Text(
             "PARTY STATEMENT",
-            style: pw.TextStyle(
-              fontSize: 24,
-              fontWeight: pw.FontWeight.bold,
-            ),
+            style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
           ),
 
           pw.SizedBox(height: 16),
@@ -241,7 +226,7 @@ class PdfService {
 
           pw.SizedBox(height: 20),
 
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             headers: ["Date", "Description", "Debit", "Credit"],
             data: rows,
           ),
@@ -271,6 +256,10 @@ class PdfService {
       ),
     );
 
-    await _handleOutput(pdf, share, "Statement_${party['name'].toString().replaceAll(' ', '_')}");
+    await _handleOutput(
+      pdf,
+      share,
+      "Statement_${party['name'].toString().replaceAll(' ', '_')}",
+    );
   }
 }

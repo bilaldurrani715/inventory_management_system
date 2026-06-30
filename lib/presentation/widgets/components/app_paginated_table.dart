@@ -53,7 +53,10 @@ class _AppPaginatedTableState<T> extends State<AppPaginatedTable<T>> {
     }
 
     final startIndex = _currentPage * _rowsPerPage;
-    final paginatedItems = widget.items.skip(startIndex).take(_rowsPerPage).toList();
+    final paginatedItems = widget.items
+        .skip(startIndex)
+        .take(_rowsPerPage)
+        .toList();
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -84,66 +87,96 @@ class _AppPaginatedTableState<T> extends State<AppPaginatedTable<T>> {
           mainAxisSize: MainAxisSize.min,
           children: [
             tableContent,
-        if (totalItems > _rowsPerPage) ...[
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 16,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+            if (totalItems > _rowsPerPage) ...[
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 12.0,
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 16,
                   children: [
-                    const Text('Rows per page:', style: TextStyle(color: AppColors.textLight, fontSize: 13)),
-                    const SizedBox(width: 8),
-                    DropdownButton<int>(
-                      value: _rowsPerPage,
-                      underline: const SizedBox(),
-                      style: const TextStyle(color: AppColors.textDark, fontSize: 13),
-                      icon: const Icon(Icons.arrow_drop_down, color: AppColors.textLight),
-                      items: [10, 20, 50, 100]
-                          .map((e) => DropdownMenuItem(value: e, child: Text('$e')))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() {
-                            _rowsPerPage = v;
-                            _currentPage = 0;
-                          });
-                        }
-                      },
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Rows per page:',
+                          style: TextStyle(
+                            color: AppColors.textLight,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        DropdownButton<int>(
+                          value: _rowsPerPage,
+                          underline: const SizedBox(),
+                          style: const TextStyle(
+                            color: AppColors.textDark,
+                            fontSize: 13,
+                          ),
+                          icon: const Icon(
+                            Icons.arrow_drop_down,
+                            color: AppColors.textLight,
+                          ),
+                          items: [10, 20, 50, 100]
+                              .map(
+                                (e) => DropdownMenuItem(
+                                  value: e,
+                                  child: Text('$e'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _rowsPerPage = v;
+                                _currentPage = 0;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '${startIndex + 1}-${(startIndex + _rowsPerPage).clamp(0, totalItems)} of $totalItems',
+                      style: const TextStyle(
+                        color: AppColors.textLight,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.chevron_left,
+                            color: AppColors.textLight,
+                          ),
+                          onPressed: _currentPage > 0
+                              ? () => setState(() => _currentPage--)
+                              : null,
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.chevron_right,
+                            color: AppColors.textLight,
+                          ),
+                          onPressed: _currentPage < totalPages - 1
+                              ? () => setState(() => _currentPage++)
+                              : null,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                Text(
-                  '${startIndex + 1}-${(startIndex + _rowsPerPage).clamp(0, totalItems)} of $totalItems',
-                  style: const TextStyle(color: AppColors.textLight, fontSize: 13),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.chevron_left, color: AppColors.textLight),
-                      onPressed: _currentPage > 0
-                          ? () => setState(() => _currentPage--)
-                          : null,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.chevron_right, color: AppColors.textLight),
-                      onPressed: _currentPage < totalPages - 1
-                          ? () => setState(() => _currentPage++)
-                          : null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ]
-      ],
+              ),
+            ],
+          ],
+        );
+      },
     );
-    });
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
@@ -13,8 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 12;
-
+  static const int _dbVersion = 13;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -36,9 +35,25 @@ class DatabaseHelper {
       options: OpenDatabaseOptions(
         version: _dbVersion,
         onCreate: _onCreate, // fresh install
-        onUpgrade: _onUpgrade
+        onUpgrade: _onUpgrade,
+        onOpen: _onOpen,
       ),
     );
+  }
+
+  Future<void> _onOpen(Database db) async {
+    // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing cash_entries and payment_details
+    await db.execute('''
+      UPDATE payment_details 
+      SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = payment_details.transaction_id)
+      WHERE business_id IS NULL AND transaction_id IS NOT NULL
+    ''');
+
+    await db.execute('''
+      UPDATE cash_entries 
+      SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = cash_entries.transaction_id)
+      WHERE business_id IS NULL AND transaction_id IS NOT NULL
+    ''');
   }
 
   /* =========================================================
@@ -48,8 +63,11 @@ class DatabaseHelper {
   static double _roundValue(double value) =>
       double.parse(value.toStringAsFixed(4));
 
-  Future<int> insertSync(String table, Map<String, dynamic> values,
-      {DatabaseExecutor? executor}) async {
+  Future<int> insertSync(
+    String table,
+    Map<String, dynamic> values, {
+    DatabaseExecutor? executor,
+  }) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
 
@@ -67,8 +85,13 @@ class DatabaseHelper {
     return db.insert(table, map);
   }
 
-  Future<int> updateSync(String table, Map<String, dynamic> values,
-      {String? where, List<Object?>? whereArgs, DatabaseExecutor? executor}) async {
+  Future<int> updateSync(
+    String table,
+    Map<String, dynamic> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    DatabaseExecutor? executor,
+  }) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
 
@@ -87,27 +110,46 @@ class DatabaseHelper {
   Future<void> resetSyncStatus() async {
     final db = await database;
     final tables = [
-      'users', 'businesses', 'parties', 'products', 'app_settings',
-      'transactions', 'transaction_items', 'stock_batches',
-      'payment_details', 'expenses', 'cash_ledger',
-      'direct_sales', 'transaction_charges',
-      'cash_entries', 'stock_transactions', 'product_units',
-      'devices', 'accounts', 'journal_entries', 'journal_lines'
+      'users',
+      'businesses',
+      'parties',
+      'products',
+      'app_settings',
+      'transactions',
+      'transaction_items',
+      'stock_batches',
+      'payment_details',
+      'expenses',
+      'cash_ledger',
+      'direct_sales',
+      'transaction_charges',
+      'cash_entries',
+      'stock_transactions',
+      'product_units',
+      'devices',
+      'accounts',
+      'journal_entries',
+      'journal_lines',
     ];
-    
+
     for (final table in tables) {
       await db.update(table, {'is_synced': 0});
     }
   }
 
-  Future<int> deleteSync(String table, {String? where, List<Object?>? whereArgs, DatabaseExecutor? executor}) async {
+  Future<int> deleteSync(
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+    DatabaseExecutor? executor,
+  }) async {
     final db = executor ?? await database;
     return db.update(
       table,
       {
         'is_deleted': 1,
         'is_synced': 0,
-        'updated_at': DateTime.now().toIso8601String()
+        'updated_at': DateTime.now().toIso8601String(),
       },
       where: where,
       whereArgs: whereArgs,
@@ -118,18 +160,32 @@ class DatabaseHelper {
   Future<void> clearLocalDataExceptSettings() async {
     final db = await database;
     final tables = [
-      'journal_lines', 'journal_entries', 'accounts',
-      'stock_transactions', 'cash_entries', 'payment_details',
-      'transaction_items', 'transaction_charges', 'transactions',
-      'stock_batches', 'products', 'parties', 'businesses', 'users',
-      'devices', 'cash_ledger', 'direct_sales', 'product_units', 'expenses'
+      'journal_lines',
+      'journal_entries',
+      'accounts',
+      'stock_transactions',
+      'cash_entries',
+      'payment_details',
+      'transaction_items',
+      'transaction_charges',
+      'transactions',
+      'stock_batches',
+      'products',
+      'parties',
+      'businesses',
+      'users',
+      'devices',
+      'cash_ledger',
+      'direct_sales',
+      'product_units',
+      'expenses',
     ];
-    
+
     await db.transaction((txn) async {
       for (final table in tables) {
         await txn.delete(table);
       }
-      
+
       // 🔥 RESET AUTOINCREMENT: Clear the sequence table so the business ID starts at 1 again.
       // This is crucial for UI screens that hardcode businessId: 1.
       try {
@@ -139,7 +195,6 @@ class DatabaseHelper {
       }
     });
   }
-
 
   /* =========================================================
    * CREATE DATABASE (FRESH INSTALL)
@@ -154,7 +209,8 @@ class DatabaseHelper {
    * ORIGINAL TABLES (UNCHANGED)
    * ========================================================= */
 
-  static const String _syncColumns = 'uuid TEXT UNIQUE, is_synced INTEGER DEFAULT 0, updated_at TEXT, is_deleted INTEGER DEFAULT 0';
+  static const String _syncColumns =
+      'uuid TEXT UNIQUE, is_synced INTEGER DEFAULT 0, updated_at TEXT, is_deleted INTEGER DEFAULT 0';
 
   Future<void> _createCoreTables(Database db) async {
     await db.execute('''
@@ -243,6 +299,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE stock_transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         product_id INTEGER,
         transaction_id INTEGER,
         type TEXT CHECK(type IN ('in','out')),
@@ -255,6 +312,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE cash_entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         transaction_id INTEGER,
         payment_detail_id INTEGER,
         type TEXT CHECK(type IN ('in','out')),
@@ -268,6 +326,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE payment_details (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         transaction_id INTEGER,
         payment_type TEXT CHECK(payment_type IN ('cash','bank')),
         bank_name TEXT,
@@ -283,6 +342,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE expenses (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         title TEXT NOT NULL,
         category TEXT NOT NULL,
         amount REAL NOT NULL CHECK(amount > 0),
@@ -320,6 +380,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE stock_batches (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         product_id INTEGER NOT NULL,
         supplier_id INTEGER NOT NULL,
         container_no TEXT,
@@ -385,6 +446,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE cash_ledger (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         type TEXT CHECK(type IN ('IN','OUT')) NOT NULL,
         source TEXT NOT NULL,          -- EXPENSE / SALE / PURCHASE
         ref_id INTEGER,               -- expense_id / transaction_id
@@ -399,6 +461,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS direct_sales (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         supplier_id INTEGER NOT NULL,
         customer_id INTEGER NOT NULL,
         product_id INTEGER NOT NULL,
@@ -416,6 +479,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE transaction_charges (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
         transaction_id INTEGER NOT NULL,
         charge_type TEXT NOT NULL,
         amount REAL NOT NULL,
@@ -445,7 +509,7 @@ class DatabaseHelper {
     });
   }
 
-  /// 🏢 Checks if at least one business exists. 
+  /// 🏢 Checks if at least one business exists.
   /// Used to determine if the app needs to go into setup mode.
   Future<bool> hasBusiness() async {
     final db = await database;
@@ -453,17 +517,13 @@ class DatabaseHelper {
     return res.isNotEmpty;
   }
 
-
-
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-
     /// Client will upgrade from version 1 → 2
     if (oldVersion < 2) {
       await db.transaction((txn) async {
-
         /// 1️⃣ Add new column
         await txn.execute(
-            'ALTER TABLE cash_entries ADD COLUMN payment_detail_id INTEGER'
+          'ALTER TABLE cash_entries ADD COLUMN payment_detail_id INTEGER',
         );
 
         /// 2️⃣ Build correct mapping between cash_entries and payment_details
@@ -473,7 +533,6 @@ class DatabaseHelper {
         );
 
         for (final cash in cashRows) {
-
           final transactionId = cash['transaction_id'];
           final createdAt = cash['created_at'];
 
@@ -510,18 +569,16 @@ class DatabaseHelper {
 
         /// 3️⃣ Indexes for faster joins
         await txn.execute(
-            'CREATE INDEX IF NOT EXISTS idx_cash_payment_detail '
-                'ON cash_entries(payment_detail_id)'
+          'CREATE INDEX IF NOT EXISTS idx_cash_payment_detail '
+          'ON cash_entries(payment_detail_id)',
         );
 
         await txn.execute(
-            'CREATE INDEX IF NOT EXISTS idx_payment_transaction '
-                'ON payment_details(transaction_id)'
+          'CREATE INDEX IF NOT EXISTS idx_payment_transaction '
+          'ON payment_details(transaction_id)',
         );
-
       });
     }
-
 
     if (oldVersion < 3) {
       await db.execute('''
@@ -544,44 +601,67 @@ class DatabaseHelper {
 
     if (oldVersion < 4) {
       final tables = [
-        'users', 'businesses', 'parties', 'products', 'transactions',
-        'transaction_items', 'stock_transactions', 'cash_entries',
-        'payment_details', 'expenses', 'product_units', 'stock_batches',
-        'accounts', 'journal_entries', 'journal_lines', 'cash_ledger',
-        'direct_sales', 'transaction_charges', 'app_settings', 'devices'
+        'users',
+        'businesses',
+        'parties',
+        'products',
+        'transactions',
+        'transaction_items',
+        'stock_transactions',
+        'cash_entries',
+        'payment_details',
+        'expenses',
+        'product_units',
+        'stock_batches',
+        'accounts',
+        'journal_entries',
+        'journal_lines',
+        'cash_ledger',
+        'direct_sales',
+        'transaction_charges',
+        'app_settings',
+        'devices',
       ];
 
       for (final table in tables) {
         final columns = await _getTableColumns(db, table);
-        
+
         if (!columns.contains('uuid')) {
           await db.execute('ALTER TABLE $table ADD COLUMN uuid TEXT');
         }
         if (!columns.contains('is_synced')) {
-          await db.execute('ALTER TABLE $table ADD COLUMN is_synced INTEGER DEFAULT 0');
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN is_synced INTEGER DEFAULT 0',
+          );
         }
         if (!columns.contains('updated_at')) {
           await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT');
         }
 
         if (!columns.contains('is_deleted')) {
-          await db.execute('ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0');
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0',
+          );
         }
 
         if (table == 'app_settings' && !columns.contains('last_sync_time')) {
-          await db.execute('ALTER TABLE app_settings ADD COLUMN last_sync_time TEXT');
+          await db.execute(
+            'ALTER TABLE app_settings ADD COLUMN last_sync_time TEXT',
+          );
         }
 
         // Setting updated_at and uuid to now for existing rows.
         final now = DateTime.now().toIso8601String();
-        await db.execute("UPDATE $table SET updated_at = '$now', is_synced = 0 WHERE updated_at IS NULL OR is_synced IS NULL");
+        await db.execute(
+          "UPDATE $table SET updated_at = '$now', is_synced = 0 WHERE updated_at IS NULL OR is_synced IS NULL",
+        );
 
         // 🔥 CRITICAL: Generate/Fix UUIDs for existing rows
         final rows = await db.query(table);
         for (final row in rows) {
           final id = row['id'];
           final uuid = row['uuid'] as String?;
-          
+
           // Check if UUID is missing or invalid (standard UUID length is 36)
           if (uuid == null || uuid.isEmpty || uuid.length < 32) {
             await db.update(
@@ -596,8 +676,18 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 5) {
-      await _addColumnIfMissing(db, 'cash_entries', 'source', 'TEXT DEFAULT "bill"');
-      await _addColumnIfMissing(db, 'payment_details', 'source', 'TEXT DEFAULT "bill"');
+      await _addColumnIfMissing(
+        db,
+        'cash_entries',
+        'source',
+        'TEXT DEFAULT "bill"',
+      );
+      await _addColumnIfMissing(
+        db,
+        'payment_details',
+        'source',
+        'TEXT DEFAULT "bill"',
+      );
     }
 
     if (oldVersion < 6) {
@@ -609,13 +699,28 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 8) {
-      await _addColumnIfMissing(db, 'transaction_items', 'unit_length', 'REAL DEFAULT 1.0');
-      await _addColumnIfMissing(db, 'transaction_items', 'weight_per_unit', 'REAL DEFAULT 1.0');
+      await _addColumnIfMissing(
+        db,
+        'transaction_items',
+        'unit_length',
+        'REAL DEFAULT 1.0',
+      );
+      await _addColumnIfMissing(
+        db,
+        'transaction_items',
+        'weight_per_unit',
+        'REAL DEFAULT 1.0',
+      );
     }
 
     if (oldVersion < 9) {
       // 🚀 CRITICAL: Fix missing columns in transaction_items
-      await _addColumnIfMissing(db, 'transaction_items', 'base_quantity', 'REAL NOT NULL DEFAULT 0');
+      await _addColumnIfMissing(
+        db,
+        'transaction_items',
+        'base_quantity',
+        'REAL NOT NULL DEFAULT 0',
+      );
       await _addColumnIfMissing(db, 'transaction_items', 'sale_unit', 'TEXT');
       await _addColumnIfMissing(db, 'transaction_items', 'base_unit', 'TEXT');
 
@@ -659,16 +764,69 @@ class DatabaseHelper {
       await _addColumnIfMissing(db, 'app_settings', 'password', 'TEXT');
       final cols = await _getTableColumns(db, 'app_settings');
       if (cols.contains('pin')) {
-        await db.execute('UPDATE app_settings SET password = pin WHERE pin IS NOT NULL');
+        await db.execute(
+          'UPDATE app_settings SET password = pin WHERE pin IS NOT NULL',
+        );
       }
     }
 
     if (oldVersion < 12) {
       await _addColumnIfMissing(db, 'transactions', 'transaction_date', 'TEXT');
     }
+
+    if (oldVersion < 13) {
+      final tablesToAdd = [
+        'expenses',
+        'cash_ledger',
+        'direct_sales',
+        'stock_batches',
+        'cash_entries',
+        'payment_details',
+        'transaction_charges',
+        'stock_transactions',
+      ];
+      for (final table in tablesToAdd) {
+        await _addColumnIfMissing(db, table, 'business_id', 'INTEGER');
+      }
+
+      // Default standalone tables to business 1
+      await db.execute(
+          'UPDATE expenses SET business_id = 1 WHERE business_id IS NULL');
+      await db.execute(
+          'UPDATE cash_ledger SET business_id = 1 WHERE business_id IS NULL');
+      await db.execute(
+          'UPDATE direct_sales SET business_id = 1 WHERE business_id IS NULL');
+
+      // Link stock_batches to business via supplier
+      await db.execute('''
+        UPDATE stock_batches 
+        SET business_id = (SELECT business_id FROM parties WHERE parties.id = stock_batches.supplier_id)
+        WHERE business_id IS NULL
+      ''');
+
+      // Link transaction-related tables to business via transactions
+      final txTables = [
+        'cash_entries',
+        'payment_details',
+        'transaction_charges',
+        'stock_transactions',
+      ];
+      for (final table in txTables) {
+        await db.execute('''
+          UPDATE $table 
+          SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = $table.transaction_id)
+          WHERE business_id IS NULL AND transaction_id IS NOT NULL
+        ''');
+      }
+    }
   }
 
-  Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String type,
+  ) async {
     final cols = await _getTableColumns(db, table);
     if (!cols.contains(column)) {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
@@ -677,21 +835,36 @@ class DatabaseHelper {
 
   Future<void> _healMissingUUIDs(Database db) async {
     final tables = [
-      'users', 'businesses', 'parties', 'products', 'transactions',
-      'transaction_items', 'stock_transactions', 'cash_entries',
-      'payment_details', 'expenses', 'app_settings', 'product_units',
-      'stock_batches', 'accounts', 'journal_entries', 'journal_lines',
-      'devices', 'cash_ledger', 'direct_sales', 'transaction_charges'
+      'users',
+      'businesses',
+      'parties',
+      'products',
+      'transactions',
+      'transaction_items',
+      'stock_transactions',
+      'cash_entries',
+      'payment_details',
+      'expenses',
+      'app_settings',
+      'product_units',
+      'stock_batches',
+      'accounts',
+      'journal_entries',
+      'journal_lines',
+      'devices',
+      'cash_ledger',
+      'direct_sales',
+      'transaction_charges',
     ];
 
     for (final table in tables) {
       try {
         final rows = await db.query(table, columns: ['id', 'uuid']);
-        
+
         for (final row in rows) {
           final id = row['id'];
           final uuid = row['uuid'] as String?;
-          
+
           if (uuid == null || uuid.trim().isEmpty || uuid.length < 32) {
             await db.update(
               table,
@@ -713,29 +886,20 @@ class DatabaseHelper {
 
   Future<void> _repairDataPrecision(Database db) async {
     final now = DateTime.now().toIso8601String();
-    
+
     final tablesAndCols = {
       'parties': ['balance'],
-      'products': [
-        'stock',
-        'reserved_qty',
-        'sale_price',
-        'cost_price'
-      ],
+      'products': ['stock', 'reserved_qty', 'sale_price', 'cost_price'],
       'transactions': ['total'],
       'transaction_items': [
         'quantity',
         'base_quantity',
         'price',
         'unit_length',
-        'weight_per_unit'
+        'weight_per_unit',
       ],
       'cash_entries': ['amount'],
-      'stock_batches': [
-        'received_qty',
-        'remaining_qty',
-        'purchase_rate'
-      ],
+      'stock_batches': ['received_qty', 'remaining_qty', 'purchase_rate'],
       'journal_lines': ['debit', 'credit'],
       'cash_ledger': ['amount'],
       'direct_sales': [
@@ -743,7 +907,7 @@ class DatabaseHelper {
         'sale_price',
         'total_buy',
         'total_sale',
-        'profit'
+        'profit',
       ],
       'transaction_charges': ['amount'],
       'expenses': ['amount'],
@@ -758,13 +922,16 @@ class DatabaseHelper {
       for (final col in columns) {
         try {
           // Only update if rounding actually changes the value (beyond float noise)
-          await db.rawUpdate('''
+          await db.rawUpdate(
+            '''
             UPDATE $table 
             SET $col = ROUND($col, 4),
                 is_synced = 0,
                 updated_at = ?
             WHERE ABS($col - ROUND($col, 4)) > 0.000001
-          ''', [now]);
+          ''',
+            [now],
+          );
         } catch (e) {
           // Ignore errors
         }
@@ -773,7 +940,9 @@ class DatabaseHelper {
   }
 
   Future<List<String>> _getTableColumns(Database db, String table) async {
-    final List<Map<String, dynamic>> result = await db.rawQuery('PRAGMA table_info($table)');
+    final List<Map<String, dynamic>> result = await db.rawQuery(
+      'PRAGMA table_info($table)',
+    );
     return result.map((row) => row['name'] as String).toList();
   }
 }

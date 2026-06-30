@@ -23,11 +23,14 @@ class StockDao {
   static Future<double> getStockByVariant(int variantId) async {
     final db = await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+    final res = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(quantity),0), 4) AS total
       FROM stock
       WHERE variantId = ?
-    ''', [variantId]);
+    ''',
+      [variantId],
+    );
 
     return (res.first['total'] as num).toDouble();
   }
@@ -36,7 +39,8 @@ class StockDao {
   /// GET VARIANTS BY PRODUCT
   /// ------------------------------------
   static Future<List<Map<String, dynamic>>> getVariantsByProduct(
-      int productId) async {
+    int productId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
     return db.query(
@@ -51,10 +55,12 @@ class StockDao {
   /// VARIANT STOCK LIST (REPORTS)
   /// ------------------------------------
   static Future<List<Map<String, dynamic>>> getVariantStock(
-      int productId) async {
+    int productId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
       SELECT 
         v.id AS variantId,
         v.brand,
@@ -71,7 +77,9 @@ class StockDao {
       WHERE v.productId = ?
       GROUP BY v.id
       ORDER BY stock DESC
-    ''', [productId]);
+    ''',
+      [productId],
+    );
   }
 
   /// ------------------------------------
@@ -100,5 +108,4 @@ class StockDao {
       'shape': shape,
     });
   }
-
 }

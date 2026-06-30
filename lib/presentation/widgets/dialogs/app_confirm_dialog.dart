@@ -54,11 +54,11 @@ class AppConfirmDialog {
 
   /// 🔥 Preconfigured dangerous action
   static Future<bool> danger(
-      BuildContext context, {
-        required String title,
-        required String message,
-        String confirmText = 'Delete',
-      }) {
+    BuildContext context, {
+    required String title,
+    required String message,
+    String confirmText = 'Delete',
+  }) {
     return show(
       context: context,
       // context,

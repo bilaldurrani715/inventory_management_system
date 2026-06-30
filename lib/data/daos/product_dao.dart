@@ -7,14 +7,13 @@ class ProductDao {
   static Future<int> insertProduct({
     required int businessId,
     required String name,
-    required String saleUnit,   // default selling unit
+    required String saleUnit, // default selling unit
     required double salePrice,
   }) async {
-
     return DatabaseHelper.instance.insertSync('products', {
       'business_id': businessId,
       'name': name,
-      'unit': saleUnit,          // 👈 ONLY column that exists
+      'unit': saleUnit, // 👈 ONLY column that exists
       'sale_price': salePrice,
       'cost_price': 0,
       'stock': 0,
@@ -30,14 +29,9 @@ class ProductDao {
     required String saleUnit,
     required double salePrice,
   }) async {
-
     await DatabaseHelper.instance.updateSync(
       'products',
-      {
-        'name': name,
-        'unit': saleUnit,
-        'sale_price': salePrice,
-      },
+      {'name': name, 'unit': saleUnit, 'sale_price': salePrice},
       where: 'id = ?',
       whereArgs: [productId],
     );
@@ -51,17 +45,20 @@ class ProductDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
       SELECT 
         p.*,
         (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
          FROM stock_batches sb 
          WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
       FROM products p
-      WHERE (p.business_id = ? OR p.business_id IS NULL) 
+      WHERE p.business_id = ? 
         AND p.is_deleted = 0
       ORDER BY p.name
-    ''', [businessId]);
+    ''',
+      [businessId],
+    );
   }
 
   /// ==============================
@@ -72,7 +69,8 @@ class ProductDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
       SELECT
         p.id,
         p.name,
@@ -82,10 +80,12 @@ class ProductDao {
          FROM stock_batches sb 
          WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
       FROM products p
-      WHERE (p.business_id = ? OR p.business_id IS NULL)
+      WHERE p.business_id = ?
         AND p.is_deleted = 0
       ORDER BY p.name
-    ''', [businessId]);
+    ''',
+      [businessId],
+    );
   }
 
   /// ==============================
@@ -96,11 +96,14 @@ class ProductDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+    final res = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
       FROM stock_batches
       WHERE product_id = ?
-    ''', [productId]);
+    ''',
+      [productId],
+    );
 
     return (res.first['stock'] as num).toDouble();
   }

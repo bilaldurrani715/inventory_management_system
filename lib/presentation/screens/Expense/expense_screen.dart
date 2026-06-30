@@ -32,7 +32,10 @@ class ExpenseScreen extends StatelessWidget {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Expenses', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Expenses',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -48,13 +51,22 @@ class ExpenseScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     if (showSidebar) _Header(vm: vm),
-                    if (!showSidebar) 
+                    if (!showSidebar)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Daily Overview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                            const Text(
+                              'Daily Overview',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey,
+                              ),
+                            ),
                             TextButton.icon(
                               onPressed: () async {
                                 final picked = await showDatePicker(
@@ -86,7 +98,9 @@ class ExpenseScreen extends StatelessWidget {
                                         ? Center(
                                             child: Text(
                                               'No expenses for this date',
-                                              style: Theme.of(context).textTheme.bodyMedium,
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.bodyMedium,
                                             ),
                                           )
                                         : RefreshIndicator(
@@ -141,17 +155,12 @@ class _Header extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: scheme.outlineVariant),
-        ),
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Expenses',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          Text('Expenses', style: Theme.of(context).textTheme.headlineSmall),
           AppButton(
             text: 'Select Date',
             icon: Icons.calendar_today,
@@ -188,10 +197,7 @@ class _TotalCard extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Total Expense',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Total Expense', style: Theme.of(context).textTheme.titleMedium),
           Text(
             'Rs ${total.toStringAsFixed(2)}',
             style: Theme.of(context).textTheme.titleLarge!.copyWith(
@@ -234,12 +240,19 @@ class _ExpenseListOrTable extends StatelessWidget {
                     Expanded(
                       child: Text(
                         e.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
                     Text(
                       'Rs ${e.amount.toStringAsFixed(0)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.red,
+                        fontSize: 16,
+                      ),
                     ),
                   ],
                 ),
@@ -247,20 +260,39 @@ class _ExpenseListOrTable extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.1),
+                        color: Colors.blue.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: Text(e.category, style: const TextStyle(fontSize: 10, color: Colors.blue)),
+                      child: Text(
+                        e.category,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.blue,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    Text(_formatDate(e.expenseDate), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    Text(
+                      _formatDate(e.expenseDate),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
                   ],
                 ),
                 if (e.note != null && e.note!.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(e.note!, style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic)),
+                  Text(
+                    e.note!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -297,20 +329,14 @@ class _ExpenseListOrTable extends StatelessWidget {
               DataCell(
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
-                    e.title,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(e.title, overflow: TextOverflow.ellipsis),
                 ),
               ),
               DataCell(Text(e.category)),
               DataCell(
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(
-                    e.note ?? '-',
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(e.note ?? '-', overflow: TextOverflow.ellipsis),
                 ),
               ),
               DataCell(

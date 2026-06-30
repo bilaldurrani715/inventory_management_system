@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
-import 'package:inventory_management_system/data/daos/business_dao.dart';
+
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -38,7 +39,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     super.initState();
     _loadProducts();
     _searchCtrl.addListener(_applyFilters);
-    
+
     // 🔥 Listen for sync completion to refresh product data
     CloudSyncService().syncFinishedTrigger.addListener(_loadProducts);
   }
@@ -51,10 +52,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _loadProducts() async {
-    final businessId = await BusinessDao.getFirstBusinessId();
-    final data = await ProductDao.getProductsWithStock(
-      businessId: businessId
-    );
+    final businessId = await UserDao.getActiveBusinessId();
+    final data = await ProductDao.getProductsWithStock(businessId: businessId);
     setState(() {
       _allProducts = data;
       _filteredProducts = data;
@@ -67,8 +66,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     setState(() {
       _filteredProducts = _allProducts.where((p) {
-        final nameMatch =
-        p['name'].toString().toLowerCase().contains(query);
+        final nameMatch = p['name'].toString().toLowerCase().contains(query);
 
         final stock = (p['stock'] as num).toDouble();
 
@@ -87,11 +85,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _editProduct(Map<String, dynamic> p) async {
-    final nameCtrl =
-    TextEditingController(text: (p['name'] ?? '').toString());
+    final nameCtrl = TextEditingController(text: (p['name'] ?? '').toString());
 
-    final unitCtrl =
-    TextEditingController(text: (p['unit'] ?? '').toString());
+    final unitCtrl = TextEditingController(text: (p['unit'] ?? '').toString());
 
     final priceCtrl = TextEditingController(
       text: (p['sale_price'] ?? 0).toString(),
@@ -105,21 +101,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppTextField(
-                controller: nameCtrl,
-                label: 'Product Name',
-              ),
+              AppTextField(controller: nameCtrl, label: 'Product Name'),
               const SizedBox(height: 12),
-              AppTextField(
-                controller: unitCtrl,
-                label: 'Unit',
-              ),
+              AppTextField(controller: unitCtrl, label: 'Unit'),
 
               const SizedBox(height: 12),
-              AppTextField(
-                controller: priceCtrl,
-                label: 'Sale Price',
-              ),
+              AppTextField(controller: priceCtrl, label: 'Sale Price'),
               // TextField(
               //   controller: priceCtrl,
               //   keyboardType: TextInputType.number,
@@ -138,8 +125,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              final price =
-                  double.tryParse(priceCtrl.text.trim()) ?? 0;
+              final price = double.tryParse(priceCtrl.text.trim()) ?? 0;
 
               await ProductDao.updateProduct(
                 productId: p['id'],
@@ -168,99 +154,89 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     await showDialog(
       context: context,
-      builder: (_) =>
-          StatefulBuilder(
-            builder: (context, setStateDialog) =>
-                AlertDialog(
-                  title: const Text('Add Product'),
-                  content: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-
-                        /// PRODUCT NAME
-                        TextFormField(
-                          controller: nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Product Name',
-                          ),
-                          validator: (v) =>
-                          v == null || v
-                              .trim()
-                              .isEmpty ? 'Required' : null,
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        /// UNIT (DISPLAY / SALE UNIT)
-                        DropdownButtonFormField<String>(
-                          value: unit,
-                          decoration: const InputDecoration(labelText: 'Unit'),
-                          items: const [
-                            DropdownMenuItem(value: 'KG', child: Text('KG')),
-                            DropdownMenuItem(
-                                value: 'PCS', child: Text('Piece')),
-                            DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                            DropdownMenuItem(value: 'M', child: Text('Meter')),
-                            DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                          ],
-                          onChanged: (v) => setStateDialog(() => unit = v!),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        /// SALE PRICE
-                        TextFormField(
-                          controller: salePriceCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Sale Price',
-                            prefixText: 'Rs ',
-                          ),
-                          keyboardType: TextInputType.number,
-                          validator: (v) {
-                            final val = double.tryParse(v ?? '');
-                            if (val == null || val < 0) {
-                              return 'Enter valid price';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      child: const Text('Save'),
-                      onPressed: () async {
-                        if (!formKey.currentState!.validate()) return;
-
-                        final businessId = await BusinessDao.getFirstBusinessId();
-
-                        await ProductDao.insertProduct(
-                          businessId: businessId,
-                          name: nameCtrl.text.trim(),
-                          saleUnit: unit,
-                          salePrice: double.parse(salePriceCtrl.text.trim()),
-                        );
-
-                        await _loadProducts();
-
-                        if (!mounted) return;
-                        Navigator.pop(context);
-                      },
-                    ),
-                  ],
+      builder: (_) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          title: const Text('Add Product'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                /// PRODUCT NAME
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Product Name'),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
+
+                const SizedBox(height: 12),
+
+                /// UNIT (DISPLAY / SALE UNIT)
+                DropdownButtonFormField<String>(
+                  initialValue: unit,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: const [
+                    DropdownMenuItem(value: 'KG', child: Text('KG')),
+                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                    DropdownMenuItem(value: 'M', child: Text('Meter')),
+                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                  ],
+                  onChanged: (v) => setStateDialog(() => unit = v!),
+                ),
+
+                const SizedBox(height: 12),
+
+                /// SALE PRICE
+                TextFormField(
+                  controller: salePriceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Sale Price',
+                    prefixText: 'Rs ',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val < 0) {
+                      return 'Enter valid price';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              child: const Text('Save'),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                final businessId = await UserDao.getActiveBusinessId();
+
+                await ProductDao.insertProduct(
+                  businessId: businessId,
+                  name: nameCtrl.text.trim(),
+                  saleUnit: unit,
+                  salePrice: double.parse(salePriceCtrl.text.trim()),
+                );
+
+                await _loadProducts();
+
+                if (!context.mounted) return;
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -273,7 +249,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Products', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Products',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -290,21 +269,47 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
-                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                    if (idx == 0) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.dashboard,
+                      );
+                    }
+                    if (idx == 2) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.transaction,
+                      );
+                    }
+                    if (idx == 3) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.settings,
+                      );
+                    }
                   },
                   items: const [
-                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
-                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
-                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
-                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.dashboard),
+                      label: 'Home',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.inventory_2),
+                      label: 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.add_box),
+                      label: 'New',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
                   ],
                 ),
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.products),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.products),
 
               Expanded(
                 child: Column(
@@ -362,9 +367,7 @@ class _Header extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppColors.border),
-        ),
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -424,58 +427,76 @@ class _FilterBar extends StatelessWidget {
 
         return isSmall
             ? Column(
-          children: [
-            SizedBox(
-              height: 52,
-              child: AppTextField(
-                controller: searchController,
-                label: 'Search product...',
-                prefixIcon: const Icon(Icons.search),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: AppDropdown<String>(
-                value: stockFilter,
-                label: 'Stock Filter',
-                items: const [
-                  DropdownMenuItem(value: 'All', child: Text('All')),
-                  DropdownMenuItem(value: 'In Stock', child: Text('In Stock')),
-                  DropdownMenuItem(value: 'Low Stock', child: Text('Low Stock')),
-                  DropdownMenuItem(value: 'Out of Stock', child: Text('Out of Stock')),
+                children: [
+                  SizedBox(
+                    height: 52,
+                    child: AppTextField(
+                      controller: searchController,
+                      label: 'Search product...',
+                      prefixIcon: const Icon(Icons.search),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppDropdown<String>(
+                      value: stockFilter,
+                      label: 'Stock Filter',
+                      items: const [
+                        DropdownMenuItem(value: 'All', child: Text('All')),
+                        DropdownMenuItem(
+                          value: 'In Stock',
+                          child: Text('In Stock'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Low Stock',
+                          child: Text('Low Stock'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Out of Stock',
+                          child: Text('Out of Stock'),
+                        ),
+                      ],
+                      onChanged: (v) => onFilterChanged(v!),
+                    ),
+                  ),
                 ],
-                onChanged: (v) => onFilterChanged(v!),
-              ),
-            ),
-          ],
-        )
+              )
             : Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: searchController,
-                label: 'Search product...',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-            const SizedBox(width: 16),
-            SizedBox(
-              width: 200,
-              child: AppDropdown<String>(
-                value: stockFilter,
-                label: 'Stock Filter',
-                items: const [
-                  DropdownMenuItem(value: 'All', child: Text('All')),
-                  DropdownMenuItem(value: 'In Stock', child: Text('In Stock')),
-                  DropdownMenuItem(value: 'Low Stock', child: Text('Low Stock')),
-                  DropdownMenuItem(value: 'Out of Stock', child: Text('Out of Stock')),
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      controller: searchController,
+                      label: 'Search product...',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: 200,
+                    child: AppDropdown<String>(
+                      value: stockFilter,
+                      label: 'Stock Filter',
+                      items: const [
+                        DropdownMenuItem(value: 'All', child: Text('All')),
+                        DropdownMenuItem(
+                          value: 'In Stock',
+                          child: Text('In Stock'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Low Stock',
+                          child: Text('Low Stock'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Out of Stock',
+                          child: Text('Out of Stock'),
+                        ),
+                      ],
+                      onChanged: (v) => onFilterChanged(v!),
+                    ),
+                  ),
                 ],
-                onChanged: (v) => onFilterChanged(v!),
-              ),
-            ),
-          ],
-        );
+              );
       },
     );
   }
@@ -519,8 +540,8 @@ class _ProductsListOrTable extends StatelessWidget {
           final Color statusColor = stock <= 0
               ? Theme.of(context).colorScheme.error
               : stock < 20
-                  ? AppColors.warning
-                  : AppColors.success;
+              ? AppColors.warning
+              : AppColors.success;
 
           return AppCard(
             padding: const EdgeInsets.all(16),
@@ -532,24 +553,35 @@ class _ProductsListOrTable extends StatelessWidget {
                     children: [
                       Text(
                         p['name'],
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Unit: ${p['unit']}  •  Price: Rs ${price.toStringAsFixed(0)}',
-                        style: TextStyle(color: AppColors.textLight, fontSize: 13),
+                        style: TextStyle(
+                          color: AppColors.textLight,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Row(
                         children: [
                           _StatusBadge(
-                            text: stock <= 0 ? 'Out of Stock' : (stock < 20 ? 'Low Stock' : 'In Stock'),
+                            text: stock <= 0
+                                ? 'Out of Stock'
+                                : (stock < 20 ? 'Low Stock' : 'In Stock'),
                             color: statusColor,
                           ),
                           const SizedBox(width: 8),
                           Text(
                             'Stock: ${stock.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ],
                       ),
@@ -595,21 +627,21 @@ class _ProductsListOrTable extends StatelessWidget {
               ? 'Low Stock'
               : 'In Stock';
 
-          return DataRow(cells: [
-            DataCell(Text(p['name'])),
-            DataCell(Text(p['unit'])),
-            DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
-            DataCell(Text(stock.toStringAsFixed(2))),
-            DataCell(
-              _StatusBadge(text: statusText, color: statusColor),
-            ),
-            DataCell(
-              IconButton(
-                icon: const Icon(Icons.edit, size: 20),
-                onPressed: () => onEdit(p),
+          return DataRow(
+            cells: [
+              DataCell(Text(p['name'])),
+              DataCell(Text(p['unit'])),
+              DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
+              DataCell(Text(stock.toStringAsFixed(2))),
+              DataCell(_StatusBadge(text: statusText, color: statusColor)),
+              DataCell(
+                IconButton(
+                  icon: const Icon(Icons.edit, size: 20),
+                  onPressed: () => onEdit(p),
+                ),
               ),
-            ),
-          ]);
+            ],
+          );
         },
       ),
     );
@@ -622,17 +654,14 @@ class _StatusBadge extends StatelessWidget {
   final String text;
   final Color color;
 
-  const _StatusBadge({
-    required this.text,
-    required this.color,
-  });
+  const _StatusBadge({required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(

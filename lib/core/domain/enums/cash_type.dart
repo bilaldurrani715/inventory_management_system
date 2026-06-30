@@ -1,4 +1,1 @@
-enum CashFlow {
-  cashIn,
-  cashOut
-}
+enum CashFlow { cashIn, cashOut }

@@ -1,5 +1,6 @@
 class DailyExpense {
   final int? id;
+  final int businessId;
   final String title;
   final String category;
   final double amount;
@@ -9,6 +10,7 @@ class DailyExpense {
 
   const DailyExpense({
     this.id,
+    required this.businessId,
     required this.title,
     required this.category,
     required this.amount,
@@ -19,6 +21,7 @@ class DailyExpense {
 
   Map<String, dynamic> toMap() => {
     'id': id,
+    'business_id': businessId,
     'title': title,
     'category': category,
     'amount': amount,
@@ -30,6 +33,7 @@ class DailyExpense {
   factory DailyExpense.fromMap(Map<String, dynamic> map) {
     return DailyExpense(
       id: map['id'],
+      businessId: map['business_id'] ?? 1, // fallback
       title: map['title'],
       category: map['category'],
       amount: map['amount'],

@@ -7,7 +7,15 @@ import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:uuid/uuid.dart';
 
-enum AuthMode { login, selecting, createNew, restore }
+enum AuthMode {
+  emailLogin,
+  emailSignup,
+  createPin,
+  localLogin,
+  selecting,
+  createNew,
+  restore,
+}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,10 +25,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final emailCtrl = TextEditingController();
   final passCtrl = TextEditingController();
   final confirmCtrl = TextEditingController();
 
-  AuthMode mode = AuthMode.login;
+  AuthMode mode = AuthMode.localLogin;
   bool loading = true;
   bool isSyncing = false;
   bool _obscurePassword = true;
@@ -28,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    emailCtrl.dispose();
     passCtrl.dispose();
     confirmCtrl.dispose();
     super.dispose();
@@ -40,167 +50,209 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _checkAccount() async {
-    final hasPass = await UserDao.hasPassword();
+    final hasPin = await UserDao.hasPassword();
     final hasBus = await DatabaseHelper.instance.hasBusiness();
+    final session = Supabase.instance.client.auth.currentSession;
 
     if (mounted) {
       setState(() {
-        // 🔥 If no password OR no business → Setup mode
-        mode = (hasPass && hasBus) ? AuthMode.login : AuthMode.selecting;
+        if (session == null) {
+          // No active Supabase session
+          mode = AuthMode.emailLogin;
+        } else if (!hasPin) {
+          // Logged into Supabase, but no local PIN yet
+          mode = AuthMode.createPin;
+        } else if (!hasBus) {
+          // Logged in, has PIN, but hasn't created/restored a business yet
+          mode = AuthMode.selecting;
+        } else {
+          // Normal local offline login
+          mode = AuthMode.localLogin;
+        }
+        loading = false;
+        error = null;
+        passCtrl.clear();
+        confirmCtrl.clear();
       });
-    }
-
-    /*
-    if (hasPass && hasBus) {
-      canBiometric = await UserDao.canCheckBiometrics();
-      if (canBiometric && mounted) {
-        _handleBiometric();
-      }
-    }
-    */
-    
-    if (mounted) {
-      setState(() => loading = false);
     }
   }
 
-
   Future<void> _submit() async {
+    final email = emailCtrl.text.trim();
     final pass = passCtrl.text.trim();
     final confirm = confirmCtrl.text.trim();
 
-    if (pass.isEmpty) {
-      setState(() => error = 'Please enter a password');
-      return;
-    }
+    setState(() => error = null);
 
-    if (mode == AuthMode.createNew) {
-      if (pass != confirm) {
-        setState(() => error = 'Passwords do not match');
-        return;
-      }
-      setState(() => isSyncing = true); // Using as saving state
-      
-      await UserDao.savePassword(pass);
-
-      // 🔥 CREATE INITIAL ADMIN AND BUSINESS DATA HERE (Delayed from DatabaseHelper)
-      final db = await DatabaseHelper.instance.database;
-      final now = DateTime.now().toIso8601String();
-      
-      await db.insert('users', {
-        'id': 1,
-        'phone': '0000000000',
-        'name': 'Admin',
-        'created_at': now,
-        'uuid': const Uuid().v4(),
-        'updated_at': now,
-        'is_synced': 0,
-      });
-
-      await db.insert('businesses', {
-        'id': 1,
-        'user_id': 1,
-        'name': 'My Business',
-        'created_at': now,
-        'uuid': const Uuid().v4(),
-        'updated_at': now,
-        'is_synced': 0,
-      });
-
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-    } else if (mode == AuthMode.login) {
-      final ok = await UserDao.login(pass);
-      if (!ok) {
-        setState(() => error = 'Invalid Password');
-        return;
-      }
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-    } else if (mode == AuthMode.restore) {
-      setState(() => isSyncing = true);
-      try {
-        late final String? remotePass;
-        int retries = 0;
-        bool success = false;
-        
-        while (retries < 3 && !success) {
-          try {
-            final response = await Supabase.instance.client
-                .from('app_settings')
-                .select('password')
-                .limit(1)
-                .maybeSingle();
-            remotePass = response?['password']?.toString();
-            success = true;
-          } catch (e) {
-            retries++;
-            if (retries >= 3) rethrow;
-            await Future.delayed(Duration(milliseconds: 500 * retries));
-          }
+    try {
+      if (mode == AuthMode.emailLogin) {
+        if (email.isEmpty || pass.isEmpty) {
+          throw 'Please enter email and password';
         }
+        setState(() => isSyncing = true);
+        await Supabase.instance.client.auth.signInWithPassword(
+          email: email,
+          password: pass,
+        );
+        await _checkAccount();
+      } else if (mode == AuthMode.emailSignup) {
+        if (email.isEmpty || pass.isEmpty) {
+          throw 'Please enter email and password';
+        }
+        if (pass != confirm) {
+          throw 'Passwords do not match';
+        }
+        setState(() => isSyncing = true);
+        await Supabase.instance.client.auth.signUp(
+          email: email,
+          password: pass,
+        );
 
-        if (remotePass == pass) {
-          await UserDao.savePassword(pass);
-          
-          // 🔥 Wipe default local tables before restore to prevent duplicates (e.g. My Business #1)
-          await DatabaseHelper.instance.clearLocalDataExceptSettings();
-          
-          // 🔥 Use forceFullDownload to ensure ALL patterns/data are pulled on restore
-          await CloudSyncService().pullChanges(forceFullDownload: true);
-
-          if (!mounted) return;
-          Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-        } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Verification link sent to $email. Please confirm your email before logging in.',
+              ),
+              duration: const Duration(seconds: 5),
+              backgroundColor: Colors.green,
+            ),
+          );
           setState(() {
-            error = remotePass == null ? 'No Cloud Database found' : 'Incorrect Password for Cloud Database';
-            isSyncing = false;
+            mode = AuthMode.emailLogin;
+            passCtrl.clear();
+            confirmCtrl.clear();
           });
         }
-      } catch (e) {
+      } else if (mode == AuthMode.createPin) {
+        if (pass.isEmpty) throw 'Please enter a PIN';
+        if (pass != confirm) throw 'PINs do not match';
+        setState(() => isSyncing = true);
+        await UserDao.savePassword(pass);
+        await _checkAccount();
+      } else if (mode == AuthMode.localLogin) {
+        if (pass.isEmpty) throw 'Please enter your local PIN';
+        final ok = await UserDao.login(pass);
+        if (!ok) throw 'Invalid PIN';
         if (!mounted) return;
-        setState(() {
-          error = 'Error connecting to Cloud: $e';
-          isSyncing = false;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+      } else if (mode == AuthMode.createNew) {
+        setState(() => isSyncing = true);
+
+        await UserDao.clearActiveBusinessId();
+
+        final db = await DatabaseHelper.instance.database;
+        final now = DateTime.now().toIso8601String();
+        final user = Supabase.instance.client.auth.currentUser!;
+
+        await db.insert('users', {
+          'id': 1,
+          'phone': '0000000000',
+          'name': 'Admin',
+          'created_at': now,
+          'uuid': user.id, // Map Supabase user ID here
+          'updated_at': now,
+          'is_synced': 0,
         });
-        debugPrint('Auth Error: $error');
+
+        await db.insert('businesses', {
+          'id': 1,
+          'user_id': user.id, // Supabase Auth UUID
+          'name': 'My Business',
+          'created_at': now,
+          'uuid': const Uuid().v4(),
+          'updated_at': now,
+          'is_synced': 0,
+        });
+
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+      } else if (mode == AuthMode.restore) {
+        setState(() => isSyncing = true);
+        await UserDao.clearActiveBusinessId();
+        // Wipe local tables
+        await DatabaseHelper.instance.clearLocalDataExceptSettings();
+        // Since RLS is enabled, this will ONLY pull the authenticated user's data!
+        await CloudSyncService().pullChanges(forceFullDownload: true);
+
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e
+              .toString()
+              .replaceAll('AuthException(', '')
+              .replaceAll('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => isSyncing = false);
     }
   }
 
   String _getTitle() {
     switch (mode) {
-      case AuthMode.login: return 'Enter Password';
-      case AuthMode.selecting: return 'Welcome';
-      case AuthMode.createNew: return 'Create Password';
-      case AuthMode.restore: return 'Restore Database';
+      case AuthMode.emailLogin:
+        return 'Cloud Login';
+      case AuthMode.emailSignup:
+        return 'Create Account';
+      case AuthMode.createPin:
+        return 'Setup Local PIN';
+      case AuthMode.localLogin:
+        return 'Enter Local PIN';
+      case AuthMode.selecting:
+        return 'Welcome';
+      case AuthMode.createNew:
+        return 'Create Business';
+      case AuthMode.restore:
+        return 'Restore Database';
     }
   }
 
   String _getSubtitle() {
     switch (mode) {
-      case AuthMode.login: return 'Enter your password to login';
-      case AuthMode.selecting: return 'Would you like to restore an existing database or create a new one?';
-      case AuthMode.createNew: return 'Create a password to secure your system';
-      case AuthMode.restore: return 'Enter your existing password to restore your database from the Cloud';
+      case AuthMode.emailLogin:
+        return 'Login with your cloud account to sync data';
+      case AuthMode.emailSignup:
+        return 'Create a new cloud account to backup your data';
+      case AuthMode.createPin:
+        return 'Create a local PIN for offline access to this device';
+      case AuthMode.localLogin:
+        return 'Enter your offline PIN to access the app';
+      case AuthMode.selecting:
+        return 'Would you like to restore an existing database or create a new one?';
+      case AuthMode.createNew:
+        return 'Initialize a new business in the cloud';
+      case AuthMode.restore:
+        return 'Download your business data from the cloud';
     }
   }
 
   String _getButtonText() {
     switch (mode) {
-      case AuthMode.login: return 'Login';
-      case AuthMode.createNew: return 'Create Database';
-      case AuthMode.restore: return 'Restore from Cloud';
-      default: return '';
+      case AuthMode.emailLogin:
+        return 'Login';
+      case AuthMode.emailSignup:
+        return 'Sign Up';
+      case AuthMode.createPin:
+        return 'Set PIN';
+      case AuthMode.localLogin:
+        return 'Unlock App';
+      case AuthMode.createNew:
+        return 'Confirm & Create';
+      case AuthMode.restore:
+        return 'Start Restore';
+      default:
+        return '';
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final textTheme = Theme.of(context).textTheme;
@@ -219,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.border.withOpacity(0.3),
+                  color: AppColors.border.withValues(alpha: 0.3),
                   blurRadius: 12,
                 ),
               ],
@@ -242,14 +294,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-  
+
                 if (mode == AuthMode.selecting) ...[
                   SizedBox(
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
                       onPressed: () => setState(() => mode = AuthMode.restore),
-                      child: const Text('Restore Database from Cloud', style: TextStyle(fontSize: 16)),
+                      child: const Text(
+                        'Restore Database from Cloud',
+                        style: TextStyle(fontSize: 16),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -257,48 +312,78 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 52,
                     child: OutlinedButton(
-                      onPressed: () => setState(() => mode = AuthMode.createNew),
-                      child: const Text('Create New Database', style: TextStyle(fontSize: 16)),
+                      onPressed: () =>
+                          setState(() => mode = AuthMode.createNew),
+                      child: const Text(
+                        'Create New Database',
+                        style: TextStyle(fontSize: 16),
+                      ),
                     ),
                   ),
                 ] else ...[
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
-                          color: AppColors.textLight,
-                        ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                  if (mode == AuthMode.emailLogin ||
+                      mode == AuthMode.emailSignup) ...[
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email),
                       ),
                     ),
-                    onSubmitted: (_) => _submit(),
-                  ),
-  
-                  if (mode == AuthMode.createNew) ...[
                     const SizedBox(height: 16),
+                  ],
+
+                  if (mode != AuthMode.createNew && mode != AuthMode.restore)
                     TextField(
-                      controller: confirmCtrl,
+                      controller: passCtrl,
                       obscureText: _obscurePassword,
+                      keyboardType:
+                          (mode == AuthMode.localLogin ||
+                              mode == AuthMode.createPin)
+                          ? TextInputType.number
+                          : TextInputType.text,
                       decoration: InputDecoration(
-                        labelText: 'Confirm Password',
-                        prefixIcon: const Icon(Icons.lock_outline),
+                        labelText:
+                            (mode == AuthMode.localLogin ||
+                                mode == AuthMode.createPin)
+                            ? 'PIN'
+                            : 'Password',
+                        prefixIcon: const Icon(Icons.lock),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                            _obscurePassword
+                                ? Icons.visibility
+                                : Icons.visibility_off,
                             color: AppColors.textLight,
                           ),
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
                         ),
                       ),
                       onSubmitted: (_) => _submit(),
                     ),
+
+                  if (mode == AuthMode.emailSignup ||
+                      mode == AuthMode.createPin) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: _obscurePassword,
+                      keyboardType: mode == AuthMode.createPin
+                          ? TextInputType.number
+                          : TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: mode == AuthMode.createPin
+                            ? 'Confirm PIN'
+                            : 'Confirm Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                      ),
+                      onSubmitted: (_) => _submit(),
+                    ),
                   ],
-  
+
                   if (error != null) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -308,30 +393,61 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ],
-  
+
                   const SizedBox(height: 24),
-  
+
                   SizedBox(
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
                       onPressed: isSyncing ? null : _submit,
                       child: isSyncing
-                          ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : Text(
                               _getButtonText(),
                               style: const TextStyle(fontSize: 16),
                             ),
                     ),
                   ),
-                  
-                  if (mode == AuthMode.createNew || mode == AuthMode.restore) ...[
+
+                  if (mode == AuthMode.emailLogin) ...[
                     const SizedBox(height: 16),
                     Center(
                       child: TextButton(
                         onPressed: () {
-                          passCtrl.clear();
-                          confirmCtrl.clear();
+                          setState(() {
+                            error = null;
+                            mode = AuthMode.emailSignup;
+                          });
+                        },
+                        child: const Text('Need an account? Sign Up'),
+                      ),
+                    ),
+                  ],
+                  if (mode == AuthMode.emailSignup) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: () {
+                          setState(() {
+                            error = null;
+                            mode = AuthMode.emailLogin;
+                          });
+                        },
+                        child: const Text('Already have an account? Login'),
+                      ),
+                    ),
+                  ],
+                  if (mode == AuthMode.createNew ||
+                      mode == AuthMode.restore) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: () {
                           setState(() {
                             error = null;
                             mode = AuthMode.selecting;
@@ -340,7 +456,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Text('Back'),
                       ),
                     ),
-                  ]
+                  ],
                 ],
               ],
             ),

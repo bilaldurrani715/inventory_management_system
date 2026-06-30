@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
@@ -36,12 +37,15 @@ class _PartyOutstandingReportScreenState
   Future<void> _load() async {
     setState(() => loading = true);
 
+    final businessId = await UserDao.getActiveBusinessId();
     final summary = await ReportDao.partyOutstanding(
+      businessId: businessId,
       from: range?.start,
       to: range?.end,
     );
 
     rows = await ReportDao.partyOutstandingTable(
+      businessId: businessId,
       from: range?.start,
       to: range?.end,
     );
@@ -64,11 +68,9 @@ class _PartyOutstandingReportScreenState
       initialEntryMode: DatePickerEntryMode.calendar,
       firstDate: DateTime(2010),
       lastDate: DateTime(now.year + 1),
-      initialDateRange: range ??
-          DateTimeRange(
-            start: DateTime(now.year, now.month, 1),
-            end: now,
-          ),
+      initialDateRange:
+          range ??
+          DateTimeRange(start: DateTime(now.year, now.month, 1), end: now),
     );
 
     if (picked != null) {
@@ -103,7 +105,10 @@ class _PartyOutstandingReportScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Party Outstanding', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Party Outstanding',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -115,8 +120,7 @@ class _PartyOutstandingReportScreenState
 
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.reports),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.reports),
 
               Expanded(
                 child: Padding(
@@ -124,94 +128,110 @@ class _PartyOutstandingReportScreenState
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      /// HEADER + FILTER
-                      if (showSidebar)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PageHeader(
-                              onBack: () => Navigator.pop(context),
-                              title: 'Party Outstanding',
-                              subtitle: _rangeLabel(),
-                            ),
-                            Row(
-                              children: [
-                                OutlinedButton.icon(
-                                  icon: const Icon(Icons.date_range),
-                                  label: Text(_rangeLabel()),
-                                  onPressed: _pickRange,
-                                ),
-                                if (range != null) ...[
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: _clearRange,
-                                    child: const Text('Clear'),
+                            /// HEADER + FILTER
+                            if (showSidebar)
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  PageHeader(
+                                    onBack: () => Navigator.pop(context),
+                                    title: 'Party Outstanding',
+                                    subtitle: _rangeLabel(),
+                                  ),
+                                  Row(
+                                    children: [
+                                      OutlinedButton.icon(
+                                        icon: const Icon(Icons.date_range),
+                                        label: Text(_rangeLabel()),
+                                        onPressed: _pickRange,
+                                      ),
+                                      if (range != null) ...[
+                                        const SizedBox(width: 8),
+                                        TextButton(
+                                          onPressed: _clearRange,
+                                          child: const Text('Clear'),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ],
-                              ],
-                            ),
-                          ],
-                        )
-                      else ...[
-                        Text(
-                          _rangeLabel(),
-                          style: const TextStyle(color: Colors.black54, fontSize: 13),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.date_range, size: 16),
-                              label: const Text('Period'),
-                              onPressed: _pickRange,
-                            ),
-                            if (range != null)
-                              TextButton(
-                                onPressed: _clearRange,
-                                child: const Text('Clear'),
+                              )
+                            else ...[
+                              Text(
+                                _rangeLabel(),
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 13,
+                                ),
                               ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    icon: const Icon(
+                                      Icons.date_range,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Period'),
+                                    onPressed: _pickRange,
+                                  ),
+                                  if (range != null)
+                                    TextButton(
+                                      onPressed: _clearRange,
+                                      child: const Text('Clear'),
+                                    ),
+                                ],
+                              ),
+                            ],
+
+                            const SizedBox(height: 24),
+
+                            /// SUMMARY CARDS
+                            if (width < 600)
+                              Column(
+                                children: [
+                                  _stat('Receivable', receivable, Colors.green),
+                                  const SizedBox(height: 12),
+                                  _stat('Payable', payable, Colors.red),
+                                ],
+                              )
+                            else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _stat(
+                                      'Receivable',
+                                      receivable,
+                                      Colors.green,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: _stat(
+                                      'Payable',
+                                      payable,
+                                      Colors.red,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                            const SizedBox(height: 24),
+
+                            /// MAIN TABLE / LIST
+                            Expanded(child: _partyTable(width < 600)),
+
+                            const SizedBox(height: 24),
+
+                            /// PIE CHART
+                            if (width >= 600)
+                              SizedBox(height: 280, child: _pieChart()),
                           ],
                         ),
-                      ],
-
-                      const SizedBox(height: 24),
-
-                      /// SUMMARY CARDS
-                      if (width < 600)
-                        Column(
-                          children: [
-                            _stat('Receivable', receivable, Colors.green),
-                            const SizedBox(height: 12),
-                            _stat('Payable', payable, Colors.red),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            Expanded(child: _stat('Receivable', receivable, Colors.green)),
-                            const SizedBox(width: 16),
-                            Expanded(child: _stat('Payable', payable, Colors.red)),
-                          ],
-                        ),
-
-                      const SizedBox(height: 24),
-
-                      /// MAIN TABLE / LIST
-                      Expanded(child: _partyTable(width < 600)),
-
-                      const SizedBox(height: 24),
-
-                      /// PIE CHART
-                      if (width >= 600)
-                        SizedBox(
-                          height: 280,
-                          child: _pieChart(),
-                        ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -241,7 +261,10 @@ class _PartyOutstandingReportScreenState
           return AppCard(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
-              title: Text(r['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                r['name'],
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               subtitle: Text(isCustomer ? 'Customer' : 'Supplier'),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -288,21 +311,23 @@ class _PartyOutstandingReportScreenState
           final outstanding = total - cash;
           final isCustomer = r['type'] == 'customer';
 
-          return DataRow(cells: [
-            DataCell(Text(r['name'])),
-            DataCell(Text(isCustomer ? 'Customer' : 'Supplier')),
-            DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
-            DataCell(Text('Rs ${cash.toStringAsFixed(0)}')),
-            DataCell(
-              Text(
-                'Rs ${outstanding.toStringAsFixed(0)}',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: isCustomer ? Colors.green : Colors.red,
+          return DataRow(
+            cells: [
+              DataCell(Text(r['name'])),
+              DataCell(Text(isCustomer ? 'Customer' : 'Supplier')),
+              DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
+              DataCell(Text('Rs ${cash.toStringAsFixed(0)}')),
+              DataCell(
+                Text(
+                  'Rs ${outstanding.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isCustomer ? Colors.green : Colors.red,
+                  ),
                 ),
               ),
-            ),
-          ]);
+            ],
+          );
         },
       ),
     );

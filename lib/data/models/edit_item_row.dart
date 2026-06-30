@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 class EditItemRow {
-
   int? itemId;
 
   int? productId;

@@ -6,11 +6,7 @@ class JournalLine {
   final double debit;
   final double credit;
 
-  const JournalLine({
-    required this.accountId,
-    this.debit = 0,
-    this.credit = 0,
-  });
+  const JournalLine({required this.accountId, this.debit = 0, this.credit = 0});
 }
 
 class JournalService {
@@ -38,14 +34,15 @@ class JournalService {
         );
       }
 
-      final entryId = await DatabaseHelper.instance.insertSync('journal_entries', {
-        'business_id': businessId,
-        'date': DateTime.now().toIso8601String(),
-        'description': description,
-        'source': source,
-        'source_id': sourceId,
-        'created_at': DateTime.now().toIso8601String(),
-      }, executor: txn);
+      final entryId = await DatabaseHelper.instance
+          .insertSync('journal_entries', {
+            'business_id': businessId,
+            'date': DateTime.now().toIso8601String(),
+            'description': description,
+            'source': source,
+            'source_id': sourceId,
+            'created_at': DateTime.now().toIso8601String(),
+          }, executor: txn);
 
       for (final line in lines) {
         await DatabaseHelper.instance.insertSync('journal_lines', {

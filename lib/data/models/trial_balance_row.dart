@@ -3,7 +3,6 @@ class TrialBalanceRow {
   final double debit;
   final double credit;
 
-
   const TrialBalanceRow({
     required this.accountName,
     required this.debit,

@@ -33,13 +33,13 @@ class TransactionDao {
     }, executor: executor);
   }
 
-
   static Future<List<Map<String, dynamic>>> fetchInvoiceItemsFromBatch(
-      int transactionId) async {
-
+    int transactionId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    final result = await db.rawQuery('''
+    final result = await db.rawQuery(
+      '''
     SELECT 
       ti.quantity,
       ti.base_quantity,
@@ -54,7 +54,9 @@ class TransactionDao {
     LEFT JOIN products p ON p.id = ti.product_id
     LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
     WHERE ti.transaction_id = ? AND ti.is_deleted = 0
-  ''', [transactionId]);
+  ''',
+      [transactionId],
+    );
 
     return result;
   }
@@ -70,7 +72,8 @@ class TransactionDao {
     List<dynamic> args = [partyId];
 
     if (fromDate != null && toDate != null) {
-      where += ' AND date(COALESCE(transaction_date, created_at)) BETWEEN date(?) AND date(?)';
+      where +=
+          ' AND date(COALESCE(transaction_date, created_at)) BETWEEN date(?) AND date(?)';
       args.addAll([fromDate, toDate]);
     }
 
@@ -87,10 +90,9 @@ class TransactionDao {
   ''', args);
   }
 
-
-
   static Future<List<Map<String, dynamic>>> getTransactionCharges(
-      int transactionId) async {
+    int transactionId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
     return db.query(
@@ -100,11 +102,13 @@ class TransactionDao {
     );
   }
 
-
-  static Future<List<Map<String, dynamic>>> fetchBillItems(int transactionId) async {
+  static Future<List<Map<String, dynamic>>> fetchBillItems(
+    int transactionId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return await db.rawQuery('''
+    return await db.rawQuery(
+      '''
     SELECT 
       p.name as product_name,
       i.quantity,
@@ -117,10 +121,10 @@ class TransactionDao {
     LEFT JOIN products p ON p.id = i.product_id
     LEFT JOIN stock_batches sb ON sb.id = i.batch_id
     WHERE i.transaction_id = ? AND i.is_deleted = 0
-  ''', [transactionId]);
+  ''',
+      [transactionId],
+    );
   }
-
-
 
   Future<Map<String, dynamic>?> fetchPaymentDetail(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
@@ -144,7 +148,8 @@ class TransactionDao {
     final db = await DatabaseHelper.instance.database;
 
     // 🔹 Only REAL invoices (sale / purchase)
-    final tx = await db.rawQuery('''
+    final tx = await db.rawQuery(
+      '''
     SELECT 
       t.id,
       t.bill_no,
@@ -157,10 +162,13 @@ class TransactionDao {
     WHERE t.party_id = ?
       AND t.type IN ('sale','purchase')
       AND t.is_deleted = 0
-  ''', [partyId]);
+  ''',
+      [partyId],
+    );
 
     // 🔹 Payments only from cash_entries
-    final cash = await db.rawQuery('''
+    final cash = await db.rawQuery(
+      '''
   SELECT 
   ce.transaction_id as id,
   t.bill_no,
@@ -185,7 +193,9 @@ LEFT JOIN payment_details pd
 WHERE t.party_id = ?
   AND ce.is_deleted = 0
   AND t.is_deleted = 0
-''', [partyId]);
+''',
+      [partyId],
+    );
 
     final combined = [...tx, ...cash];
 
@@ -207,7 +217,6 @@ WHERE t.party_id = ?
     return combined;
   }
 
-
   Future<List<Map<String, dynamic>>> fetchLedger({
     required int partyId,
     String? fromDate,
@@ -219,7 +228,8 @@ WHERE t.party_id = ?
     List<dynamic> args = [partyId];
 
     if (fromDate != null && toDate != null) {
-      where += ' AND date(COALESCE(t.transaction_date, t.created_at)) BETWEEN date(?) AND date(?)';
+      where +=
+          ' AND date(COALESCE(t.transaction_date, t.created_at)) BETWEEN date(?) AND date(?)';
       args.addAll([fromDate, toDate]);
     }
 
@@ -274,7 +284,6 @@ WHERE t.party_id = ?
     }, executor: executor);
   }
 
-
   static Future<void> reserveProductStock({
     DatabaseExecutor? db,
     required int productId,
@@ -284,19 +293,18 @@ WHERE t.party_id = ?
 
     // ⚠️ Do NOT validate stock here
     // Batch validation already happened in UI
-    await executor.rawUpdate('''
+    await executor.rawUpdate(
+      '''
     UPDATE products
     SET
       reserved_qty = ROUND(reserved_qty + ?, 4),
       is_synced = 0,
       updated_at = ?
     WHERE id = ?
-  ''', [quantity, DateTime.now().toIso8601String(), productId]);
+  ''',
+      [quantity, DateTime.now().toIso8601String(), productId],
+    );
   }
-
-
-
-
 
   static Future<void> releaseReservedSale(int transactionId) async {
     final db = await DatabaseHelper.instance.database;
@@ -312,14 +320,17 @@ WHERE t.party_id = ?
         final qty = item['base_quantity'] as double;
         final productId = item['product_id'] as int;
 
-        await txn.rawUpdate('''
+        await txn.rawUpdate(
+          '''
         UPDATE products
         SET 
           reserved_qty = ROUND(reserved_qty - ?, 4),
           is_synced = 0,
           updated_at = ?
         WHERE id = ? AND reserved_qty >= ?
-      ''', [qty, DateTime.now().toIso8601String(), productId, qty]);
+      ''',
+          [qty, DateTime.now().toIso8601String(), productId, qty],
+        );
       }
 
       await DatabaseHelper.instance.updateSync(
@@ -334,17 +345,14 @@ WHERE t.party_id = ?
     });
   }
 
-
-
-
   static Future<Map<String, dynamic>> getTransactionWithItems(
-      int txId, {
-        DatabaseExecutor? executor,
-      }) async {
-
+    int txId, {
+    DatabaseExecutor? executor,
+  }) async {
     final db = executor ?? await DatabaseHelper.instance.database;
 
-    final tx = await db.rawQuery('''
+    final tx = await db.rawQuery(
+      '''
       SELECT 
         t.*,
         (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) as paid_amount,
@@ -356,13 +364,16 @@ WHERE t.party_id = ?
       FROM transactions t
       LEFT JOIN payment_details pd ON pd.transaction_id = t.id AND pd.is_deleted = 0
       WHERE t.id = ?
-    ''', [txId]);
+    ''',
+      [txId],
+    );
 
     if (tx.isEmpty) {
       throw Exception('Transaction not found');
     }
 
-    final items = await db.rawQuery('''
+    final items = await db.rawQuery(
+      '''
     SELECT
       ti.id AS item_id,
       ti.product_id,
@@ -378,17 +389,14 @@ WHERE t.party_id = ?
     FROM transaction_items ti
     JOIN products p ON p.id = ti.product_id
     WHERE ti.transaction_id = ? AND ti.is_deleted = 0
-  ''', [txId]);
+  ''',
+      [txId],
+    );
 
-    return {
-      ...tx.first,
-      'items': items,
-    };
+    return {...tx.first, 'items': items};
   }
 
-
-
-  static Future<String> getNextSaleBillNo() async {
+  static Future<String> getNextSaleBillNo(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
@@ -396,9 +404,10 @@ WHERE t.party_id = ?
     FROM transactions
     WHERE type = 'sale'
       AND bill_no IS NOT NULL
+      AND business_id = ?
     ORDER BY id DESC
     LIMIT 1
-  ''');
+  ''', [businessId]);
 
     if (res.isEmpty || res.first['bill_no'] == null) {
       return '1';
@@ -413,6 +422,7 @@ WHERE t.party_id = ?
 
   static Future<bool> billExists({
     DatabaseExecutor? db,
+    required int businessId,
     required String billNo,
     required String type,
   }) async {
@@ -420,14 +430,13 @@ WHERE t.party_id = ?
 
     final res = await executor.query(
       'transactions',
-      where: 'bill_no = ? AND type = ?',
-      whereArgs: [billNo, type],
+      where: 'bill_no = ? AND type = ? AND business_id = ? AND is_deleted = 0',
+      whereArgs: [billNo, type, businessId],
       limit: 1,
     );
 
     return res.isNotEmpty;
   }
-
 
   // static Future<void> releaseReservedItem({
   //   required int transactionId,
@@ -494,7 +503,6 @@ WHERE t.party_id = ?
   //   });
   // }
 
-
   static Future<void> releaseReservedItem({
     required int transactionId,
     required int itemId,
@@ -516,75 +524,121 @@ WHERE t.party_id = ?
       final productId = originalRow['product_id'] as int;
       final remainingSaleQty = (originalRow['quantity'] as num).toDouble();
       final originalBaseQty = (originalRow['base_quantity'] as num).toDouble();
+      final bool isAlreadyBatched = originalRow['batch_id'] != null;
 
       if (releaseQty <= 0 || releaseQty > remainingSaleQty) {
         throw Exception('Invalid release quantity');
       }
 
-      final double releaseBaseQty = (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
+      final double releaseBaseQty =
+          (originalBaseQty / (remainingSaleQty + 0.0000001)) * releaseQty;
 
-      // 2️⃣ DEDUCT PHYSICAL STOCK
-      // Deduct from batch
-      final updated = await txn.rawUpdate('''
-        UPDATE stock_batches
-        SET remaining_qty = ROUND(remaining_qty - ?, 4),
-            is_synced = 0,
-            updated_at = ?
-        WHERE id = ? AND remaining_qty >= ?
-      ''', [releaseBaseQty, DateTime.now().toIso8601String(), batchId, releaseBaseQty]);
+      if (!isAlreadyBatched) {
+        // 2️⃣ DEDUCT PHYSICAL STOCK (NEW FLOW)
+        final updated = await txn.rawUpdate(
+          '''
+          UPDATE stock_batches
+          SET remaining_qty = ROUND(remaining_qty - ?, 4),
+              is_synced = 0,
+              updated_at = ?
+          WHERE id = ? AND remaining_qty >= ?
+        ''',
+          [
+            releaseBaseQty,
+            DateTime.now().toIso8601String(),
+            batchId,
+            releaseBaseQty,
+          ],
+        );
 
-      if (updated == 0) {
-        throw Exception('Insufficient stock in the selected batch.');
+        if (updated == 0) {
+          throw Exception('Insufficient stock in the selected batch.');
+        }
+
+        // Deduct from actual product stock + unlock reserved
+        await txn.rawUpdate(
+          '''
+          UPDATE products
+          SET stock = ROUND(stock - ?, 4),
+              reserved_qty = ROUND(reserved_qty - ?, 4),
+              is_synced = 0,
+              updated_at = ?
+          WHERE id = ?
+        ''',
+          [
+            releaseBaseQty,
+            releaseBaseQty,
+            DateTime.now().toIso8601String(),
+            productId,
+          ],
+        );
+      } else {
+        // 🔥 OLD FLOW: Physical stock & products.stock were already deducted at reservation.
+        // We only need to unlock the reserved_qty.
+        await txn.rawUpdate(
+          '''
+          UPDATE products
+          SET reserved_qty = ROUND(reserved_qty - ?, 4),
+              is_synced = 0,
+              updated_at = ?
+          WHERE id = ?
+        ''',
+          [releaseBaseQty, DateTime.now().toIso8601String(), productId],
+        );
       }
-
-      // Deduct from actual product stock
-      await txn.rawUpdate('''
-        UPDATE products
-        SET stock = ROUND(stock - ?, 4),
-            reserved_qty = ROUND(reserved_qty - ?, 4),
-            is_synced = 0,
-            updated_at = ?
-        WHERE id = ?
-      ''', [releaseBaseQty, releaseBaseQty, DateTime.now().toIso8601String(), productId]);
 
       // 3️⃣ HANDLE ITEM ROW (SPLITTING)
       if (releaseQty < remainingSaleQty) {
         // Partial Release: Split the row
-        // A. Update original row to reflect remaining reservation
-        await txn.rawUpdate('''
+        await txn.rawUpdate(
+          '''
           UPDATE transaction_items
           SET 
             quantity = ROUND(quantity - ?, 4),
             base_quantity = ROUND(base_quantity - ?, 4)
           WHERE id = ?
-        ''', [releaseQty, releaseBaseQty, itemId]);
+        ''',
+          [releaseQty, releaseBaseQty, itemId],
+        );
 
-        // B. Create a new row for the released part
         final newRow = Map<String, dynamic>.from(originalRow);
-        newRow.remove('id'); // DB will generate new ID
-        newRow.remove('uuid'); // Generate new UUID for the split row
+        newRow.remove('id');
+        newRow.remove('uuid');
         newRow['quantity'] = releaseQty;
         newRow['base_quantity'] = releaseBaseQty;
-        newRow['batch_id'] = batchId;
-        
-        await DatabaseHelper.instance.insertSync('transaction_items', newRow, executor: txn);
-      } else {
-        // Full Release: Just update the existing row
-        await txn.rawUpdate('''
+        newRow['batch_id'] = isAlreadyBatched
+            ? originalRow['batch_id']
+            : batchId;
+
+        await DatabaseHelper.instance.insertSync(
+          'transaction_items',
+          newRow,
+          executor: txn,
+        );
+      } else if (!isAlreadyBatched) {
+        // Full Release (New Flow): Just update the existing row with batch_id
+        await txn.rawUpdate(
+          '''
           UPDATE transaction_items
           SET batch_id = ?
           WHERE id = ?
-        ''', [batchId, itemId]);
+        ''',
+          [batchId, itemId],
+        );
       }
+      // Note: If isAlreadyBatched and Full Release, the row already has its batch_id, so nothing to update on ti.
 
       // 4️⃣ Check if transaction is fully completed
-      final remaining = await txn.rawQuery('''
+      final remaining = await txn.rawQuery(
+        '''
         SELECT COUNT(*) AS cnt
         FROM transaction_items
         WHERE transaction_id = ?
           AND batch_id IS NULL
           AND is_deleted = 0
-      ''', [transactionId]);
+      ''',
+        [transactionId],
+      );
 
       if ((remaining.first['cnt'] as int) == 0) {
         await txn.update(
@@ -600,15 +654,12 @@ WHERE t.party_id = ?
     });
   }
 
-
-
-
-
   /// ==============================
   /// CASH ENTRY
   /// ==============================
   static Future<void> cashEntry({
     DatabaseExecutor? db,
+    required int businessId,
     required int transactionId,
     required int paymentDetailId,
     required String type,
@@ -618,6 +669,7 @@ WHERE t.party_id = ?
     final executor = db ?? await DatabaseHelper.instance.database;
 
     await DatabaseHelper.instance.insertSync('cash_entries', {
+      'business_id': businessId,
       'transaction_id': transactionId,
       'payment_detail_id': paymentDetailId,
       'type': type,
@@ -638,13 +690,16 @@ WHERE t.party_id = ?
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    await executor.rawUpdate('''
+    await executor.rawUpdate(
+      '''
     UPDATE parties
     SET balance = ROUND(balance ${increase ? '+' : '-'} ?, 4),
         is_synced = 0,
         updated_at = ?
     WHERE id = ?
-  ''', [amount, DateTime.now().toIso8601String(), partyId]);
+  ''',
+      [amount, DateTime.now().toIso8601String(), partyId],
+    );
   }
 
   /// ==============================
@@ -674,6 +729,7 @@ WHERE t.party_id = ?
 
   static Future<int> savePaymentDetails({
     DatabaseExecutor? db,
+    required int businessId,
     required int transactionId,
     required PaymentType paymentType,
     String? bankName,
@@ -682,23 +738,19 @@ WHERE t.party_id = ?
     required DateTime date,
     String source = 'bill',
   }) async {
-
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    final id = await DatabaseHelper.instance.insertSync(
-      'payment_details',
-      {
-        'transaction_id': transactionId,
-        'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
-        'bank_name': bankName,
-        'account': account,
-        'transaction_ref': ref,
-        'payment_date': date.toIso8601String(),
-        'created_at': DateTime.now().toIso8601String(),
-        'source': source,
-      },
-      executor: executor,
-    );
+    final id = await DatabaseHelper.instance.insertSync('payment_details', {
+      'business_id': businessId,
+      'transaction_id': transactionId,
+      'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
+      'bank_name': bankName,
+      'account': account,
+      'transaction_ref': ref,
+      'payment_date': date.toIso8601String(),
+      'created_at': DateTime.now().toIso8601String(),
+      'source': source,
+    }, executor: executor);
 
     return id;
   }
@@ -717,22 +769,23 @@ WHERE t.party_id = ?
         final productId = i['product_id'] as int;
         final baseQty =
             (i['base_quantity'] as num?)?.toDouble() ??
-                (i['quantity'] as num).toDouble();
+            (i['quantity'] as num).toDouble();
 
         // restore stock (FIFO handled elsewhere already)
-        await txn.rawUpdate('''
+        await txn.rawUpdate(
+          '''
         UPDATE products
         SET 
           stock = ROUND(stock + ?, 4),
           is_synced = 0,
           updated_at = ?
         WHERE id = ?
-      ''', [baseQty, DateTime.now().toIso8601String(), productId]);
+      ''',
+          [baseQty, DateTime.now().toIso8601String(), productId],
+        );
       }
     });
   }
-
-
 
   static Future<void> updateTransaction({
     required int transactionId,
@@ -762,35 +815,38 @@ WHERE t.party_id = ?
     required int productId,
     required double baseQty,
   }) async {
-
     double remaining = baseQty;
 
-    final batches = await executor.rawQuery('''
+    final batches = await executor.rawQuery(
+      '''
     SELECT id, remaining_qty
     FROM stock_batches
     WHERE product_id = ?
       AND remaining_qty > 0
     ORDER BY received_at ASC
-  ''', [productId]);
+  ''',
+      [productId],
+    );
 
     for (final b in batches) {
       if (remaining <= 0) break;
 
       final batchId = b['id'] as int;
-      final available =
-      (b['remaining_qty'] as num).toDouble();
+      final available = (b['remaining_qty'] as num).toDouble();
 
-      final deduct =
-      remaining > available ? available : remaining;
+      final deduct = remaining > available ? available : remaining;
 
-      await executor.rawUpdate('''
+      await executor.rawUpdate(
+        '''
       UPDATE stock_batches
       SET 
         remaining_qty = ROUND(remaining_qty - ?, 4),
         is_synced = 0,
         updated_at = ?
       WHERE id = ?
-    ''', [deduct, DateTime.now().toIso8601String(), batchId]);
+    ''',
+        [deduct, DateTime.now().toIso8601String(), batchId],
+      );
 
       remaining -= deduct;
     }
@@ -799,7 +855,6 @@ WHERE t.party_id = ?
       throw Exception('Not enough stock for product $productId');
     }
   }
-
 
   static Future<void> replaceTransactionItems({
     required int transactionId,
@@ -835,15 +890,14 @@ WHERE t.party_id = ?
     });
   }
 
-
-  static Future<String> getNextPurchaseBillNo() async {
+  static Future<String> getNextPurchaseBillNo(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final result = await db.rawQuery('''
     SELECT MAX(CAST(bill_no AS INTEGER)) as max_no
     FROM transactions
-    WHERE type = 'purchase'
-  ''');
+    WHERE type = 'purchase' AND business_id = ?
+  ''', [businessId]);
 
     final maxNo = result.first['max_no'] as int?;
     return ((maxNo ?? 0) + 1).toString();

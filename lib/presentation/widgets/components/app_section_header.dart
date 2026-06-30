@@ -4,11 +4,7 @@ class AppSectionHeader extends StatelessWidget {
   final String title;
   final Widget? action;
 
-  const AppSectionHeader({
-    super.key,
-    required this.title,
-    this.action,
-  });
+  const AppSectionHeader({super.key, required this.title, this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -19,9 +15,7 @@ class AppSectionHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
         if (action != null) action!,
       ],

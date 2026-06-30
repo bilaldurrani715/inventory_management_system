@@ -6,6 +6,7 @@ class DirectSalesDao {
   DirectSalesDao(this.db);
 
   Future<void> insert({
+    required int businessId,
     required int supplierId,
     required int customerId,
     required int productId,
@@ -19,6 +20,7 @@ class DirectSalesDao {
     final profit = double.parse((totalSale - totalBuy).toStringAsFixed(4));
 
     await DatabaseHelper.instance.insertSync('direct_sales', {
+      'business_id': businessId,
       'supplier_id': supplierId,
       'customer_id': customerId,
       'product_id': productId,
@@ -76,12 +78,13 @@ class DirectSalesDao {
   }
 
   Future<Map<String, num>> getSummary({
+    required int businessId,
     DateTime? from,
     DateTime? to,
     String? customer,
   }) async {
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['ds.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('date(ds.created_at) >= date(?)');
@@ -98,7 +101,8 @@ class DirectSalesDao {
       args.add('%$customer%');
     }
 
-    final sql = '''
+    final sql =
+        '''
   SELECT
     ROUND(IFNULL(SUM(ds.total_buy),0), 4) AS total_buy,
     ROUND(IFNULL(SUM(ds.total_sale),0), 4) AS total_sale,
@@ -120,12 +124,13 @@ class DirectSalesDao {
   }
 
   Future<List<Map<String, dynamic>>> getList({
+    required int businessId,
     DateTime? from,
     DateTime? to,
     String? customer,
   }) async {
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['ds.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('date(ds.created_at) >= date(?)');
@@ -142,7 +147,8 @@ class DirectSalesDao {
       args.add('%$customer%');
     }
 
-    final sql = '''
+    final sql =
+        '''
   SELECT
     ds.*,
     pc.name AS customer,
@@ -158,6 +164,4 @@ class DirectSalesDao {
 
     return db.rawQuery(sql, args);
   }
-
-
 }

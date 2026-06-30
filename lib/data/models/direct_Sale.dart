@@ -20,9 +20,9 @@ class DirectSale {
     required this.buyPrice,
     required this.salePrice,
     required this.createdAt,
-  })  : totalBuy = quantity * buyPrice,
-        totalSale = quantity * salePrice,
-        profit = (quantity * salePrice) - (quantity * buyPrice);
+  }) : totalBuy = quantity * buyPrice,
+       totalSale = quantity * salePrice,
+       profit = (quantity * salePrice) - (quantity * buyPrice);
 
   Map<String, dynamic> toMap() => {
     'id': id,

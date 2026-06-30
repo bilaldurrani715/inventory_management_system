@@ -4,15 +4,23 @@ class PartyDao {
   /// ------------------------------------
   /// ALL PARTIES
   /// ------------------------------------
-  static Future<List<Map<String, dynamic>>> getAll() async {
+  static Future<List<Map<String, dynamic>>> getAll(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    return await db.query('parties', where: 'is_deleted = 0', orderBy: 'name');
+    return await db.query('parties',
+        where: 'is_deleted = 0 AND business_id = ?',
+        whereArgs: [businessId],
+        orderBy: 'name');
   }
 
-  Future<List<Map<String, dynamic>>> fetchAll() async {
+  Future<List<Map<String, dynamic>>> fetchAll(int businessId) async {
     final db = await DatabaseHelper.instance.database;
-    return await db.query('parties', where: 'is_deleted = 0', orderBy: 'name ASC');
+    return await db.query(
+      'parties',
+      where: 'is_deleted = 0 AND business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'name ASC',
+    );
   }
 
   static Future<int> insertParty({
@@ -30,11 +38,12 @@ class PartyDao {
     });
   }
 
-  static Future<int> totalSuppliers() async {
+  static Future<int> totalSuppliers(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery(
-      "SELECT COUNT(*) AS count FROM parties WHERE type = 'supplier' AND is_deleted = 0",
+      "SELECT COUNT(*) AS count FROM parties WHERE type = 'supplier' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
     );
 
     return (res.first['count'] as int?) ?? 0;
@@ -53,11 +62,12 @@ class PartyDao {
     );
   }
 
-  static Future<int> totalCustomers() async {
+  static Future<int> totalCustomers(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery(
-      "SELECT COUNT(*) AS count FROM parties WHERE type = 'customer' AND is_deleted = 0",
+      "SELECT COUNT(*) AS count FROM parties WHERE type = 'customer' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
     );
 
     return (res.first['count'] as int?) ?? 0;
@@ -248,7 +258,8 @@ ORDER BY c.created_at DESC
 
     final res = await db.query(
       'parties',
-      where: 'business_id = ? AND LOWER(name) = ? AND type = ? AND is_deleted = 0',
+      where:
+          'business_id = ? AND LOWER(name) = ? AND type = ? AND is_deleted = 0',
       whereArgs: [businessId, name.trim().toLowerCase(), type],
       limit: 1,
     );
@@ -416,13 +427,15 @@ ORDER BY c.created_at DESC
 
     await DatabaseHelper.instance.updateSync(
       'parties',
-      {'balance': 0}, // Placeholder for the actual logic below which uses rawUpdate
+      {
+        'balance': 0,
+      }, // Placeholder for the actual logic below which uses rawUpdate
       // Wait, updateBalance uses rawUpdate for atomic increment.
       // I should add updateRawSync or similar.
       where: 'id = ?',
       whereArgs: [partyId],
     );
-    
+
     // Actually, I'll just use rawUpdate and manually set is_synced and updated_at
     await db.rawUpdate(
       '''
@@ -450,20 +463,16 @@ ORDER BY c.created_at DESC
     String? ref,
     String? billNo,
   }) async {
-
     final db = await DatabaseHelper.instance.database;
 
     final now = DateTime.now().toIso8601String();
-    final paymentTime =
-    (paymentDate ?? DateTime.now()).toIso8601String();
+    final paymentTime = (paymentDate ?? DateTime.now()).toIso8601String();
 
     await db.transaction((txn) async {
-
       /// ---------------------------------------------------------
       /// BILL PAYMENT (specific invoice)
       /// ---------------------------------------------------------
       if (billNo != null) {
-
         final invoice = await txn.query(
           'transactions',
           where: 'party_id = ? AND bill_no = ? AND type IN (?, ?)',
@@ -476,32 +485,28 @@ ORDER BY c.created_at DESC
         }
 
         final int invoiceId = invoice.first['id'] as int;
+        final int partyBusinessId = invoice.first['business_id'] as int;
 
-        final paymentDetailId = await DatabaseHelper.instance.insertSync(
-          'payment_details',
-          {
-            'transaction_id': invoiceId,
-            'payment_type': paymentType,
-            'bank_name': paymentType == 'bank' ? bankName : null,
-            'account': paymentType == 'bank' ? account : null,
-            'transaction_ref': paymentType == 'bank' ? ref : null,
-            'payment_date': paymentTime,
-            'created_at': now,
-          },
-          executor: txn,
-        );
+        final paymentDetailId = await DatabaseHelper.instance
+            .insertSync('payment_details', {
+              'business_id': partyBusinessId,
+              'transaction_id': invoiceId,
+              'payment_type': paymentType,
+              'bank_name': paymentType == 'bank' ? bankName : null,
+              'account': paymentType == 'bank' ? account : null,
+              'transaction_ref': paymentType == 'bank' ? ref : null,
+              'payment_date': paymentTime,
+              'created_at': now,
+            }, executor: txn);
 
-        await DatabaseHelper.instance.insertSync(
-          'cash_entries',
-          {
-            'transaction_id': invoiceId,
-            'payment_detail_id': paymentDetailId,
-            'type': isCustomer ? 'in' : 'out',
-            'amount': amount,
-            'created_at': paymentTime,
-          },
-          executor: txn,
-        );
+        await DatabaseHelper.instance.insertSync('cash_entries', {
+          'business_id': partyBusinessId,
+          'transaction_id': invoiceId,
+          'payment_detail_id': paymentDetailId,
+          'type': isCustomer ? 'in' : 'out',
+          'amount': amount,
+          'created_at': paymentTime,
+        }, executor: txn);
 
         return;
       }
@@ -516,6 +521,7 @@ ORDER BY c.created_at DESC
         '''
       SELECT 
           t.id,
+          t.business_id,
           t.total,
           IFNULL(SUM(c.amount),0) AS paid,
           t.total - IFNULL(SUM(c.amount),0) AS pending
@@ -532,45 +538,38 @@ ORDER BY c.created_at DESC
       );
 
       for (final inv in invoices) {
-
         if (remaining <= 0) break;
 
         final int invoiceId = inv['id'] as int;
+        final int partyBusinessId = inv['business_id'] as int;
 
-        final pending =
-        (inv['pending'] as num).toDouble();
+        final pending = (inv['pending'] as num).toDouble();
 
-        final payAmount =
-        remaining >= pending ? pending : remaining;
+        final payAmount = remaining >= pending ? pending : remaining;
 
         /// payment detail
-        final paymentDetailId = await DatabaseHelper.instance.insertSync(
-          'payment_details',
-          {
-            'transaction_id': invoiceId,
-            'payment_type': paymentType,
-            'bank_name': paymentType == 'bank' ? bankName : null,
-            'account': paymentType == 'bank' ? account : null,
-            'transaction_ref': paymentType == 'bank' ? ref : null,
-            'payment_date': paymentTime,
-            'created_at': now,
-          },
-          executor: txn,
-        );
+        final paymentDetailId = await DatabaseHelper.instance
+            .insertSync('payment_details', {
+              'business_id': partyBusinessId,
+              'transaction_id': invoiceId,
+              'payment_type': paymentType,
+              'bank_name': paymentType == 'bank' ? bankName : null,
+              'account': paymentType == 'bank' ? account : null,
+              'transaction_ref': paymentType == 'bank' ? ref : null,
+              'payment_date': paymentTime,
+              'created_at': now,
+            }, executor: txn);
 
         /// cash entry
-        await DatabaseHelper.instance.insertSync(
-          'cash_entries',
-          {
-            'transaction_id': invoiceId,
-            'payment_detail_id': paymentDetailId,
-            'type': isCustomer ? 'in' : 'out',
-            'amount': payAmount,
-            'created_at': paymentTime,
-            'source': 'voucher',
-          },
-          executor: txn,
-        );
+        await DatabaseHelper.instance.insertSync('cash_entries', {
+          'business_id': partyBusinessId,
+          'transaction_id': invoiceId,
+          'payment_detail_id': paymentDetailId,
+          'type': isCustomer ? 'in' : 'out',
+          'amount': payAmount,
+          'created_at': paymentTime,
+          'source': 'voucher',
+        }, executor: txn);
 
         remaining -= payAmount;
       }
@@ -580,48 +579,45 @@ ORDER BY c.created_at DESC
       /// ---------------------------------------------------------
 
       if (remaining > 0) {
+        // Fetch party's business ID for the advance transaction
+        final partyRes = await txn.query('parties', columns: ['business_id'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
+        final partyBusinessId = partyRes.first['business_id'] as int;
 
-        final advanceTxnId = await DatabaseHelper.instance.insertSync(
-          'transactions',
-          {
-            'party_id': partyId,
-            'type': 'cash',
-            'total': remaining,
-            'bill_no': null,
-            'created_at': paymentTime,
-          },
-          executor: txn,
-        );
+        final advanceTxnId = await DatabaseHelper.instance
+            .insertSync('transactions', {
+              'business_id': partyBusinessId,
+              'party_id': partyId,
+              'type': 'cash',
+              'total': remaining,
+              'bill_no': null,
+              'created_at': paymentTime,
+            }, executor: txn);
 
-        final paymentDetailId = await DatabaseHelper.instance.insertSync(
-          'payment_details',
-          {
-            'transaction_id': advanceTxnId,
-            'payment_type': paymentType,
-            'bank_name': paymentType == 'bank' ? bankName : null,
-            'account': paymentType == 'bank' ? account : null,
-            'transaction_ref': paymentType == 'bank' ? ref : null,
-            'payment_date': paymentTime,
-            'created_at': now,
-          },
-          executor: txn,
-        );
+        final paymentDetailId = await DatabaseHelper.instance
+            .insertSync('payment_details', {
+              'business_id': partyBusinessId,
+              'transaction_id': advanceTxnId,
+              'payment_type': paymentType,
+              'bank_name': paymentType == 'bank' ? bankName : null,
+              'account': paymentType == 'bank' ? account : null,
+              'transaction_ref': paymentType == 'bank' ? ref : null,
+              'payment_date': paymentTime,
+              'created_at': now,
+            }, executor: txn);
 
-        await DatabaseHelper.instance.insertSync(
-          'cash_entries',
-          {
-            'transaction_id': advanceTxnId,
-            'payment_detail_id': paymentDetailId,
-            'type': isCustomer ? 'in' : 'out',
-            'amount': remaining,
-            'created_at': paymentTime,
-            'source': 'voucher',
-          },
-          executor: txn,
-        );
+        await DatabaseHelper.instance.insertSync('cash_entries', {
+          'business_id': partyBusinessId,
+          'transaction_id': advanceTxnId,
+          'payment_detail_id': paymentDetailId,
+          'type': isCustomer ? 'in' : 'out',
+          'amount': remaining,
+          'created_at': paymentTime,
+          'source': 'voucher',
+        }, executor: txn);
       }
     });
   }
+
   /// ------------------------------------
   /// FILTER BY TYPE
   /// ------------------------------------
@@ -639,6 +635,7 @@ ORDER BY c.created_at DESC
   }
 
   static Future<List<Map<String, dynamic>>> getPartySummary({
+    required int businessId,
     required String type, // customer | supplier
   }) async {
     final db = await DatabaseHelper.instance.database;
@@ -676,10 +673,10 @@ ORDER BY c.created_at DESC
       ), 0) AS settled_amount
 
     FROM parties p
-    WHERE p.type = ? AND p.is_deleted = 0
+    WHERE p.type = ? AND p.is_deleted = 0 AND p.business_id = ?
     ORDER BY p.name
   ''',
-      [type, type, type],
+      [type, type, type, businessId],
     );
   }
 
@@ -751,31 +748,51 @@ ORDER BY t.created_at;
     final db = await DatabaseHelper.instance.database;
 
     // 1. Total Sale Bills
-    final saleRes = await db.rawQuery("SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'sale' AND is_deleted = 0", [partyId]);
+    final saleRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'sale' AND is_deleted = 0",
+      [partyId],
+    );
     final sales = (saleRes.first['total'] as num).toDouble();
 
     // 2. Total Purchase Bills
-    final purRes = await db.rawQuery("SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0", [partyId]);
+    final purRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0",
+      [partyId],
+    );
     final purchases = (purRes.first['total'] as num).toDouble();
 
     // 3. Total Cash In
-    final cashInRes = await db.rawQuery("SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) as total FROM cash_entries c JOIN transactions t ON t.id = c.transaction_id WHERE t.party_id = ? AND c.type = 'in' AND c.is_deleted = 0 AND t.is_deleted = 0", [partyId]);
+    final cashInRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) as total FROM cash_entries c JOIN transactions t ON t.id = c.transaction_id WHERE t.party_id = ? AND c.type = 'in' AND c.is_deleted = 0 AND t.is_deleted = 0",
+      [partyId],
+    );
     final cashIn = (cashInRes.first['total'] as num).toDouble();
 
     // 4. Total Cash Out
-    final cashOutRes = await db.rawQuery("SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) as total FROM cash_entries c JOIN transactions t ON t.id = c.transaction_id WHERE t.party_id = ? AND c.type = 'out' AND c.is_deleted = 0 AND t.is_deleted = 0", [partyId]);
+    final cashOutRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) as total FROM cash_entries c JOIN transactions t ON t.id = c.transaction_id WHERE t.party_id = ? AND c.type = 'out' AND c.is_deleted = 0 AND t.is_deleted = 0",
+      [partyId],
+    );
     final cashOut = (cashOutRes.first['total'] as num).toDouble();
 
     final correctBalance = sales - purchases - cashIn + cashOut;
 
-    await db.rawUpdate('UPDATE parties SET balance = ROUND(?, 4), is_synced = 0, updated_at = ? WHERE id = ?', [correctBalance, DateTime.now().toIso8601String(), partyId]);
+    await db.rawUpdate(
+      'UPDATE parties SET balance = ROUND(?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+      [correctBalance, DateTime.now().toIso8601String(), partyId],
+    );
 
     return correctBalance;
   }
 
-  static Future<void> reconcileAllBalances() async {
+  static Future<void> reconcileAllBalances(int businessId) async {
     final db = await DatabaseHelper.instance.database;
-    final parties = await db.query('parties', columns: ['id'], where: 'is_deleted = 0');
+    final parties = await db.query(
+      'parties',
+      columns: ['id'],
+      where: 'is_deleted = 0 AND business_id = ?',
+      whereArgs: [businessId],
+    );
     for (final p in parties) {
       await reconcileBalance(p['id'] as int);
     }

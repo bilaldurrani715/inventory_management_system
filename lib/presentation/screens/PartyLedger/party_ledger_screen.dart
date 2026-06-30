@@ -46,13 +46,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
     return '$date  |  $time';
   }
-  
+
   Future<void> _deleteAllCashEntries() async {
     final confirm = await AppConfirmDialog.danger(
       context,
       title: 'Delete ALL Cash Entries',
       message:
-      'This will permanently delete ALL cash entries.\n\n'
+          'This will permanently delete ALL cash entries.\n\n'
           'This action CANNOT be undone.\n\n'
           'Are you sure?',
     );
@@ -70,7 +70,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       context,
       title: 'Delete Cash Entry',
       message:
-      'This will delete this entry.\n'
+          'This will delete this entry.\n'
           'This action cannot be undone.',
     );
 
@@ -171,6 +171,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         ],
       ),
     );
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
@@ -181,6 +183,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
     try {
       await TransactionService.deleteTransaction(transactionId);
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -231,8 +234,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
     productStockSummary = await PartyDao.partyProductStockSummary(party!['id']);
 
-    totalCustomers = await PartyDao.totalCustomers();
-    totalSuppliers = await PartyDao.totalSuppliers();
+    final businessId = party!['business_id'] as int;
+
+    totalCustomers = await PartyDao.totalCustomers(businessId);
+    totalSuppliers = await PartyDao.totalSuppliers(businessId);
 
     if (!mounted) return;
     setState(() {
@@ -271,19 +276,26 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       appBar: showSidebar
           ? null
           : AppBar(
-              title: Text(party?['name'] ?? 'Ledger', style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                party?['name'] ?? 'Ledger',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               centerTitle: true,
               elevation: 0,
               backgroundColor: Colors.white,
               foregroundColor: const Color(0xFF1152D4),
             ),
-      drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.partyLedger),
+      drawer: showSidebar
+          ? null
+          : const Sidebar(activeRoute: AppRoutes.partyLedger),
       body: Row(
         children: [
           if (showSidebar) const Sidebar(activeRoute: AppRoutes.partyLedger),
           Expanded(
             child: Padding(
-              padding: showSidebar ? const EdgeInsets.all(24) : const EdgeInsets.all(12),
+              padding: showSidebar
+                  ? const EdgeInsets.all(24)
+                  : const EdgeInsets.all(12),
               child: DefaultTabController(
                 length: 2,
                 child: Column(
@@ -309,10 +321,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     Expanded(
                       child: TabBarView(
-                        children: [
-                          _cashTable(),
-                          _productTable(),
-                        ],
+                        children: [_cashTable(), _productTable()],
                       ),
                     ),
                   ],
@@ -345,11 +354,17 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         children: [
                           Text(
                             party!['name'],
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           Text(
                             isCustomer ? 'Customer' : 'Supplier',
-                            style: const TextStyle(color: Colors.black54, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.black54,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                       ),
@@ -361,11 +376,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     ),
                     IconButton(
                       tooltip: 'Share Statement',
-                      icon: const Icon(Icons.share, size: 20, color: Color(0xFF1152D4)),
+                      icon: const Icon(
+                        Icons.share,
+                        size: 20,
+                        color: Color(0xFF1152D4),
+                      ),
                       onPressed: () async {
-                        final data = await PartyDao.ledgerDetailed(party!['id']);
-                        final summary = await PartyDao.partySummaryByItems(party!['id']);
-                        
+                        final data = await PartyDao.ledgerDetailed(
+                          party!['id'],
+                        );
+                        final summary = await PartyDao.partySummaryByItems(
+                          party!['id'],
+                        );
+
                         await PdfService.generateFullStatementPdf(
                           party: party!,
                           invoices: data['products']!,
@@ -396,15 +419,18 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Balance', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'Balance',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     Text(
                       'Rs ${balance.abs().toStringAsFixed(0)}',
                       style: TextStyle(
                         color: balance == 0
                             ? AppColors.textLight
                             : isCustomer
-                                ? AppColors.success
-                                : Theme.of(context).colorScheme.error,
+                            ? AppColors.success
+                            : Theme.of(context).colorScheme.error,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -449,7 +475,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       const SizedBox(height: 8),
                       Text(
                         'Customers: $totalCustomers   |   Suppliers: $totalSuppliers',
-                        style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
                       ),
                     ],
                   ),
@@ -481,8 +510,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       color: balance == 0
                           ? AppColors.textLight
                           : isCustomer
-                              ? AppColors.success
-                              : Theme.of(context).colorScheme.error,
+                          ? AppColors.success
+                          : Theme.of(context).colorScheme.error,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
@@ -502,7 +531,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.black54, fontSize: 13),
+          ),
           Text(value, style: const TextStyle(fontSize: 13)),
         ],
       ),
@@ -523,8 +555,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               final r = cashRows[i];
               final double amount = (r['cash_amount'] as num?)?.toDouble() ?? 0;
               final bool isIn = (r['cash_type']?.toString() ?? '') == 'in';
-              final String paymentType = (r['payment_type']?.toString() ?? 'cash');
-              final bool isSettlement = ((r['total'] as num?)?.toDouble() ?? 0) == 0;
+              final String paymentType =
+                  (r['payment_type']?.toString() ?? 'cash');
+              final bool isSettlement =
+                  ((r['total'] as num?)?.toDouble() ?? 0) == 0;
 
               return AppCard(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -546,7 +580,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Bill: ${r['bill_no'] ?? '-'}'),
-                      Text('Date: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}'),
+                      Text(
+                        'Date: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}',
+                      ),
                     ],
                   ),
                   trailing: isSettlement && (r['id'] as int? ?? 0) != 0
@@ -594,25 +630,43 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ],
                   buildRow: (r) {
                     final int transactionId = (r['id'] as int?) ?? 0;
-                    final double amount = (r['cash_amount'] as num?)?.toDouble() ?? 0;
-                    final bool isIn = (r['cash_type']?.toString() ?? '') == 'in';
-                    final String paymentType = (r['payment_type']?.toString() ?? 'cash');
-                    final bool isSettlement = ((r['total'] as num?)?.toDouble() ?? 0) == 0;
+                    final double amount =
+                        (r['cash_amount'] as num?)?.toDouble() ?? 0;
+                    final bool isIn =
+                        (r['cash_type']?.toString() ?? '') == 'in';
+                    final String paymentType =
+                        (r['payment_type']?.toString() ?? 'cash');
+                    final bool isSettlement =
+                        ((r['total'] as num?)?.toDouble() ?? 0) == 0;
 
                     String detail;
                     if (paymentType == 'cash') {
                       detail = 'Cash';
                     } else {
                       final parts = <String>[];
-                      if (r['bank_name'] != null) parts.add(r['bank_name'].toString());
-                      if (r['account'] != null) parts.add('Acc: ${r['account']}');
-                      if (r['transaction_ref'] != null) parts.add('Ref: ${r['transaction_ref']}');
+                      if (r['bank_name'] != null) {
+                        parts.add(r['bank_name'].toString());
+                      }
+                      if (r['account'] != null) {
+                        parts.add('Acc: ${r['account']}');
+                      }
+                      if (r['transaction_ref'] != null) {
+                        parts.add('Ref: ${r['transaction_ref']}');
+                      }
                       detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
                     }
 
                     return DataRow(
                       cells: [
-                        DataCell(Text((r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? '')),
+                        DataCell(
+                          Text(
+                            (r['payment_date'] ?? r['created_at'])
+                                    ?.toString()
+                                    .split('T')
+                                    .first ??
+                                '',
+                          ),
+                        ),
                         DataCell(Text(paymentType.toUpperCase())),
                         DataCell(Text((r['bill_no'] ?? '-').toString())),
                         DataCell(Text(detail)),
@@ -628,15 +682,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         DataCell(
                           isSettlement && transactionId != 0
                               ? IconButton(
-                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  icon: const Icon(
+                                    Icons.delete,
+                                    color: Colors.red,
+                                  ),
                                   tooltip: 'Delete entry',
                                   onPressed: () async {
-                                    final ok = await AppPasswordDialog.confirm(context);
+                                    final ok = await AppPasswordDialog.confirm(
+                                      context,
+                                    );
                                     if (!ok) return;
                                     await _deleteSingleCashEntry(transactionId);
                                   },
                                 )
-                              : const Text('-', style: TextStyle(color: Colors.grey)),
+                              : const Text(
+                                  '-',
+                                  style: TextStyle(color: Colors.grey),
+                                ),
                         ),
                       ],
                     );
@@ -711,17 +773,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     return Column(
                       children: batches.map((b) {
                         final int batchId = b['id'] as int;
-                        final int transactionId = b['source_transaction_id'] as int;
-                        final double purchased = (b['purchased'] as num?)?.toDouble() ?? 0;
-                        final double sold = (b['sold'] as num?)?.toDouble() ?? 0;
-                        final double remaining = (b['remaining'] as num?)?.toDouble() ?? 0;
-                        final double rate = (b['purchase_rate'] as num?)?.toDouble() ?? 0;
+                        final int transactionId =
+                            b['source_transaction_id'] as int;
+                        final double purchased =
+                            (b['purchased'] as num?)?.toDouble() ?? 0;
+                        final double sold =
+                            (b['sold'] as num?)?.toDouble() ?? 0;
+                        final double remaining =
+                            (b['remaining'] as num?)?.toDouble() ?? 0;
+                        final double rate =
+                            (b['purchase_rate'] as num?)?.toDouble() ?? 0;
 
                         String formatRate(double rate) {
                           return rate % 1 == 0
                               ? rate.toInt().toString()
                               : rate.toStringAsFixed(4);
                         }
+
                         return AppCard(
                           margin: const EdgeInsets.symmetric(vertical: 6),
                           padding: const EdgeInsets.all(12),
@@ -729,15 +797,22 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
                                     'Container: ${b['container_no'] ?? '-'}',
-                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
                                   ),
                                   Text(
                                     formatDateTime(b['received_at'] as String),
-                                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.blueGrey,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -749,14 +824,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 'Rate: Rs ${formatRate(rate)} | Bill Total: Rs ${(b['bill_total'] ?? (purchased * rate)).toStringAsFixed(0)}',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black87,
+                                ),
                               ),
-                              if ((b['labour_charge'] ?? 0) > 0 || (b['transport_charge'] ?? 0) > 0)
+                              if ((b['labour_charge'] ?? 0) > 0 ||
+                                  (b['transport_charge'] ?? 0) > 0)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4.0),
                                   child: Text(
                                     'Labour: Rs ${(b['labour_charge'] ?? 0).toStringAsFixed(0)} | Transport: Rs ${(b['transport_charge'] ?? 0).toStringAsFixed(0)}',
-                                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w500),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.blueGrey,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
                               const Divider(height: 20),
@@ -764,10 +848,18 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   TextButton.icon(
-                                    icon: const Icon(Icons.analytics_outlined, color: Colors.blue, size: 18),
+                                    icon: const Icon(
+                                      Icons.analytics_outlined,
+                                      color: Colors.blue,
+                                      size: 18,
+                                    ),
                                     label: const Text('Audit'),
                                     onPressed: () {
-                                      Navigator.pushNamed(context, AppRoutes.batchAudit, arguments: batchId);
+                                      Navigator.pushNamed(
+                                        context,
+                                        AppRoutes.batchAudit,
+                                        arguments: batchId,
+                                      );
                                     },
                                     style: TextButton.styleFrom(
                                       visualDensity: VisualDensity.compact,
@@ -813,7 +905,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         '${label.substring(0, 1)}: ${value.toStringAsFixed(1)}',
         style: const TextStyle(fontSize: 10),
       ),
-      backgroundColor: color.withOpacity(0.1),
+      backgroundColor: color.withValues(alpha: 0.1),
       labelStyle: TextStyle(color: color),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
@@ -840,19 +932,34 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   title: Text(r['product_name']),
-                  subtitle: Text('Qty: ${qty.toStringAsFixed(2)} | Rs ${price.toStringAsFixed(0)}'),
+                  subtitle: Text(
+                    'Qty: ${qty.toStringAsFixed(2)} | Rs ${price.toStringAsFixed(0)}',
+                  ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('Item: Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
-                      if ((r['labour_charge'] ?? 0) > 0 || (r['transport_charge'] ?? 0) > 0)
+                      Text(
+                        'Item: Rs ${total.toStringAsFixed(0)}',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      if ((r['labour_charge'] ?? 0) > 0 ||
+                          (r['transport_charge'] ?? 0) > 0)
                         Text(
                           'L: Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)} | T: Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}',
-                          style: const TextStyle(fontSize: 10, color: Colors.blueGrey),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.blueGrey,
+                          ),
                         ),
-                      Text('Bill Total: Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text('Bill: ${r['bill_no'] ?? '-'}', style: const TextStyle(fontSize: 10)),
+                      Text(
+                        'Bill Total: Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'Bill: ${r['bill_no'] ?? '-'}',
+                        style: const TextStyle(fontSize: 10),
+                      ),
                     ],
                   ),
                 ),
@@ -886,26 +993,47 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               return DataRow(
                 cells: [
                   DataCell(Text(r['product_name'])),
-                  DataCell(Text(r['bill_no'] != null ? '${r['bill_no']}' : '-')),
+                  DataCell(
+                    Text(r['bill_no'] != null ? '${r['bill_no']}' : '-'),
+                  ),
                   DataCell(Text(qty.toStringAsFixed(2))),
                   DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
                   DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
-                  DataCell(Text('Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)}')),
-                  DataCell(Text('Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}')),
-                  DataCell(Text('Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                  DataCell(
+                    Text('Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)}'),
+                  ),
+                  DataCell(
+                    Text(
+                      'Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                    ),
+                  ),
+                  DataCell(
+                    Text(
+                      'Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
                   DataCell(
                     Row(
                       children: [
                         IconButton(
                           icon: const Icon(Icons.edit, size: 20),
                           onPressed: () async {
-                            await Navigator.pushNamed(context, AppRoutes.transactionEdit, arguments: transactionId);
+                            await Navigator.pushNamed(
+                              context,
+                              AppRoutes.transactionEdit,
+                              arguments: transactionId,
+                            );
                             setState(() => loading = true);
                             await _load();
                           },
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete, size: 20, color: Colors.red),
+                          icon: const Icon(
+                            Icons.delete,
+                            size: 20,
+                            color: Colors.red,
+                          ),
                           onPressed: () => _deleteTransaction(transactionId),
                         ),
                       ],
@@ -921,9 +1049,6 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Widget _ledgerTableContainer(BuildContext context, {required Widget child}) {
-    return AppCard(
-      padding: const EdgeInsets.all(12),
-      child: child,
-    );
+    return AppCard(padding: const EdgeInsets.all(12), child: child);
   }
 }

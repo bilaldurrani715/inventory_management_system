@@ -9,6 +9,8 @@ class AppPasswordDialog {
     final hasPassword = await UserDao.hasPassword();
     if (!hasPassword) return true;
 
+    if (!context.mounted) return false;
+
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -49,9 +51,7 @@ class _PasswordDialogContentState extends State<_PasswordDialogContent> {
     return AlertDialog(
       title: Text(
         'Enter Password',
-        style: textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.bold,
-        ),
+        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
       ),
       content: AppTextField(
         controller: _ctrl,
@@ -67,9 +67,13 @@ class _PasswordDialogContentState extends State<_PasswordDialogContent> {
         ),
         ElevatedButton(
           onPressed: _loading ? null : _submit,
-          child: _loading 
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Confirm'),
+          child: _loading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Confirm'),
         ),
       ],
     );

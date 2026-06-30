@@ -21,12 +21,10 @@ class AppDropdown<T> extends StatelessWidget {
     final T? safeValue = valueExists ? value : null;
 
     return DropdownButtonFormField<T>(
-      value: safeValue,
+      initialValue: safeValue,
       items: items,
       onChanged: onChanged,
-      decoration: InputDecoration(
-        labelText: label,
-      ),
+      decoration: InputDecoration(labelText: label),
       isExpanded: true,
     );
   }

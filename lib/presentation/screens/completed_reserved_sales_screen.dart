@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -62,7 +63,7 @@ class _CompletedReservedSalesScreenState
 
       if (!mounted) return;
     } catch (e) {
-      debugPrint('CompletedReserved load error: $e');
+      AppLogger.e('CompletedReserved load error: $e', e);
     } finally {
       if (mounted) {
         setState(() => loading = false);
@@ -86,7 +87,10 @@ class _CompletedReservedSalesScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Reserved Sales (Done)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Reserved Sales (Done)',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -115,7 +119,8 @@ class _CompletedReservedSalesScreenState
                             ),
                             Text(
                               'Completed Reserved Sales',
-                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ],
                         ),

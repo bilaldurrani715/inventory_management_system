@@ -1,6 +1,7 @@
 import 'package:inventory_management_system/data/daos/expense_dao.dart';
 import 'package:inventory_management_system/data/models/daily_expense.dart';
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 class ExpenseProvider extends ChangeNotifier {
   final ExpenseDao dao;
@@ -16,8 +17,10 @@ class ExpenseProvider extends ChangeNotifier {
     loading = true;
     notifyListeners();
 
-    expenses = await dao.fetchByDate(selectedDate);
-    total = await dao.totalExpenseByDate(selectedDate);
+    final businessId = await UserDao.getActiveBusinessId();
+
+    expenses = await dao.fetchByDate(selectedDate, businessId);
+    total = await dao.totalExpenseByDate(selectedDate, businessId);
 
     loading = false;
     notifyListeners();

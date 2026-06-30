@@ -1,20 +1,19 @@
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/models/trial_balance_row.dart';
 
-
 class ReportDao {
-
   /// ==========================
   /// 1️⃣ SALES vs PURCHASES
   /// ==========================
   static Future<Map<String, double>> salesVsPurchases({
+    required int businessId,
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['t.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('t.created_at >= ?');
@@ -49,27 +48,21 @@ class ReportDao {
       }
     }
 
-    return {
-      'sales': sales,
-      'purchases': purchases,
-    };
+    return {'sales': sales, 'purchases': purchases};
   }
-
-
-
-
 
   /// ==========================
   /// 2️⃣ CASH FLOW
   /// ==========================
   static Future<Map<String, double>> cashFlow({
+    required int businessId,
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['t.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('ce.created_at >= ?');
@@ -87,30 +80,28 @@ class ReportDao {
         ROUND(IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0), 4) AS cash_in,
         ROUND(IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0), 4) AS cash_out
       FROM cash_entries ce
+      JOIN transactions t ON t.id = ce.transaction_id
       ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
     ''', args);
 
     final cashIn = (res.first['cash_in'] as num).toDouble();
     final cashOut = (res.first['cash_out'] as num).toDouble();
 
-    return {
-      'in': cashIn,
-      'out': cashOut,
-      'balance': cashIn - cashOut,
-    };
+    return {'in': cashIn, 'out': cashOut, 'balance': cashIn - cashOut};
   }
 
   /// ==========================
   /// 3️⃣ PARTY OUTSTANDING
   /// ==========================
   static Future<Map<String, double>> partyOutstanding({
+    required int businessId,
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['t.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('t.created_at >= ?');
@@ -164,17 +155,17 @@ class ReportDao {
     };
   }
 
-
   static Future<List<Map<String, dynamic>>> partyOutstandingTable({
+    required int businessId,
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final whereTx = <String>[];
-    final whereCash = <String>[];
-    final argsTx = <Object?>[];
-    final argsCash = <Object?>[];
+    final whereTx = <String>['t.business_id = ?'];
+    final whereCash = <String>['t.business_id = ?'];
+    final argsTx = <Object?>[businessId];
+    final argsCash = <Object?>[businessId];
 
     if (from != null) {
       whereTx.add('t.created_at >= ?');
@@ -191,7 +182,8 @@ class ReportDao {
       argsCash.add(end.toIso8601String());
     }
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       p.id,
       p.name,
@@ -234,7 +226,9 @@ class ReportDao {
       IFNULL(tx.total_business, 0) != IFNULL(ca.total_cash, 0)
 
     ORDER BY p.name
-  ''', [...argsTx, ...argsCash]);
+  ''',
+      [...argsTx, ...argsCash],
+    );
   }
 
   static Future<List<TrialBalanceRow>> fetchTrialBalance({
@@ -278,7 +272,4 @@ class ReportDao {
       );
     }).toList();
   }
-
 }
-
-

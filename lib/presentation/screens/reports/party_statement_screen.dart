@@ -10,6 +10,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:intl/intl.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 class PartyStatementScreen extends StatefulWidget {
   const PartyStatementScreen({super.key});
@@ -51,7 +52,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
   }
 
   Future<void> _loadParties() async {
-    final data = await _partyDao.fetchAll();
+    final businessId = await UserDao.getActiveBusinessId();
+    final data = await _partyDao.fetchAll(businessId);
     setState(() {
       _allParties = data;
       _filteredParties = data;
@@ -103,8 +105,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
 
       if (entry['entry_type'] == 'transaction') {
-        final items = await TransactionDao
-            .fetchInvoiceItemsFromBatch(entry['id'] as int);
+        final items = await TransactionDao.fetchInvoiceItemsFromBatch(
+          entry['id'] as int,
+        );
 
         entry['items'] = items;
 
@@ -146,7 +149,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
               ? null
               : AppBar(
                   title: Text(
-                    _selectedParty != null ? _selectedParty!['name'] : 'Party Statement',
+                    _selectedParty != null
+                        ? _selectedParty!['name']
+                        : 'Party Statement',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -156,7 +161,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   leading: isMobile && _selectedParty != null
                       ? IconButton(
                           icon: const Icon(Icons.arrow_back),
-                          onPressed: () => setState(() => _selectedParty = null),
+                          onPressed: () =>
+                              setState(() => _selectedParty = null),
                         )
                       : Builder(
                           builder: (context) => IconButton(
@@ -165,10 +171,13 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           ),
                         ),
                 ),
-          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.partyStatementReport),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.partyStatementReport),
           body: Row(
             children: [
-              if (showSidebar) const Sidebar(activeRoute: AppRoutes.partyStatementReport),
+              if (showSidebar)
+                const Sidebar(activeRoute: AppRoutes.partyStatementReport),
               Expanded(
                 child: Column(
                   children: [
@@ -195,7 +204,10 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       ),
                     if (isMobile && _selectedParty == null)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -219,8 +231,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                     Expanded(
                       child: isMobile
                           ? (_selectedParty == null
-                              ? _buildPartyList(width)
-                              : _buildStatementView(width))
+                                ? _buildPartyList(width)
+                                : _buildStatementView(width))
                           : Row(
                               children: [
                                 SizedBox(
@@ -231,7 +243,10 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                 Expanded(
                                   child: _selectedParty == null
                                       ? const Center(
-                                          child: Text("Select a party to view statement"))
+                                          child: Text(
+                                            "Select a party to view statement",
+                                          ),
+                                        )
                                       : _buildStatementView(width - 280),
                                 ),
                               ],
@@ -275,12 +290,21 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
               final isSelected = _selectedParty?['id'] == party['id'];
 
               return ListTile(
-                title: Text(party['name'],
-                    style: TextStyle(
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-                subtitle: Text(party['type'] == 'customer' ? "Customer" : "Supplier"),
+                title: Text(
+                  party['name'],
+                  style: TextStyle(
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                subtitle: Text(
+                  party['type'] == 'customer' ? "Customer" : "Supplier",
+                ),
                 selected: isSelected,
-                selectedTileColor: const Color(0xFF1152D4).withOpacity(0.05),
+                selectedTileColor: const Color(
+                  0xFF1152D4,
+                ).withValues(alpha: 0.05),
                 selectedColor: const Color(0xFF1152D4),
                 trailing: const Icon(Icons.chevron_right, size: 16),
                 onTap: () {
@@ -319,10 +343,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         Expanded(
           child: TabBarView(
             controller: _tabController,
-            children: [
-              _buildInvoices(isSmall),
-              _buildPayments(isSmall),
-            ],
+            children: [_buildInvoices(isSmall), _buildPayments(isSmall)],
           ),
         ),
       ],
@@ -342,9 +363,20 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Total Amount', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                    Text('Rs ${totalDebit.toStringAsFixed(0)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text(
+                      'Total Amount',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    Text(
+                      'Rs ${totalDebit.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -352,10 +384,21 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text('Paid', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                    Text('Rs ${totalCredit.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green)),
+                    Text(
+                      'Paid',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    Text(
+                      'Rs ${totalCredit.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: Colors.green,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -363,13 +406,21 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('Balance', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                    Text(
+                      'Balance',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
                     Text(
                       'Rs ${(totalDebit - totalCredit).toStringAsFixed(0)}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
-                        color: (totalDebit - totalCredit) > 0 ? Colors.red : Colors.blue,
+                        color: (totalDebit - totalCredit) > 0
+                            ? Colors.red
+                            : Colors.blue,
                       ),
                     ),
                   ],
@@ -421,7 +472,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
   }
 
   Widget _buildInvoices(bool isSmall) {
-    if (_invoices.isEmpty) return const Center(child: Text("No invoices found"));
+    if (_invoices.isEmpty) {
+      return const Center(child: Text("No invoices found"));
+    }
 
     return ListView.builder(
       itemCount: _invoices.length,
@@ -430,10 +483,13 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ExpansionTile(
-            title: Text("Invoice #${tx['bill_no'] ?? '-'}",
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(
+              "Invoice #${tx['bill_no'] ?? '-'}",
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             subtitle: Text(
-                "Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: Rs ${tx['total']}"),
+              "Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: Rs ${tx['total']}",
+            ),
             children: [
               Padding(
                 padding: const EdgeInsets.all(12),
@@ -442,38 +498,57 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                     FutureBuilder(
                       future: TransactionDao.fetchBillItems(tx['id']),
                       builder: (context, snapshot) {
-                        if (!snapshot.hasData) return const LinearProgressIndicator();
+                        if (!snapshot.hasData) {
+                          return const LinearProgressIndicator();
+                        }
 
-                        final items = snapshot.data as List<Map<String, dynamic>>;
+                        final items =
+                            snapshot.data as List<Map<String, dynamic>>;
                         if (isSmall) {
                           return Column(
                             children: items.map((item) {
                               final qty = (item['quantity'] as num).toDouble();
-                              final bQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
+                              final bQty =
+                                  (item['base_quantity'] as num?)?.toDouble() ??
+                                  qty;
                               final price = (item['price'] as num).toDouble();
                               final bUnit = item['base_unit']?.toString() ?? '';
                               final sUnit = item['sale_unit']?.toString() ?? '';
                               final hasConv = qty != bQty;
 
                               return Container(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(item['product_name'],
-                                            style: const TextStyle(
-                                                fontSize: 13, fontWeight: FontWeight.bold)),
-                                        Text('Rs ${(qty * price).toStringAsFixed(0)}',
-                                            style: const TextStyle(
-                                                fontSize: 13, fontWeight: FontWeight.bold)),
+                                        Text(
+                                          item['product_name'],
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Rs ${(qty * price).toStringAsFixed(0)}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                     Text(
                                       '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? " (${qty.toStringAsFixed(2)} $sUnit)" : ""} x Rs ${price.toStringAsFixed(0)}',
-                                      style: const TextStyle(fontSize: 12, color: Colors.black54),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.black54,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -492,20 +567,27 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           ],
                           buildRow: (item) {
                             final qty = (item['quantity'] as num).toDouble();
-                            final bQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
+                            final bQty =
+                                (item['base_quantity'] as num?)?.toDouble() ??
+                                qty;
                             final price = (item['price'] as num).toDouble();
                             final bUnit = item['base_unit']?.toString() ?? '';
                             final sUnit = item['sale_unit']?.toString() ?? '';
                             final hasConv = qty != bQty;
                             final total = qty * price;
 
-                            return DataRow(cells: [
-                              DataCell(Text(item['product_name'])),
-                              DataCell(Text(
-                                  '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}')),
-                              DataCell(Text(price.toStringAsFixed(0))),
-                              DataCell(Text(total.toStringAsFixed(0))),
-                            ]);
+                            return DataRow(
+                              cells: [
+                                DataCell(Text(item['product_name'])),
+                                DataCell(
+                                  Text(
+                                    '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}',
+                                  ),
+                                ),
+                                DataCell(Text(price.toStringAsFixed(0))),
+                                DataCell(Text(total.toStringAsFixed(0))),
+                              ],
+                            );
                           },
                         );
                       },
@@ -516,7 +598,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       children: [
                         IconButton(
                           onPressed: () async {
-                            final items = await TransactionDao.fetchBillItems(tx['id']);
+                            final items = await TransactionDao.fetchBillItems(
+                              tx['id'],
+                            );
                             await PdfService.generateInvoicePdf(
                               party: _selectedParty!,
                               invoice: tx,
@@ -524,13 +608,19 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                               share: true, // Trigger share sheet
                             );
                           },
-                          icon: const Icon(Icons.share, size: 16, color: Color(0xFF1152D4)),
+                          icon: const Icon(
+                            Icons.share,
+                            size: 16,
+                            color: Color(0xFF1152D4),
+                          ),
                           tooltip: "Share Invoice",
                         ),
                         const SizedBox(width: 8),
                         TextButton.icon(
                           onPressed: () async {
-                            final items = await TransactionDao.fetchBillItems(tx['id']);
+                            final items = await TransactionDao.fetchBillItems(
+                              tx['id'],
+                            );
                             await PdfService.generateInvoicePdf(
                               party: _selectedParty!,
                               invoice: tx,
@@ -553,7 +643,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
   }
 
   Widget _buildPayments(bool isSmall) {
-    if (_payments.isEmpty) return const Center(child: Text("No payments found"));
+    if (_payments.isEmpty) {
+      return const Center(child: Text("No payments found"));
+    }
 
     return ListView.builder(
       itemCount: _payments.length,
@@ -564,17 +656,24 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ListTile(
-            title: Text("Payment: Rs ${pay['total']}",
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+            title: Text(
+              "Payment: Rs ${pay['total']}",
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.green,
+              ),
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                    "Date: ${formatDateTime((pay['payment_date'] ?? pay['created_at']) as String)}"),
+                  "Date: ${formatDateTime((pay['payment_date'] ?? pay['created_at']) as String)}",
+                ),
                 Text("Against Bill #${pay['bill_no'] ?? '-'}"),
                 if (isBank)
                   Text(
-                      "Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}"),
+                    "Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}",
+                  ),
               ],
             ),
             trailing: Row(
@@ -591,7 +690,10 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   },
                 ),
                 IconButton(
-                  icon: const Icon(Icons.picture_as_pdf, color: Color(0xFF1152D4)),
+                  icon: const Icon(
+                    Icons.picture_as_pdf,
+                    color: Color(0xFF1152D4),
+                  ),
                   onPressed: () {
                     PdfService.generatePaymentPdf(
                       party: _selectedParty!,

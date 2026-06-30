@@ -3,7 +3,8 @@ import 'package:inventory_management_system/data/models/transaction_charge.dart'
 import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
-import 'package:inventory_management_system/data/daos/transaction_dao.dart';
+import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
@@ -12,16 +13,15 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
-import 'package:inventory_management_system/core/routes/app_routes.dart';
 
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
-import 'package:inventory_management_system/data/daos/business_dao.dart';
 
+import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
 const double kTabletWidth = 900;
-
 
 /* ========================= TRANSACTION SCREEN ========================= */
 
@@ -34,7 +34,6 @@ class TransactionScreen extends StatefulWidget {
 
 class _TransactionScreenState extends State<TransactionScreen> {
   int currentBusinessId = 1;
-
 
   CashFlow flow = CashFlow.cashIn;
   PaymentType payment = PaymentType.cash;
@@ -54,11 +53,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
   List<Map<String, dynamic>> products = [];
   final List<_ItemRow> items = [_ItemRow()];
 
-
-
   bool isReservedSale = false;
   bool _isSaving = false;
-
 
   @override
   void initState() {
@@ -80,12 +76,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
   /* ========================= DATA ========================= */
 
   Future<void> _loadBaseData() async {
-    currentBusinessId = await BusinessDao.getFirstBusinessId();
+    currentBusinessId = await UserDao.getActiveBusinessId();
     products = await ProductDao.getAll(businessId: currentBusinessId);
     await _loadParties();
 
-    billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
-
+    billNoCtrl.text = await TransactionDao.getNextSaleBillNo(currentBusinessId);
 
     setState(() {});
   }
@@ -106,8 +101,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             void filter(String value) {
               setDialog(() {
                 filtered = items.where((e) {
-                  final text =
-                  (e[nameField] ?? '').toString().toLowerCase();
+                  final text = (e[nameField] ?? '').toString().toLowerCase();
                   return text.contains(value.toLowerCase());
                 }).toList();
               });
@@ -144,7 +138,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           );
                         },
                       ),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -155,7 +149,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-
   Future<void> _showAddPartyDialog() async {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
@@ -163,111 +156,98 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     await showDialog(
       context: context,
-      builder: (_) =>
-          AlertDialog(
-            title: Text(
-                flow == CashFlow.cashIn ? 'Add Customer' : 'Add Supplier'),
-            content: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'Enter customer / supplier name',
-                    ),
-                    validator: (v) {
-                      if (v == null || v
-                          .trim()
-                          .isEmpty) {
-                        return 'Required';
-                      }
-                      return null; // async check happens on Save
-                    },
-                  ),
-
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: phoneCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone (optional)',
-                      hintText: 'e.g. 03000000000',
-                    ),
-                    keyboardType: TextInputType.phone,
-                    validator: (v) {
-                      if (v == null || v
-                          .trim()
-                          .isEmpty) {
-                        return null; // ✅ optional
-                      }
-
-                      final value = v.trim();
-
-                      // digits with optional +
-                      final phoneRegex = RegExp(r'^\+?\d{10,15}$');
-
-                      if (!phoneRegex.hasMatch(value)) {
-                        return 'Enter a valid phone number';
-                      }
-
-                      return null;
-                    },
-                  ),
-
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                child: const Text('Save'),
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
-
-                  final name = nameCtrl.text.trim();
-                  final type = flow == CashFlow.cashIn
-                      ? 'customer'
-                      : 'supplier';
-
-                  final exists = await PartyDao.partyExists(
-                    businessId: currentBusinessId,
-                    name: name,
-                    type: type,
-                  );
-
-                  if (exists) {
-                    _msg('$type already exists');
-                    return;
+      builder: (_) => AlertDialog(
+        title: Text(flow == CashFlow.cashIn ? 'Add Customer' : 'Add Supplier'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  hintText: 'Enter customer / supplier name',
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'Required';
                   }
-
-                  final id = await PartyDao.insertParty(
-                    businessId: currentBusinessId,
-                    name: name,
-                    phone: phoneCtrl.text
-                        .trim()
-                        .isEmpty
-                        ? null
-                        : phoneCtrl.text.trim(),
-                    type: type,
-                  );
-
-                  await _loadParties();
-                  setState(() => selectedPartyId = id);
-
-                  if (mounted) Navigator.pop(context);
+                  return null; // async check happens on Save
                 },
               ),
 
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: phoneCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Phone (optional)',
+                  hintText: 'e.g. 03000000000',
+                ),
+                keyboardType: TextInputType.phone,
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return null; // ✅ optional
+                  }
+
+                  final value = v.trim();
+
+                  // digits with optional +
+                  final phoneRegex = RegExp(r'^\+?\d{10,15}$');
+
+                  if (!phoneRegex.hasMatch(value)) {
+                    return 'Enter a valid phone number';
+                  }
+
+                  return null;
+                },
+              ),
             ],
           ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Save'),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              final name = nameCtrl.text.trim();
+              final type = flow == CashFlow.cashIn ? 'customer' : 'supplier';
+
+              final exists = await PartyDao.partyExists(
+                businessId: currentBusinessId,
+                name: name,
+                type: type,
+              );
+
+              if (exists) {
+                _msg('$type already exists');
+                return;
+              }
+
+              final id = await PartyDao.insertParty(
+                businessId: currentBusinessId,
+                name: name,
+                phone: phoneCtrl.text.trim().isEmpty
+                    ? null
+                    : phoneCtrl.text.trim(),
+                type: type,
+              );
+
+              await _loadParties();
+              setState(() => selectedPartyId = id);
+
+              if (mounted) Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
     );
   }
-
 
   Future<void> _showAddProductDialog() async {
     final formKey = GlobalKey<FormState>();
@@ -278,99 +258,90 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     await showDialog(
       context: context,
-      builder: (_) =>
-          StatefulBuilder(
-            builder: (context, setStateDialog) =>
-                AlertDialog(
-                  title: const Text('Add Product'),
-                  content: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-
-                        /// PRODUCT NAME
-                        TextFormField(
-                          controller: nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Product Name',
-                          ),
-                          validator: (v) =>
-                          v == null || v
-                              .trim()
-                              .isEmpty ? 'Required' : null,
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        /// UNIT (DISPLAY / SALE UNIT)
-                        DropdownButtonFormField<String>(
-                          initialValue: unit,
-                          decoration: const InputDecoration(labelText: 'Unit'),
-                          items: const [
-                            DropdownMenuItem(value: 'KG', child: Text('KG')),
-                            DropdownMenuItem(
-                                value: 'PCS', child: Text('Piece')),
-                            DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                            DropdownMenuItem(value: 'M', child: Text('Meter')),
-                            DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                          ],
-                          onChanged: (v) => setStateDialog(() => unit = v!),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        /// SALE PRICE
-                        TextFormField(
-                          controller: salePriceCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Sale Price',
-                            prefixText: 'Rs ',
-                          ),
-                          keyboardType: TextInputType.number,
-                          validator: (v) {
-                            final val = double.tryParse(v ?? '');
-                            if (val == null || val < 0) {
-                              return 'Enter valid price';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      child: const Text('Save'),
-                      onPressed: () async {
-                        if (!formKey.currentState!.validate()) return;
-
-                        await ProductDao.insertProduct(
-                          businessId: currentBusinessId,
-                          name: nameCtrl.text.trim(),
-                          saleUnit: unit,
-                          salePrice: double.parse(salePriceCtrl.text.trim()),
-                        );
-
-                        products = await ProductDao.getAll(
-                          businessId: currentBusinessId,
-                        );
-
-                        if (!mounted) return;
-                        setState(() {});
-                        Navigator.pop(context);
-                      },
-                    ),
-                  ],
+      builder: (_) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          title: const Text('Add Product'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                /// PRODUCT NAME
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Product Name'),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
+
+                const SizedBox(height: 12),
+
+                /// UNIT (DISPLAY / SALE UNIT)
+                DropdownButtonFormField<String>(
+                  initialValue: unit,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: const [
+                    DropdownMenuItem(value: 'KG', child: Text('KG')),
+                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                    DropdownMenuItem(value: 'M', child: Text('Meter')),
+                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                  ],
+                  onChanged: (v) => setStateDialog(() => unit = v!),
+                ),
+
+                const SizedBox(height: 12),
+
+                /// SALE PRICE
+                TextFormField(
+                  controller: salePriceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Sale Price',
+                    prefixText: 'Rs ',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val < 0) {
+                      return 'Enter valid price';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              child: const Text('Save'),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                await ProductDao.insertProduct(
+                  businessId: currentBusinessId,
+                  name: nameCtrl.text.trim(),
+                  saleUnit: unit,
+                  salePrice: double.parse(salePriceCtrl.text.trim()),
+                );
+
+                products = await ProductDao.getAll(
+                  businessId: currentBusinessId,
+                );
+
+                if (!context.mounted) return;
+                setState(() {});
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
-
 
   Future<void> _loadParties() async {
     parties = await PartyDao.getByType(
@@ -389,8 +360,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
     row.dispose();
     setState(() => items.remove(row));
   }
-
-
 
   double get totalAmount => items.fold(0, (s, i) => s + i.total);
 
@@ -413,12 +382,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
         return;
       }
 
-      if (billNoCtrl.text
-          .trim()
-          .isEmpty) {
-        _msg(flow == CashFlow.cashIn
-            ? 'Bill number is required'
-            : 'Batch number is required');
+      if (billNoCtrl.text.trim().isEmpty) {
+        _msg(
+          flow == CashFlow.cashIn
+              ? 'Bill number is required'
+              : 'Batch number is required',
+        );
         return;
       }
 
@@ -432,22 +401,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
       charges.clear();
       final transport = double.tryParse(transportCtrl.text);
       if (transport != null && transport > 0) {
-        charges.add(
-          TransactionCharge(type: 'transport', amount: transport),
-        );
+        charges.add(TransactionCharge(type: 'transport', amount: transport));
       }
 
       final labour = double.tryParse(labourCtrl.text);
       if (labour != null && labour > 0) {
-        charges.add(
-          TransactionCharge(type: 'labour', amount: labour),
-        );
+        charges.add(TransactionCharge(type: 'labour', amount: labour));
       }
 
       for (final i in items) {
-        if (i.productId == null ||
-            i.saleQty <= 0 ||
-            i.price <= 0) {
+        if (i.productId == null || i.saleQty <= 0 || i.price <= 0) {
           _msg('Invalid product, quantity, or price');
           return;
         }
@@ -456,10 +419,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
           _msg('Select batch for all products');
           return;
         }
-
-
-
-
 
         double dbQty = i.saleQty;
         double dbBaseQty = i.saleQty;
@@ -478,13 +437,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
               bUnit = 'PCS';
             }
           } else if (i.isTRMode) {
-             dbQty = i.saleQty;
-             dbBaseQty = i.saleQty;
-             dbPrice = i.price;
-             sUnit = 'KG';
-             bUnit = 'KG';
+            dbQty = i.saleQty;
+            dbBaseQty = i.saleQty;
+            dbPrice = i.price;
+            sUnit = 'KG';
+            bUnit = 'KG';
           } else {
-             dbBaseQty = i.conversionMultiply ? i.saleQty * i.conversionFactor : i.saleQty / i.conversionFactor;
+            dbBaseQty = i.conversionMultiply
+                ? i.saleQty * i.conversionFactor
+                : i.saleQty / i.conversionFactor;
           }
         }
 
@@ -503,8 +464,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
         );
       }
 
-
-
       await TransactionService.createTransaction(
         businessId: currentBusinessId,
         charges: charges,
@@ -516,34 +475,30 @@ class _TransactionScreenState extends State<TransactionScreen> {
         paidAmount: paidAmount,
         paymentDate: paymentDate,
         isReservedSale: isReservedSale,
-        bank: bankCtrl.text
-            .trim()
-            .isEmpty ? null : bankCtrl.text.trim(),
-        account: accountCtrl.text
-            .trim()
-            .isEmpty ? null : accountCtrl.text.trim(),
-        ref: refCtrl.text
-            .trim()
-            .isEmpty ? null : refCtrl.text.trim(),
+        bank: bankCtrl.text.trim().isEmpty ? null : bankCtrl.text.trim(),
+        account: accountCtrl.text.trim().isEmpty
+            ? null
+            : accountCtrl.text.trim(),
+        ref: refCtrl.text.trim().isEmpty ? null : refCtrl.text.trim(),
       );
 
       if (!mounted) return;
 
-      _msg(isReservedSale
-          ? 'Sale reserved successfully'
-          : 'Transaction saved successfully');
+      _msg(
+        isReservedSale
+            ? 'Sale reserved successfully'
+            : 'Transaction saved successfully',
+      );
 
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     } catch (e) {
-      print(e);
+      AppLogger.e('Error generating invoice: $e', e);
       _msg(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
-
   void _msg(String t) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 
   /* ========================= UI ========================= */
@@ -560,14 +515,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('New Transaction', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'New Transaction',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
                 ),
-          drawer: showSidebar ? null : const Sidebar(
-              activeRoute: AppRoutes.transaction),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.transaction),
           bottomNavigationBar: showSidebar
               ? null
               : BottomNavigationBar(
@@ -576,15 +535,42 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
-                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                    if (idx == 0) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.dashboard,
+                      );
+                    }
+                    if (idx == 1) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.products,
+                      );
+                    }
+                    if (idx == 3) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.settings,
+                      );
+                    }
                   },
                   items: const [
-                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
-                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
-                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
-                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.dashboard),
+                      label: 'Home',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.inventory_2),
+                      label: 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.add_box),
+                      label: 'New',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
                   ],
                 ),
           body: Row(
@@ -593,18 +579,23 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 const Sidebar(activeRoute: AppRoutes.transaction),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 24,
+                  ),
                   child: ListView(
                     children: [
                       Text(
                         flow == CashFlow.cashIn ? 'New Sale' : 'New Purchase',
                         style: const TextStyle(
-                            fontSize: 26, fontWeight: FontWeight.bold),
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _flowSelector(),
                       const SizedBox(height: 16),
-                      
+
                       /// 📅 TRANSACTION DATE PICKER (MOVING TO TOP)
                       InkWell(
                         onTap: () async {
@@ -622,13 +613,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             prefixIcon: Icon(Icons.calendar_today),
                           ),
                           child: Text(
-                            "${paymentDate.toIso8601String().split('T').first}",
+                            paymentDate.toIso8601String().split('T').first,
                             style: const TextStyle(fontSize: 16),
                           ),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      
+
                       _partySelector(),
                       const SizedBox(height: 16),
                       if (flow == CashFlow.cashIn)
@@ -661,9 +652,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         'Products Total: Rs ${totalAmount.toStringAsFixed(2)}',
                       ),
 
-                      Text(
-                        'Charges: Rs ${chargesTotal.toStringAsFixed(2)}',
-                      ),
+                      Text('Charges: Rs ${chargesTotal.toStringAsFixed(2)}'),
 
                       Text(
                         'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
@@ -672,31 +661,37 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           fontSize: 16,
                         ),
                       ),
-                      Text('Remaining: Rs ${remaining.toStringAsFixed(2)}',
-                          style: TextStyle(
-                              color: remaining > 0 ? Colors.red : Colors
-                                  .green)),
+                      Text(
+                        'Remaining: Rs ${remaining.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          color: remaining > 0 ? Colors.red : Colors.green,
+                        ),
+                      ),
                       const SizedBox(height: 24),
                       Align(
                         alignment: Alignment.centerRight,
                         child: ElevatedButton(
-                          onPressed: _isSaving ? null : () async {
-                            setState(() => _isSaving = true);
-                            await _saveTransaction();
-                            if (mounted) {
-                              setState(() => _isSaving = false);
-                            }
-                          },
+                          onPressed: _isSaving
+                              ? null
+                              : () async {
+                                  setState(() => _isSaving = true);
+                                  await _saveTransaction();
+                                  if (mounted) {
+                                    setState(() => _isSaving = false);
+                                  }
+                                },
                           child: _isSaving
                               ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
                               : const Text('Save Transaction'),
                         ),
                       ),
-                      SizedBox(height: 20,)
+                      SizedBox(height: 20),
                     ],
                   ),
                 ),
@@ -730,9 +725,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
         await _loadParties();
 
         if (flow == CashFlow.cashIn) {
-          billNoCtrl.text = await TransactionDao.getNextSaleBillNo();
+          billNoCtrl.text = await TransactionDao.getNextSaleBillNo(currentBusinessId);
         } else {
-          billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo();
+          billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
         }
 
         setState(() {});
@@ -742,10 +737,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   Widget _partySelector() {
     final selectedName = parties
-        .firstWhere(
-          (e) => e['id'] == selectedPartyId,
-      orElse: () => {},
-    )
+        .firstWhere((e) => e['id'] == selectedPartyId, orElse: () => {})
         .putIfAbsent('name', () => '');
 
     return Row(
@@ -764,8 +756,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             },
             child: InputDecorator(
               decoration: InputDecoration(
-                labelText:
-                flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
+                labelText: flow == CashFlow.cashIn ? 'Customer' : 'Supplier',
               ),
               child: Text(
                 selectedPartyId == null
@@ -781,51 +772,42 @@ class _TransactionScreenState extends State<TransactionScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton(
-          icon: const Icon(Icons.add),
-          onPressed: _showAddPartyDialog,
-        ),
+        IconButton(icon: const Icon(Icons.add), onPressed: _showAddPartyDialog),
       ],
     );
   }
 
-
-  Widget _itemsSection() =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _itemsSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Products',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
+          const Text('Products', style: TextStyle(fontWeight: FontWeight.bold)),
 
-              if (flow == CashFlow.cashOut)
-                TextButton.icon(
-                  onPressed: _showAddProductDialog,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add Product'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          ...items.map(_itemRow),
-
-          TextButton.icon(
-            onPressed: _addItem,
-            icon: const Icon(Icons.add),
-            label: const Text('Add Item'),
-          ),
+          if (flow == CashFlow.cashOut)
+            TextButton.icon(
+              onPressed: _showAddProductDialog,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Product'),
+            ),
         ],
-      );
+      ),
+      const SizedBox(height: 8),
 
+      ...items.map(_itemRow),
+
+      TextButton.icon(
+        onPressed: _addItem,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Item'),
+      ),
+    ],
+  );
 
   Widget _itemRow(_ItemRow row) {
     final product = products.firstWhere(
-          (p) => p['id'] == row.productId,
+      (p) => p['id'] == row.productId,
       orElse: () => {},
     );
 
@@ -833,12 +815,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
       row.baseUnit = product['unit'];
     }
 
-
     return AppCard(
       margin: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [
-
           /// =========================
           /// PRODUCT SELECT
           /// =========================
@@ -856,7 +836,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
                   // Auto-fill price from product defaults
                   row.price = (result['sale_price'] as num).toDouble();
-                  row.priceController.text = row.price > 0 ? row.price.toStringAsFixed(0) : '';
+                  row.priceController.text = row.price > 0
+                      ? row.price.toStringAsFixed(0)
+                      : '';
 
                   row.supplierId = null;
                   row.batchId = null;
@@ -880,9 +862,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 row.productId == null
                     ? 'Select Product'
                     : (products.firstWhere(
-                        (p) => p['id'] == row.productId,
-                        orElse: () => {'name': 'Unknown Product'},
-                      )['name'] ?? 'Unknown Product'),
+                            (p) => p['id'] == row.productId,
+                            orElse: () => {'name': 'Unknown Product'},
+                          )['name'] ??
+                          'Unknown Product'),
               ),
             ),
           ),
@@ -892,16 +875,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// SUPPLIER SELECT (SALE ONLY)
           /// =========================
-          if (flow == CashFlow.cashIn && row.suppliers.isNotEmpty && !isReservedSale)
+          if (flow == CashFlow.cashIn &&
+              row.suppliers.isNotEmpty &&
+              !isReservedSale)
             AppDropdown<int>(
               value: row.supplierId,
               label: 'Supplier',
               items: row.suppliers
-                  .map((s) =>
-                  DropdownMenuItem<int>(
-                    value: s['id'],
-                    child: Text(s['name']),
-                  ))
+                  .map(
+                    (s) => DropdownMenuItem<int>(
+                      value: s['id'],
+                      child: Text(s['name']),
+                    ),
+                  )
                   .toList(),
               onChanged: (v) async {
                 row.supplierId = v;
@@ -923,23 +909,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// BATCH SELECT
           /// =========================
-          if (flow == CashFlow.cashIn && row.batches.isNotEmpty && !isReservedSale)
+          if (flow == CashFlow.cashIn &&
+              row.batches.isNotEmpty &&
+              !isReservedSale)
             AppDropdown<int>(
               value: row.batchId,
               label: 'Batch / Container',
               items: row.batches
-                  .map((b) =>
-                  DropdownMenuItem<int>(
-                    value: b['id'],
-                    child: Text(
-                      '${b['container_no']} (Qty: ${b['remaining_qty']})',
+                  .map(
+                    (b) => DropdownMenuItem<int>(
+                      value: b['id'],
+                      child: Text(
+                        '${b['container_no']} (Qty: ${b['remaining_qty']})',
+                      ),
                     ),
-                  ))
+                  )
                   .toList(),
               onChanged: (v) => setState(() => row.batchId = v),
             ),
 
           const SizedBox(height: 8),
+
           /// =========================
           /// GARDER CONVERSION (IRON)
           /// =========================
@@ -956,7 +946,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     child: RadioListTile<int>(
                       title: const Text('Iron', style: TextStyle(fontSize: 12)),
                       value: 0,
+                      // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      // ignore: deprecated_member_use
                       onChanged: (v) => setState(() {
                         row.isIronMode = true;
                         row.isTRMode = false;
@@ -966,9 +958,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   ),
                   Expanded(
                     child: RadioListTile<int>(
-                      title: const Text('TR/Plastic', style: TextStyle(fontSize: 12)),
+                      title: const Text(
+                        'TR/Plastic',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       value: 1,
+                      // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      // ignore: deprecated_member_use
                       onChanged: (v) => setState(() {
                         row.isIronMode = false;
                         row.isTRMode = true;
@@ -984,14 +981,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(labelText: 'Length (Feet)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Length (Feet)',
+                        ),
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           row.garderLength = double.tryParse(v) ?? 1.0;
                           if (row.isTRMode) {
                             row.saleQty = row.garderLength * row.garderRate;
                             row.baseQty = row.saleQty;
-                            row.qtyController.text = row.saleQty.toStringAsFixed(2);
+                            row.qtyController.text = row.saleQty
+                                .toStringAsFixed(2);
                           }
                           setState(() {});
                         },
@@ -1000,14 +1000,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(labelText: 'Weight/Ft (KG)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Weight/Ft (KG)',
+                        ),
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           row.garderRate = double.tryParse(v) ?? 1.0;
                           if (row.isTRMode) {
                             row.saleQty = row.garderLength * row.garderRate;
                             row.baseQty = row.saleQty;
-                            row.qtyController.text = row.saleQty.toStringAsFixed(2);
+                            row.qtyController.text = row.saleQty
+                                .toStringAsFixed(2);
                           }
                           setState(() {});
                         },
@@ -1021,10 +1024,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     if (row.isIronMode) {
                       final pieces = row.saleQty;
                       final pricePerPiece = row.price;
-                      final totalWeight = pieces * row.garderLength * row.garderRate;
+                      final totalWeight =
+                          pieces * row.garderLength * row.garderRate;
                       final totalAmount = pieces * pricePerPiece;
-                      final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
-                      
+                      final pricePerKg = totalWeight > 0
+                          ? (totalAmount / totalWeight)
+                          : 0.0;
+
                       if (totalWeight > 0) {
                         return Text(
                           'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
@@ -1040,10 +1046,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       final totalWeight = totalLength * weightPerFt;
                       final pricePerKg = row.price;
                       final totalAmount = totalWeight * pricePerKg;
-                      final pricePerFt = totalLength > 0 ? (totalAmount / totalLength) : 0.0;
+                      final pricePerFt = totalLength > 0
+                          ? (totalAmount / totalLength)
+                          : 0.0;
 
                       if (totalWeight > 0) {
-                         return Text(
+                        return Text(
                           'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(2)}/KG\nEffective: Rs. ${pricePerFt.toStringAsFixed(2)}/FT',
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
@@ -1069,28 +1077,42 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(labelText: 'Sale Unit'),
+                        decoration: const InputDecoration(
+                          labelText: 'Sale Unit',
+                        ),
                         onChanged: (v) => row.saleUnit = v,
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: 10,),
+                SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<bool>(
-                        value: row.conversionMultiply,
-                        decoration: const InputDecoration(labelText: 'Operation'),
+                        initialValue: row.conversionMultiply,
+                        decoration: const InputDecoration(
+                          labelText: 'Operation',
+                        ),
                         items: const [
-                          DropdownMenuItem(value: true, child: Text('Multiply (×)')),
-                          DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                          DropdownMenuItem(
+                            value: true,
+                            child: Text('Multiply (×)'),
+                          ),
+                          DropdownMenuItem(
+                            value: false,
+                            child: Text('Divide (÷)'),
+                          ),
                         ],
                         onChanged: (v) {
                           if (v != null) {
                             row.conversionMultiply = v;
-                            row.baseQty = row.useConversion ? (row.conversionMultiply ? row.saleQty * row.conversionFactor : row.saleQty / row.conversionFactor) : row.saleQty;
+                            row.baseQty = row.useConversion
+                                ? (row.conversionMultiply
+                                      ? row.saleQty * row.conversionFactor
+                                      : row.saleQty / row.conversionFactor)
+                                : row.saleQty;
                             setState(() {});
                           }
                         },
@@ -1106,7 +1128,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           row.conversionFactor = double.tryParse(v) ?? 1;
-                          row.baseQty = row.useConversion ? (row.conversionMultiply ? row.saleQty * row.conversionFactor : row.saleQty / row.conversionFactor) : row.saleQty;
+                          row.baseQty = row.useConversion
+                              ? (row.conversionMultiply
+                                    ? row.saleQty * row.conversionFactor
+                                    : row.saleQty / row.conversionFactor)
+                              : row.saleQty;
                           setState(() {});
                         },
                       ),
@@ -1115,7 +1141,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Database Base Quantity = ${row.saleQty} ${row.saleUnit.isEmpty?"Sale Units":row.saleUnit} ${row.conversionMultiply ? "×" : "÷"} ${row.conversionFactor} = ${row.baseQty.toStringAsFixed(3)} ${row.baseUnit}',
+                  'Database Base Quantity = ${row.saleQty} ${row.saleUnit.isEmpty ? "Sale Units" : row.saleUnit} ${row.conversionMultiply ? "×" : "÷"} ${row.conversionFactor} = ${row.baseQty.toStringAsFixed(3)} ${row.baseUnit}',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.bold,
@@ -1135,7 +1161,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.qtyController,
-                  label: 'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
+                  label:
+                      'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (v) {
                     row.saleQty = double.tryParse(v) ?? 0;
@@ -1148,21 +1175,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.priceController,
-                  label: 'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
+                  label:
+                      'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (v) =>
                       setState(() => row.price = double.tryParse(v) ?? 0),
                 ),
               ),
 
-
-
               IconButton(
                 icon: const Icon(Icons.close, color: Colors.red),
-                onPressed: () async =>
-                    _removeItem(row),
-
-
+                onPressed: () async => _removeItem(row),
               ),
             ],
           ),
@@ -1171,41 +1194,41 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-
   Widget _paidAmountField() {
-      return Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppTextField(
-                  controller: transportCtrl,
-                  label: 'Transport Charges',
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}),
-                ),
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: AppTextField(
+                controller: transportCtrl,
+                label: 'Transport Charges',
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
               ),
-              SizedBox(width: 5,),
+            ),
+            SizedBox(width: 5),
 
-              Expanded(
-                child: AppTextField(
-                  controller: labourCtrl,
-                  label: 'Labour Charges',
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}),
-                ),
+            Expanded(
+              child: AppTextField(
+                controller: labourCtrl,
+                label: 'Labour Charges',
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
               ),
-            ],
-          ),
-          SizedBox(height: 10,),
-          AppTextField(
-            label: 'Paid Amount',
-            keyboardType: TextInputType.number,
-            onChanged: (v) =>
-                setState(() => paidAmount = double.tryParse(v) ?? 0),
-          ),
-        ],
-      );}
+            ),
+          ],
+        ),
+        SizedBox(height: 10),
+        AppTextField(
+          label: 'Paid Amount',
+          keyboardType: TextInputType.number,
+          onChanged: (v) =>
+              setState(() => paidAmount = double.tryParse(v) ?? 0),
+        ),
+      ],
+    );
+  }
 
   Widget _paymentSection() {
     return AppSegmentedButton<PaymentType>(
@@ -1219,7 +1242,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
         ButtonSegment(
           value: PaymentType.credit,
-          label: Text('Credit'),
+          label: Text('Bank'),
           icon: Icon(Icons.account_balance),
         ),
       ],
@@ -1229,18 +1252,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-  Widget _paymentDetailsSection() =>
-      Column(
-        children: [
-          if (payment == PaymentType.credit) ...[
-            AppTextField(controller: bankCtrl, label: 'Bank'),
-            SizedBox(height: 5,),
-            AppTextField(controller: accountCtrl, label: 'Account'),
-            SizedBox(height: 5,),
-            AppTextField(controller: refCtrl, label: 'Reference'),
-          ],
-        ],
-      );
+  Widget _paymentDetailsSection() => Column(
+    children: [
+      if (payment == PaymentType.credit) ...[
+        AppTextField(controller: bankCtrl, label: 'Bank'),
+        SizedBox(height: 5),
+        AppTextField(controller: accountCtrl, label: 'Account'),
+        SizedBox(height: 5),
+        AppTextField(controller: refCtrl, label: 'Reference'),
+      ],
+    ],
+  );
 }
 
 /* ========================= ITEM MODEL ========================= */

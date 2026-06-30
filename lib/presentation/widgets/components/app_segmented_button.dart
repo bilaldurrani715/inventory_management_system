@@ -40,9 +40,7 @@ class AppSegmentedButton<T> extends StatelessWidget {
           BorderSide(color: theme.colorScheme.primary),
         ),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       onSelectionChanged: (newSelection) {

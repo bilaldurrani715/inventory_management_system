@@ -2,11 +2,115 @@ import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class DashboardDao {
   /// ===============================
+  /// GET BUSINESS STATS (ALL-IN-ONE)
+  /// ===============================
+  static Future<Map<String, dynamic>> getBusinessStats(int businessId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    // 1. Products
+    final productsRes = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM products WHERE is_deleted = 0 AND business_id = ?',
+      [businessId],
+    );
+    final products = (productsRes.first['c'] as num?)?.toInt() ?? 0;
+
+    // 2. Customers
+    final customersRes = await db.rawQuery(
+      "SELECT COUNT(*) as c FROM parties WHERE type = 'customer' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final customers = (customersRes.first['c'] as num?)?.toInt() ?? 0;
+
+    // 3. Suppliers
+    final suppliersRes = await db.rawQuery(
+      "SELECT COUNT(*) as c FROM parties WHERE type = 'supplier' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final suppliers = (suppliersRes.first['c'] as num?)?.toInt() ?? 0;
+
+    // 4. Inventory Value
+    final stockRes = await db.rawQuery('''
+      SELECT ROUND(IFNULL(SUM(sb.remaining_qty * sb.purchase_rate), 0), 4) AS total
+      FROM stock_batches sb
+      JOIN products p ON p.id = sb.product_id
+      WHERE sb.is_deleted = 0 AND p.business_id = ?
+    ''', [businessId]);
+    final inventoryValue = (stockRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+    // 5. Sales (All Time)
+    final salesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+    // 6. Purchases (All Time)
+    final purchasesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final purchases = (purchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+    // 7. Receivable
+    final cashInRes = await db.rawQuery('''
+      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
+    ''', [businessId]);
+    final cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
+    final receivable = sales - cashIn;
+
+    // 8. Payable
+    final cashOutRes = await db.rawQuery('''
+      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
+    ''', [businessId]);
+    final cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
+    final payable = purchases - cashOut;
+
+    // 9. Expenses (All Time)
+    final expensesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(amount), 0), 4) as total FROM expenses WHERE is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final expenses = (expensesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+    // 10. Cash Balance
+    final cashBalanceRes = await db.rawQuery('''
+      SELECT ROUND(IFNULL(SUM(
+        CASE WHEN type = 'IN' THEN amount WHEN type = 'OUT' THEN -amount END
+      ), 0), 4) as balance
+      FROM cash_ledger
+      WHERE is_deleted = 0 AND business_id = ?
+    ''', [businessId]);
+    final cashBalance = (cashBalanceRes.first['balance'] as num?)?.toDouble() ?? 0.0;
+
+    return {
+      'products': products,
+      'customers': customers,
+      'suppliers': suppliers,
+      'inventory_value': inventoryValue,
+      'sales': sales,
+      'purchases': purchases,
+      'receivable': receivable,
+      'payable': payable,
+      'expenses': expenses,
+      'cash_balance': cashBalance,
+    };
+  }
+
+  /// ===============================
   /// TOTAL PRODUCTS
   /// ===============================
-  static Future<int> totalProducts() async {
+  static Future<int> totalProducts(int businessId) async {
     final db = await DatabaseHelper.instance.database;
-    final res = await db.rawQuery('SELECT COUNT(*) c FROM products WHERE is_deleted = 0');
+    final res = await db.rawQuery(
+      'SELECT COUNT(*) c FROM products WHERE is_deleted = 0 AND business_id = ?',
+      [businessId],
+    );
     return (res.first['c'] as num).toInt();
   }
 
@@ -14,21 +118,27 @@ class DashboardDao {
   /// TOTAL RECEIVABLE (CUSTOMERS)
   /// Sales - Cash Received
   /// ===============================
-  static Future<double> totalReceivable() async {
+  static Future<double> totalReceivable(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    final sales = await db.rawQuery('''
+    final sales = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(total),0), 4) total
       FROM transactions
-      WHERE type = 'sale' AND is_deleted = 0
-    ''');
+      WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
+    ''',
+      [businessId],
+    );
 
-    final received = await db.rawQuery('''
+    final received = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
       FROM cash_entries c
       JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
-    ''');
+      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
+    ''',
+      [businessId],
+    );
 
     return (sales.first['total'] as num).toDouble() -
         (received.first['total'] as num).toDouble();
@@ -38,21 +148,27 @@ class DashboardDao {
   /// TOTAL PAYABLE (SUPPLIERS)
   /// Purchases - Cash Paid
   /// ===============================
-  static Future<double> totalPayable() async {
+  static Future<double> totalPayable(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    final purchases = await db.rawQuery('''
+    final purchases = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(total),0), 4) total
       FROM transactions
-      WHERE type = 'purchase' AND is_deleted = 0
-    ''');
+      WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
+    ''',
+      [businessId],
+    );
 
-    final paid = await db.rawQuery('''
+    final paid = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
       FROM cash_entries c
       JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
-    ''');
+      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
+    ''',
+      [businessId],
+    );
 
     return (purchases.first['total'] as num).toDouble() -
         (paid.first['total'] as num).toDouble();
@@ -62,16 +178,20 @@ class DashboardDao {
   /// TOTAL STOCK VALUE (NEW LOGIC)
   /// SUM(remaining_qty × purchase_rate)
   /// ===============================
-  static Future<double> totalStockValue() async {
+  static Future<double> totalStockValue(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+    final res = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(
         sb.remaining_qty * sb.purchase_rate
       ), 0), 4) AS total
       FROM stock_batches sb
-      WHERE sb.is_deleted = 0
-    ''');
+      JOIN products p ON p.id = sb.product_id
+      WHERE sb.is_deleted = 0 AND p.business_id = ?
+    ''',
+      [businessId],
+    );
 
     return (res.first['total'] as num).toDouble();
   }
@@ -79,19 +199,23 @@ class DashboardDao {
   /// ===============================
   /// CASH IN HAND
   /// ===============================
-  static Future<double> cashInHand() async {
+  static Future<double> cashInHand(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+    final res = await db.rawQuery(
+      '''
       SELECT ROUND(IFNULL(SUM(
         CASE
-          WHEN type = 'in' THEN amount
-          WHEN type = 'out' THEN -amount
+          WHEN c.type = 'in' THEN c.amount
+          WHEN c.type = 'out' THEN -c.amount
         END
       ), 0), 4) AS balance
-      FROM cash_entries
-      WHERE is_deleted = 0
-    ''');
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      WHERE c.is_deleted = 0 AND t.business_id = ?
+    ''',
+      [businessId],
+    );
 
     return (res.first['balance'] as num).toDouble();
   }
@@ -99,7 +223,7 @@ class DashboardDao {
   /// ===============================
   /// TODAY SALES
   /// ===============================
-  static Future<double> todaysSales() async {
+  static Future<double> todaysSales(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final now = DateTime.now();
@@ -112,12 +236,13 @@ class DashboardDao {
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
       WHERE t.type = 'sale'
+        AND t.business_id = ?
         AND t.created_at >= ?
         AND t.created_at < ?
         AND t.is_deleted = 0
         AND ti.is_deleted = 0
     ''',
-      [start.toIso8601String(), end.toIso8601String()],
+      [businessId, start.toIso8601String(), end.toIso8601String()],
     );
 
     return (res.first['total'] as num).toDouble();
@@ -126,7 +251,7 @@ class DashboardDao {
   /// ===============================
   /// TODAY PURCHASES
   /// ===============================
-  static Future<double> todaysPurchases() async {
+  static Future<double> todaysPurchases(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
     final now = DateTime.now();
@@ -139,12 +264,13 @@ class DashboardDao {
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
       WHERE t.type = 'purchase'
+        AND t.business_id = ?
         AND t.created_at >= ?
         AND t.created_at < ?
         AND t.is_deleted = 0
         AND ti.is_deleted = 0
     ''',
-      [start.toIso8601String(), end.toIso8601String()],
+      [businessId, start.toIso8601String(), end.toIso8601String()],
     );
 
     return (res.first['total'] as num).toDouble();
@@ -153,10 +279,11 @@ class DashboardDao {
   /// ===============================
   /// RECENT SALES
   /// ===============================
-  static Future<List<Map<String, dynamic>>> recentSales() async {
+  static Future<List<Map<String, dynamic>>> recentSales(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       t.id                    AS transaction_id,
       t.bill_no               AS bill_no,
@@ -181,7 +308,7 @@ class DashboardDao {
 
     FROM (
       SELECT * FROM transactions 
-      WHERE type = 'sale' AND is_deleted = 0 
+      WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
       ORDER BY id DESC LIMIT 50
     ) t
 
@@ -205,16 +332,21 @@ class DashboardDao {
     ) pd_dates ON pd_dates.transaction_id = t.id
 
     ORDER BY t.id DESC
-  ''');
+  ''',
+      [businessId],
+    );
   }
 
   /// ===============================
   /// RECENT PURCHASES
   /// ===============================
-  static Future<List<Map<String, dynamic>>> recentPurchases() async {
+  static Future<List<Map<String, dynamic>>> recentPurchases(
+    int businessId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       t.id                    AS transaction_id,
       t.bill_no               AS bill_no,
@@ -237,7 +369,7 @@ class DashboardDao {
 
     FROM (
       SELECT * FROM transactions 
-      WHERE type = 'purchase' AND is_deleted = 0 
+      WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
       ORDER BY id DESC LIMIT 50
     ) t
 
@@ -262,7 +394,9 @@ class DashboardDao {
     ON pd.transaction_id = t.id
 
     ORDER BY t.id DESC
-  ''');
+  ''',
+      [businessId],
+    );
   }
 
   // static Future<void> deleteTransaction(int transactionId) async {
@@ -414,10 +548,13 @@ class DashboardDao {
   //   });
   // }
 
-  static Future<List<Map<String, dynamic>>> recentSalesDetailed() async {
+  static Future<List<Map<String, dynamic>>> recentSalesDetailed(
+    int businessId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
     SELECT
       t.id                AS transaction_id,
       t.bill_no,
@@ -441,31 +578,44 @@ class DashboardDao {
     LEFT JOIN payment_details pd ON pd.transaction_id = t.id
     LEFT JOIN parties pa ON pa.id = t.party_id
 
-    WHERE t.type = 'sale'
+    WHERE t.type = 'sale' AND t.business_id = ?
     ORDER BY display_date DESC, t.id DESC
     LIMIT 30
-  ''');
+  ''',
+      [businessId],
+    );
   }
 
   /// ===============================
   /// DAILY SALES (CHART DATA)
   /// ===============================
-  static Future<List<Map<String, dynamic>>> getDailySales({int days = 7}) async {
+  static Future<List<Map<String, dynamic>>> getDailySales(
+    int businessId, {
+    int days = 7,
+  }) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now();
-    final startDate = DateTime(now.year, now.month, now.day).subtract(Duration(days: days - 1));
+    final startDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: days - 1));
 
-    final res = await db.rawQuery('''
+    final res = await db.rawQuery(
+      '''
       SELECT 
         DATE(created_at) as date,
         ROUND(SUM(total), 4) as total
       FROM transactions
       WHERE type = 'sale' 
         AND is_deleted = 0
+        AND business_id = ?
         AND created_at >= ?
       GROUP BY DATE(created_at)
       ORDER BY date ASC
-    ''', [startDate.toIso8601String()]);
+    ''',
+      [businessId, startDate.toIso8601String()],
+    );
 
     return res;
   }

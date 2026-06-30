@@ -1,13 +1,51 @@
 import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class UserDao {
   static const _storage = FlutterSecureStorage();
   static final _auth = LocalAuthentication();
-  static const _passwordKey = 'user_password';
-  static const _oldPinKey = 'user_pin';
+  static const _passwordKey = 'app_secure_password';
+  static const _oldPinKey = 'app_secure_pin';
+  static const _activeBusinessKey = 'active_business_id';
+
+  // ---------------------------------------------------------
+  // BUSINESS MANAGEMENT
+  // ---------------------------------------------------------
+
+  static Future<void> setActiveBusinessId(int id) async {
+    await _storage.write(key: _activeBusinessKey, value: id.toString());
+  }
+
+  static Future<int> getActiveBusinessId() async {
+    final str = await _storage.read(key: _activeBusinessKey);
+    if (str != null) return int.parse(str);
+
+    // Fallback if not set
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query('businesses', limit: 1);
+    if (res.isNotEmpty) {
+      final id = res.first['id'] as int;
+      await setActiveBusinessId(id);
+      return id;
+    }
+    return 1;
+  }
+
+  static Future<void> clearActiveBusinessId() async {
+    await _storage.delete(key: _activeBusinessKey);
+  }
+
+  static Future<List<Map<String, dynamic>>> getAllBusinesses() async {
+    final db = await DatabaseHelper.instance.database;
+    return db.query('businesses', orderBy: 'name ASC');
+  }
+
+  // ---------------------------------------------------------
+  // PASSWORD / PIN LOGIC
+  // ---------------------------------------------------------
 
   /// =========================
   /// CHECK IF PASSWORD EXISTS
@@ -47,13 +85,34 @@ class UserDao {
   static Future<String?> getPassword() async {
     // Try Secure Storage first
     var pass = await _storage.read(key: _passwordKey);
-    print(pass);
-    if (pass != null) return pass;
+
+    if (pass != null) {
+      // FIX: Check if this is a "ghost" password restored by Android Auto Backup
+      // on a fresh install where the SQLite database was wiped but Secure Storage wasn't.
+      final db = await DatabaseHelper.instance.database;
+      final res = await db.query(
+        'app_settings',
+        columns: ['password'],
+        where: 'id = 1',
+        limit: 1,
+      );
+
+      if (res.isNotEmpty && res.first['password'] == null) {
+        // Local DB is fresh, meaning the app was reinstalled.
+        // Clear the ghost password from Secure Storage and act as if it's not set.
+        await _storage.delete(key: _passwordKey);
+        pass = null;
+      } else {
+        return pass;
+      }
+    }
 
     // Try old PIN key
     final oldPin = await _storage.read(key: _oldPinKey);
     if (oldPin != null) {
       await savePassword(oldPin);
+      print('Old PIN found and saved');
+      print(oldPin);
       return oldPin;
     }
 
@@ -85,11 +144,7 @@ class UserDao {
 
     // 2. Also keep in SQLite
     final db = await DatabaseHelper.instance.database;
-    final existing = await db.query(
-      'app_settings',
-      where: 'id = 1',
-      limit: 1,
-    );
+    final existing = await db.query('app_settings', where: 'id = 1', limit: 1);
 
     if (existing.isEmpty) {
       await DatabaseHelper.instance.insertSync('app_settings', {
@@ -98,14 +153,10 @@ class UserDao {
         'created_at': DateTime.now().toIso8601String(),
       });
     } else {
-      await DatabaseHelper.instance.updateSync(
-        'app_settings',
-        {
-          'password': password,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        where: 'id = 1',
-      );
+      await DatabaseHelper.instance.updateSync('app_settings', {
+        'password': password,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = 1');
     }
   }
 
@@ -145,5 +196,17 @@ class UserDao {
     } catch (e) {
       return false;
     }
+  }
+
+  static Future<void> logout() async {
+    await _storage.delete(key: _passwordKey);
+    await _storage.delete(key: _oldPinKey);
+    await _storage.delete(key: _activeBusinessKey);
+
+    final db = await DatabaseHelper.instance.database;
+    await DatabaseHelper.instance.clearLocalDataExceptSettings();
+    await db.delete('app_settings');
+
+    await Supabase.instance.client.auth.signOut();
   }
 }

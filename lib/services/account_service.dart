@@ -30,9 +30,9 @@ class AccountService {
   }
 
   static Future<Map<String, int>> ensureDefaultAccounts(
-      int businessId, {
-        DatabaseExecutor? db,
-      }) async {
+    int businessId, {
+    DatabaseExecutor? db,
+  }) async {
     return {
       'Cash': await _getOrCreateAccount(
         db: db,

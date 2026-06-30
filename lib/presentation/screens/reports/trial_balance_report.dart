@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
-import 'package:inventory_management_system/data/daos/business_dao.dart';
+
 import 'package:provider/provider.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 import 'package:inventory_management_system/data/models/trial_balance_row.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -16,11 +17,7 @@ const double kTabletWidth = 900;
 
 /* ========================= MODEL ========================= */
 
-
-
 /* ========================= VIEW MODEL ========================= */
-
-
 
 class TrialBalanceViewModel extends ChangeNotifier {
   bool loading = true;
@@ -45,7 +42,6 @@ class TrialBalanceViewModel extends ChangeNotifier {
   }
 }
 
-
 /* ========================= SCREEN ========================= */
 
 class TrialBalanceReport extends StatefulWidget {
@@ -65,7 +61,7 @@ class _TrialBalanceReportState extends State<TrialBalanceReport> {
   }
 
   Future<void> _init() async {
-    businessId = await BusinessDao.getFirstBusinessId();
+    businessId = await UserDao.getActiveBusinessId();
     if (mounted) setState(() {});
   }
 
@@ -82,7 +78,10 @@ class _TrialBalanceReportState extends State<TrialBalanceReport> {
             appBar: showSidebar
                 ? null
                 : AppBar(
-                    title: const Text('Trial Balance', style: TextStyle(fontWeight: FontWeight.bold)),
+                    title: const Text(
+                      'Trial Balance',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     centerTitle: true,
                     elevation: 0,
                     backgroundColor: Colors.white,
@@ -94,8 +93,7 @@ class _TrialBalanceReportState extends State<TrialBalanceReport> {
 
             body: Row(
               children: [
-                if (showSidebar)
-                  const Sidebar(activeRoute: AppRoutes.reports),
+                if (showSidebar) const Sidebar(activeRoute: AppRoutes.reports),
 
                 Expanded(
                   child: Padding(
@@ -149,24 +147,9 @@ class _TrialBalanceTable extends StatelessWidget {
               ),
               items: vm.rows,
               columns: [
-                DataColumn(
-                  label: Text(
-                    'Ledger',
-                    style: textTheme.labelLarge,
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Debit',
-                    style: textTheme.labelLarge,
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'Credit',
-                    style: textTheme.labelLarge,
-                  ),
-                ),
+                DataColumn(label: Text('Ledger', style: textTheme.labelLarge)),
+                DataColumn(label: Text('Debit', style: textTheme.labelLarge)),
+                DataColumn(label: Text('Credit', style: textTheme.labelLarge)),
               ],
               buildRow: (r) => DataRow(
                 cells: [
@@ -175,9 +158,7 @@ class _TrialBalanceTable extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: Text(
-                        r.debit == 0
-                            ? ''
-                            : r.debit.toStringAsFixed(2),
+                        r.debit == 0 ? '' : r.debit.toStringAsFixed(2),
                         style: textTheme.bodyMedium,
                       ),
                     ),
@@ -186,9 +167,7 @@ class _TrialBalanceTable extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: Text(
-                        r.credit == 0
-                            ? ''
-                            : r.credit.toStringAsFixed(2),
+                        r.credit == 0 ? '' : r.credit.toStringAsFixed(2),
                         style: textTheme.bodyMedium,
                       ),
                     ),
@@ -204,8 +183,9 @@ class _TrialBalanceTable extends StatelessWidget {
                     DataCell(
                       Text(
                         'TOTAL',
-                        style: textTheme.titleSmall!
-                            .copyWith(fontWeight: FontWeight.bold),
+                        style: textTheme.titleSmall!.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     DataCell(
@@ -213,8 +193,9 @@ class _TrialBalanceTable extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: Text(
                           vm.totalDebit.toStringAsFixed(2),
-                          style: textTheme.titleSmall!
-                              .copyWith(fontWeight: FontWeight.bold),
+                          style: textTheme.titleSmall!.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -223,8 +204,9 @@ class _TrialBalanceTable extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: Text(
                           vm.totalCredit.toStringAsFixed(2),
-                          style: textTheme.titleSmall!
-                              .copyWith(fontWeight: FontWeight.bold),
+                          style: textTheme.titleSmall!.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),

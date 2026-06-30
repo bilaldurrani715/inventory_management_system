@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import 'dart:async';
 
 class Sidebar extends StatefulWidget {
   final String activeRoute;
 
-  const Sidebar({
-    super.key,
-    required this.activeRoute,
-  });
+  const Sidebar({super.key, required this.activeRoute});
 
   @override
   State<Sidebar> createState() => _SidebarState();
@@ -20,18 +20,86 @@ class _SidebarState extends State<Sidebar> {
   late final ScrollController _menuScrollCtrl;
   Timer? _syncTimer;
   final syncService = CloudSyncService();
+  int? _activeBusinessId;
+  List<Map<String, dynamic>> _businesses = [];
 
   @override
   void initState() {
     super.initState();
     _menuScrollCtrl = ScrollController();
-    
+
     // Check sync status every 30 seconds
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       syncService.checkStatus();
     });
     // Initial check
     syncService.checkStatus();
+    _loadBusinesses();
+  }
+
+  Future<void> _loadBusinesses() async {
+    _activeBusinessId = await UserDao.getActiveBusinessId();
+    _businesses = await UserDao.getAllBusinesses();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showAddBusinessDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Add New Business'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(labelText: 'Business Name'),
+            validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            child: const Text('Create'),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              final user = Supabase.instance.client.auth.currentUser;
+              if (user == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Not logged into cloud')),
+                );
+                return;
+              }
+
+              final db = await DatabaseHelper.instance.database;
+              final now = DateTime.now().toIso8601String();
+
+              final newId = await db.insert('businesses', {
+                'user_id': user.id,
+                'name': nameCtrl.text.trim(),
+                'created_at': now,
+                'uuid': const Uuid().v4(),
+                'updated_at': now,
+                'is_synced': 0,
+              });
+
+              await UserDao.setActiveBusinessId(newId);
+
+              if (context.mounted) {
+                Navigator.pop(context);
+                Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+              }
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -39,12 +107,6 @@ class _SidebarState extends State<Sidebar> {
     _menuScrollCtrl.dispose();
     _syncTimer?.cancel();
     super.dispose();
-  }
-
-  Future<String> _getBusinessName() async {
-    final db = await DatabaseHelper.instance.database;
-    final res = await db.query('businesses', limit: 1);
-    return res.isNotEmpty ? res.first['name'] as String : 'My Business';
   }
 
   @override
@@ -60,26 +122,87 @@ class _SidebarState extends State<Sidebar> {
           const SizedBox(height: 24),
 
           /// ================= HEADER (FIXED) =================
-          FutureBuilder<String>(
-            future: _getBusinessName(),
-            builder: (context, snapshot) {
-              return ListTile(
-                leading: const Icon(
-                  Icons.storefront,
-                  color: Color(0xFF1152D4),
-                ),
-                title: Text(
-                  snapshot.data ?? 'Loading...',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: _businesses.isEmpty
+                ? const CircularProgressIndicator()
+                : DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      value:
+                          _businesses.any((b) => b['id'] == _activeBusinessId)
+                          ? _activeBusinessId
+                          : _businesses.first['id'] as int,
+                      icon: const Icon(
+                        Icons.swap_vert,
+                        color: Color(0xFF1152D4),
+                      ),
+                      items: [
+                        ..._businesses.map((b) {
+                          return DropdownMenuItem<int>(
+                            value: b['id'] as int,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.storefront,
+                                  color: Color(0xFF1152D4),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    b['name'] as String,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        const DropdownMenuItem<int>(
+                          value: -1,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.add_business,
+                                color: Color(0xFF1152D4),
+                                size: 20,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Add New Business',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: Color(0xFF1152D4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      onChanged: (newId) async {
+                        if (newId == -1) {
+                          _showAddBusinessDialog(context);
+                        } else if (newId != null &&
+                            newId != _activeBusinessId) {
+                          await UserDao.setActiveBusinessId(newId);
+                          if (context.mounted) {
+                            Navigator.pushReplacementNamed(
+                              context,
+                              AppRoutes.dashboard,
+                            );
+                          }
+                        }
+                      },
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: const Text('Inventory System'),
-              );
-            },
           ),
 
           const Divider(height: 1),
@@ -142,7 +265,6 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.reservedSales,
                     ),
 
-
                     _navItem(
                       context,
                       icon: Icons.receipt_long,
@@ -182,12 +304,12 @@ class _SidebarState extends State<Sidebar> {
   /// NAV ITEM
   /// =========================
   Widget _navItem(
-      BuildContext context, {
-        required IconData icon,
-        required String title,
-        required String route,
-        bool enabled = true,
-      }) {
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String route,
+    bool enabled = true,
+  }) {
     final bool isActive = route == widget.activeRoute;
 
     return Container(
@@ -216,10 +338,10 @@ class _SidebarState extends State<Sidebar> {
         enabled: enabled,
         onTap: enabled && route.isNotEmpty
             ? () {
-          if (!isActive) {
-            Navigator.pushReplacementNamed(context, route);
-          }
-        }
+                if (!isActive) {
+                  Navigator.pushReplacementNamed(context, route);
+                }
+              }
             : null,
       ),
     );
@@ -270,7 +392,10 @@ class _CloudStatusWidget extends StatelessWidget {
                 }
 
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -283,7 +408,9 @@ class _CloudStatusWidget extends StatelessWidget {
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation(Colors.blue),
+                                    valueColor: AlwaysStoppedAnimation(
+                                      Colors.blue,
+                                    ),
                                   ),
                                 )
                               : Icon(icon, color: color, size: 20),
@@ -309,14 +436,19 @@ class _CloudStatusWidget extends StatelessWidget {
                           child: LinearProgressIndicator(
                             value: progress,
                             backgroundColor: Colors.blue.withValues(alpha: 0.1),
-                            valueColor: const AlwaysStoppedAnimation(Colors.blue),
+                            valueColor: const AlwaysStoppedAnimation(
+                              Colors.blue,
+                            ),
                             minHeight: 4,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${(progress * 100).toInt()}% completed',
-                          style: TextStyle(fontSize: 10, color: Colors.blue.withAlpha(200)),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.blue.withAlpha(200),
+                          ),
                         ),
                       ],
                     ],

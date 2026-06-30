@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -12,8 +13,7 @@ import 'package:inventory_management_system/presentation/widgets/components/page
 /* ========================= BREAKPOINT ========================= */
 
 const double kTabletWidth = 900;
-final NumberFormat _currency =
-NumberFormat.decimalPattern('en_PK');
+final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
 
 /* ========================= SCREEN ========================= */
 
@@ -44,7 +44,9 @@ class _SalesVsPurchaseReportScreenState
   Future<void> _load() async {
     setState(() => loading = true);
 
+    final businessId = await UserDao.getActiveBusinessId();
     final data = await ReportDao.salesVsPurchases(
+      businessId: businessId,
       from: range?.start,
       to: range?.end,
     );
@@ -67,11 +69,9 @@ class _SalesVsPurchaseReportScreenState
       initialEntryMode: DatePickerEntryMode.calendar,
       firstDate: DateTime(2010),
       lastDate: DateTime(now.year + 1),
-      initialDateRange: range ??
-          DateTimeRange(
-            start: DateTime(now.year, now.month, 1),
-            end: now,
-          ),
+      initialDateRange:
+          range ??
+          DateTimeRange(start: DateTime(now.year, now.month, 1), end: now),
       helpText: 'Select period',
       confirmText: 'APPLY',
       cancelText: 'CANCEL',
@@ -111,7 +111,10 @@ class _SalesVsPurchaseReportScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Sales vs Purchases', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Sales vs Purchases',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -123,8 +126,7 @@ class _SalesVsPurchaseReportScreenState
 
           body: Row(
             children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.reports),
+              if (showSidebar) const Sidebar(activeRoute: AppRoutes.reports),
 
               Expanded(
                 child: Padding(
@@ -132,101 +134,124 @@ class _SalesVsPurchaseReportScreenState
                   child: loading
                       ? const Center(child: CircularProgressIndicator())
                       : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (showSidebar)
-                        PageHeader(
-                          onBack: ()=> Navigator.pop(context),
-                          title: 'Sales vs Purchases',
-                          subtitle: _rangeLabel(),
-                        )
-                      else
-                        Text(
-                          _rangeLabel(),
-                          style: const TextStyle(color: Colors.black54, fontSize: 13),
-                        ),
-                      const SizedBox(height: 16),
-
-                      /// FILTERS (RESPONSIVE)
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        children: _filterWidgets(),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      /// STATS (RESPONSIVE)
-                      LayoutBuilder(
-                        builder: (_, c) {
-                          final isSmall = c.maxWidth < 600;
-
-                          if (isSmall) {
-                            return Column(
-                              children: [
-                                _stat('Total Sales', sales, Colors.green),
-                                const SizedBox(height: 12),
-                                _stat('Total Purchases', purchases, Colors.red),
-                              ],
-                            );
-                          }
-
-                          return Row(
-                            children: [
-                              Expanded(
-                                child: _stat('Total Sales', sales, Colors.green),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showSidebar)
+                              PageHeader(
+                                onBack: () => Navigator.pop(context),
+                                title: 'Sales vs Purchases',
+                                subtitle: _rangeLabel(),
+                              )
+                            else
+                              Text(
+                                _rangeLabel(),
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 13,
+                                ),
                               ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: _stat('Total Purchases', purchases, Colors.red),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
+                            const SizedBox(height: 16),
 
-                      const SizedBox(height: 32),
+                            /// FILTERS (RESPONSIVE)
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: _filterWidgets(),
+                            ),
 
-                      /// PIE CHART (AUTO SCALE)
-                      Expanded(
-                        child: Center(
-                          child: AspectRatio(
-                            aspectRatio: 1.2,
-                            child: PieChart(
-                              PieChartData(
-                                sectionsSpace: 4,
-                                centerSpaceRadius: width < 600 ? 40 : 60,
-                                sections: [
-                                  PieChartSectionData(
-                                    value: sales == 0 && purchases == 0 ? 1 : sales,
-                                    title: sales > 0 ? 'Sales\n${_currency.format(sales)}' : '',
-                                    color: scheme.primary,
-                                    radius: width < 600 ? 70 : 90,
-                                    titleStyle: TextStyle(
-                                      color: scheme.onPrimary,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: width < 600 ? 10 : 12,
+                            const SizedBox(height: 24),
+
+                            /// STATS (RESPONSIVE)
+                            LayoutBuilder(
+                              builder: (_, c) {
+                                final isSmall = c.maxWidth < 600;
+
+                                if (isSmall) {
+                                  return Column(
+                                    children: [
+                                      _stat('Total Sales', sales, Colors.green),
+                                      const SizedBox(height: 12),
+                                      _stat(
+                                        'Total Purchases',
+                                        purchases,
+                                        Colors.red,
+                                      ),
+                                    ],
+                                  );
+                                }
+
+                                return Row(
+                                  children: [
+                                    Expanded(
+                                      child: _stat(
+                                        'Total Sales',
+                                        sales,
+                                        Colors.green,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: _stat(
+                                        'Total Purchases',
+                                        purchases,
+                                        Colors.red,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+
+                            const SizedBox(height: 32),
+
+                            /// PIE CHART (AUTO SCALE)
+                            Expanded(
+                              child: Center(
+                                child: AspectRatio(
+                                  aspectRatio: 1.2,
+                                  child: PieChart(
+                                    PieChartData(
+                                      sectionsSpace: 4,
+                                      centerSpaceRadius: width < 600 ? 40 : 60,
+                                      sections: [
+                                        PieChartSectionData(
+                                          value: sales == 0 && purchases == 0
+                                              ? 1
+                                              : sales,
+                                          title: sales > 0
+                                              ? 'Sales\n${_currency.format(sales)}'
+                                              : '',
+                                          color: scheme.primary,
+                                          radius: width < 600 ? 70 : 90,
+                                          titleStyle: TextStyle(
+                                            color: scheme.onPrimary,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: width < 600 ? 10 : 12,
+                                          ),
+                                        ),
+                                        PieChartSectionData(
+                                          value: sales == 0 && purchases == 0
+                                              ? 1
+                                              : purchases,
+                                          title: purchases > 0
+                                              ? 'Purchases\n${_currency.format(purchases)}'
+                                              : '',
+                                          color: scheme.error,
+                                          radius: width < 600 ? 60 : 80,
+                                          titleStyle: TextStyle(
+                                            color: scheme.onError,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: width < 600 ? 10 : 12,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  PieChartSectionData(
-                                    value: sales == 0 && purchases == 0 ? 1 : purchases,
-                                    title: purchases > 0 ? 'Purchases\n${_currency.format(purchases)}' : '',
-                                    color: scheme.error,
-                                    radius: width < 600 ? 60 : 80,
-                                    titleStyle: TextStyle(
-                                      color: scheme.onError,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: width < 600 ? 10 : 12,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -256,8 +281,9 @@ class _SalesVsPurchaseReportScreenState
   Widget _stat(String label, double value, Color semanticColor) {
     final scheme = Theme.of(context).colorScheme;
 
-    final displayColor =
-    semanticColor == Colors.green ? scheme.primary : scheme.error;
+    final displayColor = semanticColor == Colors.green
+        ? scheme.primary
+        : scheme.error;
 
     return AppCard(
       padding: const EdgeInsets.all(20),
@@ -266,10 +292,9 @@ class _SalesVsPurchaseReportScreenState
         children: [
           Text(
             label,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium!
-                .copyWith(color: scheme.onSurfaceVariant),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium!.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Text(

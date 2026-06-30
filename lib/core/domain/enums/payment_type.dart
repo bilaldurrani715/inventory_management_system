@@ -1,4 +1,1 @@
-enum PaymentType {
-  cash,
-  credit,
-}
+enum PaymentType { cash, credit }

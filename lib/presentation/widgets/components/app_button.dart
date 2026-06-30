@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum AppButtonVariant {
-  filled,
-  outline,
-  text,
-}
+enum AppButtonVariant { filled, outline, text }
 
 class AppButton extends StatelessWidget {
   final String text;
@@ -29,19 +25,19 @@ class AppButton extends StatelessWidget {
 
     final child = isLoading
         ? const SizedBox(
-      height: 18,
-      width: 18,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    )
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
         : icon != null
         ? Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18),
-        const SizedBox(width: 8),
-        Text(text),
-      ],
-    )
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: 8),
+              Text(text),
+            ],
+          )
         : Text(text);
 
     switch (variant) {
@@ -53,8 +49,7 @@ class AppButton extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,
@@ -68,8 +63,7 @@ class AppButton extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,
@@ -79,8 +73,7 @@ class AppButton extends StatelessWidget {
         return TextButton(
           style: TextButton.styleFrom(
             foregroundColor: scheme.primary,
-            padding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,

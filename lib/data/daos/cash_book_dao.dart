@@ -16,13 +16,14 @@ class CashBookDao {
   /// SUMMARY (IN / OUT / BAL)
   /// ==========================
   static Future<Map<String, double>> getSummary({
+    required int businessId,
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['c.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (from != null) {
       where.add('created_at >= ?');
@@ -36,34 +37,32 @@ class CashBookDao {
 
     final res = await db.rawQuery('''
       SELECT
-        ROUND(IFNULL(SUM(CASE WHEN type = 'in' THEN amount END), 0), 4) AS cash_in,
-        ROUND(IFNULL(SUM(CASE WHEN type = 'out' THEN amount END), 0), 4) AS cash_out
-      FROM cash_entries
-      WHERE is_deleted = 0 ${where.isNotEmpty ? 'AND ${where.join(' AND ')}' : ''}
+        ROUND(IFNULL(SUM(CASE WHEN c.type = 'in' THEN c.amount END), 0), 4) AS cash_in,
+        ROUND(IFNULL(SUM(CASE WHEN c.type = 'out' THEN c.amount END), 0), 4) AS cash_out
+      FROM cash_entries c
+      LEFT JOIN transactions t ON t.id = c.transaction_id
+      WHERE c.is_deleted = 0 ${where.isNotEmpty ? 'AND ${where.join(' AND ')}' : ''}
     ''', args);
 
     final cashIn = (res.first['cash_in'] as num).toDouble();
     final cashOut = (res.first['cash_out'] as num).toDouble();
 
-    return {
-      'in': cashIn,
-      'out': cashOut,
-      'balance': cashIn - cashOut,
-    };
+    return {'in': cashIn, 'out': cashOut, 'balance': cashIn - cashOut};
   }
 
   /// ==========================
   /// CASH ENTRIES (FILTERABLE)
   /// ==========================
   static Future<List<Map<String, dynamic>>> getEntries({
+    required int businessId,
     String? type, // in | out
     DateTime? from,
     DateTime? to,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>[];
-    final args = <Object?>[];
+    final where = <String>['ce.business_id = ?'];
+    final args = <Object?>[businessId];
 
     if (type != null) {
       where.add('ce.type = ?');

@@ -1,6 +1,6 @@
+// ignore_for_file: avoid_print
 
 import 'dart:io';
-import 'package:path_provider/path_provider.dart';
 
 void main() async {
   // We can't use path_provider in a standalone dart script easily without flutter.
@@ -9,7 +9,7 @@ void main() async {
     'C:/Users/durrani/Documents/inventory.db',
     'D:/RND projects/StudioProjects/inventory_management_system/inventory.db',
   ];
-  
+
   for (var p in paths) {
     print('Checking $p: ${File(p).existsSync()}');
   }

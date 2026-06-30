@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'package:inventory_management_system/providers/expense_provider.dart';
 import 'package:inventory_management_system/data/models/daily_expense.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 class AddExpenseDialog extends StatefulWidget {
   final ExpenseProvider provider;
 
-  const AddExpenseDialog({
-    super.key,
-    required this.provider,
-  });
+  const AddExpenseDialog({super.key, required this.provider});
 
   @override
   State<AddExpenseDialog> createState() => _AddExpenseDialogState();
@@ -46,11 +44,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// TITLE
               TextFormField(
                 controller: _titleCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Title',
-                ),
+                decoration: const InputDecoration(labelText: 'Title'),
                 validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? 'Required' : null,
               ),
 
               const SizedBox(height: 12),
@@ -59,9 +55,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               TextFormField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                ),
+                decoration: const InputDecoration(labelText: 'Amount'),
                 validator: (v) {
                   final value = double.tryParse(v ?? '');
                   if (value == null || value <= 0) {
@@ -76,14 +70,15 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// CATEGORY
               DropdownButtonFormField<String>(
                 initialValue: _category,
-                decoration: const InputDecoration(
-                  labelText: 'Category',
-                ),
+                decoration: const InputDecoration(labelText: 'Category'),
                 items: const [
                   DropdownMenuItem(value: 'General', child: Text('General')),
                   DropdownMenuItem(value: 'Fuel', child: Text('Fuel')),
                   DropdownMenuItem(value: 'Salary', child: Text('Salary')),
-                  DropdownMenuItem(value: 'Utilities', child: Text('Utilities')),
+                  DropdownMenuItem(
+                    value: 'Utilities',
+                    child: Text('Utilities'),
+                  ),
                   DropdownMenuItem(value: 'Office', child: Text('Office')),
                 ],
                 onChanged: (v) => _category = v!,
@@ -94,9 +89,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// NOTE (✅ NOW SAVED)
               TextFormField(
                 controller: _noteCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                ),
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
                 maxLines: 2,
               ),
             ],
@@ -108,19 +101,21 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
           onPressed: Navigator.of(context).pop,
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
-          onPressed: _saveExpense,
-          child: const Text('Save'),
-        ),
+        ElevatedButton(onPressed: _saveExpense, child: const Text('Save')),
       ],
     );
   }
 
-  void _saveExpense() {
+  Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final businessId = await UserDao.getActiveBusinessId();
+
+    if (!mounted) return;
 
     widget.provider.addExpense(
       DailyExpense(
+        businessId: businessId,
         title: _titleCtrl.text.trim(),
         category: _category,
         amount: double.parse(_amountCtrl.text),

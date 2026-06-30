@@ -20,7 +20,10 @@ class PrimaryButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
           ),
         ),
-        child: Text(text, style: const TextStyle(fontSize: 16, color: Colors.white)),
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 16, color: Colors.white),
+        ),
       ),
     );
   }

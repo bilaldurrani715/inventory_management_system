@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/dialogs/app_pas
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/data/daos/dashboard_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
@@ -63,7 +64,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _loadDashboard();
-    
+
     // 🔥 Listen for sync completion to refresh dashboard data
     CloudSyncService().syncFinishedTrigger.addListener(_loadDashboard);
   }
@@ -75,18 +76,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _loadDashboard() async {
-    totalProducts = await DashboardDao.totalProducts();
-    totalReceivable = await DashboardDao.totalReceivable();
-    totalPayable = await DashboardDao.totalPayable();
-    totalStockValue = await DashboardDao.totalStockValue();
-    cashInHand = await DashboardDao.cashInHand();
+    final businessId = await UserDao.getActiveBusinessId();
 
-    todaysSales = await DashboardDao.todaysSales();
-    todaysPurchases = await DashboardDao.todaysPurchases();
+    totalProducts = await DashboardDao.totalProducts(businessId);
+    totalReceivable = await DashboardDao.totalReceivable(businessId);
+    totalPayable = await DashboardDao.totalPayable(businessId);
+    totalStockValue = await DashboardDao.totalStockValue(businessId);
+    cashInHand = await DashboardDao.cashInHand(businessId);
 
-    recentSales = await DashboardDao.recentSales();
-    recentPurchases = await DashboardDao.recentPurchases();
-    dailySales = await DashboardDao.getDailySales(days: 7);
+    todaysSales = await DashboardDao.todaysSales(businessId);
+    todaysPurchases = await DashboardDao.todaysPurchases(businessId);
+
+    recentSales = await DashboardDao.recentSales(businessId);
+    recentPurchases = await DashboardDao.recentPurchases(businessId);
+    dailySales = await DashboardDao.getDailySales(businessId, days: 7);
 
     if (mounted) setState(() => loading = false);
   }
@@ -106,7 +109,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Dashboard',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -123,15 +129,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
-                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
-                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                    if (idx == 1) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.products,
+                      );
+                    }
+                    if (idx == 2) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.transaction,
+                      );
+                    }
+                    if (idx == 3) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.settings,
+                      );
+                    }
                   },
                   items: const [
-                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
-                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
-                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
-                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.dashboard),
+                      label: 'Home',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.inventory_2),
+                      label: 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.add_box),
+                      label: 'New',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
                   ],
                 ),
           body: Row(
@@ -173,7 +206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
 
                         const SizedBox(height: 32),
-                        
+
                         const _SectionHeader(title: 'Quick Actions'),
                         const SizedBox(height: 16),
                         Row(
@@ -203,17 +236,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
                           ),
                           onChanged: (v) => setState(() => _searchQuery = v),
                         ),
                         const SizedBox(height: 24),
-                        
+
                         _RecentSection(
-                          title: _selectedTab == 0 ? 'Recent Sales' : 'Recent Purchases',
-                          rows: (_selectedTab == 0 ? recentSales : recentPurchases)
-                              .where((r) => _s(r['party_name']).toLowerCase().contains(_searchQuery.toLowerCase()))
-                              .toList(),
+                          title: _selectedTab == 0
+                              ? 'Recent Sales'
+                              : 'Recent Purchases',
+                          rows:
+                              (_selectedTab == 0
+                                      ? recentSales
+                                      : recentPurchases)
+                                  .where(
+                                    (r) => _s(r['party_name'])
+                                        .toLowerCase()
+                                        .contains(_searchQuery.toLowerCase()),
+                                  )
+                                  .toList(),
                           onRefresh: _loadDashboard,
                           isSale: _selectedTab == 0,
                         ),
@@ -240,9 +285,9 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.bold,
-      ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
     );
   }
 }
@@ -296,13 +341,37 @@ class _StatsGrid extends StatelessWidget {
     if (isMobile) {
       return Column(
         children: [
-          _card(context, 'Products', '$totalProducts', Icons.inventory_2, AppColors.primary),
+          _card(
+            context,
+            'Products',
+            '$totalProducts',
+            Icons.inventory_2,
+            AppColors.primary,
+          ),
           const SizedBox(height: 16),
-          _card(context, 'Receivable', 'Rs ${_currency.format(receivable)}', Icons.arrow_downward, AppColors.success),
+          _card(
+            context,
+            'Receivable',
+            'Rs ${_currency.format(receivable)}',
+            Icons.arrow_downward,
+            AppColors.success,
+          ),
           const SizedBox(height: 16),
-          _card(context, 'Payable', 'Rs ${_currency.format(payable)}', Icons.arrow_upward, Theme.of(context).colorScheme.error),
+          _card(
+            context,
+            'Payable',
+            'Rs ${_currency.format(payable)}',
+            Icons.arrow_upward,
+            Theme.of(context).colorScheme.error,
+          ),
           const SizedBox(height: 16),
-          _card(context, 'Stock Value', 'Rs ${_currency.format(stockValue)}', Icons.store, AppColors.textDark),
+          _card(
+            context,
+            'Stock Value',
+            'Rs ${_currency.format(stockValue)}',
+            Icons.store,
+            AppColors.textDark,
+          ),
         ],
       );
     }
@@ -317,10 +386,34 @@ class _StatsGrid extends StatelessWidget {
         childAspectRatio: 1.4,
       ),
       children: [
-        _card(context, 'Total Products', '$totalProducts', Icons.inventory_2, AppColors.primary),
-        _card(context, 'Receivable', 'Rs ${_currency.format(receivable)}', Icons.arrow_downward, AppColors.success),
-        _card(context, 'Payable', 'Rs ${_currency.format(payable)}', Icons.arrow_upward, Theme.of(context).colorScheme.error),
-        _card(context, 'Stock Value', 'Rs ${_currency.format(stockValue)}', Icons.store, AppColors.textDark),
+        _card(
+          context,
+          'Total Products',
+          '$totalProducts',
+          Icons.inventory_2,
+          AppColors.primary,
+        ),
+        _card(
+          context,
+          'Receivable',
+          'Rs ${_currency.format(receivable)}',
+          Icons.arrow_downward,
+          AppColors.success,
+        ),
+        _card(
+          context,
+          'Payable',
+          'Rs ${_currency.format(payable)}',
+          Icons.arrow_upward,
+          Theme.of(context).colorScheme.error,
+        ),
+        _card(
+          context,
+          'Stock Value',
+          'Rs ${_currency.format(stockValue)}',
+          Icons.store,
+          AppColors.textDark,
+        ),
       ],
     );
   }
@@ -372,7 +465,11 @@ class _DailyStats extends StatelessWidget {
   final double purchases;
   final bool isMobile;
 
-  const _DailyStats({required this.sales, required this.purchases, required this.isMobile});
+  const _DailyStats({
+    required this.sales,
+    required this.purchases,
+    required this.isMobile,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +478,12 @@ class _DailyStats extends StatelessWidget {
         children: [
           _miniCard(context, 'Today Sales', sales, AppColors.success),
           const SizedBox(height: 12),
-          _miniCard(context, 'Today Purchases', purchases, Theme.of(context).colorScheme.error),
+          _miniCard(
+            context,
+            'Today Purchases',
+            purchases,
+            Theme.of(context).colorScheme.error,
+          ),
         ],
       );
     }
@@ -456,15 +558,21 @@ class _TabButton extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey.shade200,
+          color: isSelected
+              ? Theme.of(context).colorScheme.primary
+              : Colors.grey.shade200,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: isSelected ? [
-            BoxShadow(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-            )
-          ] : [],
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : [],
         ),
         alignment: Alignment.center,
         child: Text(
@@ -558,7 +666,6 @@ class _ExpandableTxList extends StatelessWidget {
         final items = entry.value;
         final head = items.first;
 
-
         final saleMode = head['sale_mode'] as String?;
 
         final isReserved = saleMode == 'RESERVED';
@@ -569,13 +676,17 @@ class _ExpandableTxList extends StatelessWidget {
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               leading: CircleAvatar(
-                backgroundColor: isSale 
-                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1) 
-                    : Theme.of(context).colorScheme.error.withValues(alpha: 0.1),
+                backgroundColor: isSale
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.1)
+                    : Theme.of(
+                        context,
+                      ).colorScheme.error.withValues(alpha: 0.1),
                 child: Icon(
                   isSale ? Icons.shopping_bag : Icons.local_shipping,
-                  color: isSale 
-                      ? Theme.of(context).colorScheme.primary 
+                  color: isSale
+                      ? Theme.of(context).colorScheme.primary
                       : Theme.of(context).colorScheme.error,
                 ),
               ),
@@ -590,7 +701,7 @@ class _ExpandableTxList extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if(head['sale_mode'] == 'RESERVED')
+                  if (head['sale_mode'] == 'RESERVED')
                     _statusBadge(head['sale_mode'] as String?),
                 ],
               ),
@@ -619,13 +730,16 @@ class _ExpandableTxList extends StatelessWidget {
                       'name': head['party_name'],
                     };
                     final invoice = head;
-                    final itemsForPdf = await TransactionDao.fetchBillItems(txId);
-                    
+                    final itemsForPdf = await TransactionDao.fetchBillItems(
+                      txId,
+                    );
+
                     await PdfService.generateInvoicePdf(
                       party: party,
                       invoice: {
                         ...invoice,
-                        'payment_date': invoice['payment_date'] ?? invoice['display_date'],
+                        'payment_date':
+                            invoice['payment_date'] ?? invoice['display_date'],
                       },
                       items: itemsForPdf,
                       share: true,
@@ -633,6 +747,7 @@ class _ExpandableTxList extends StatelessWidget {
                   }
 
                   if (v == 'delete') {
+                    if (!context.mounted) return;
                     if (!await AppPasswordDialog.confirm(context)) return;
 
                     try {
@@ -641,11 +756,14 @@ class _ExpandableTxList extends StatelessWidget {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text('Transaction deleted successfully'),
+                          content: const Text(
+                            'Transaction deleted successfully',
+                          ),
                           backgroundColor: AppColors.success,
                         ),
                       );
                     } catch (e) {
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -664,7 +782,8 @@ class _ExpandableTxList extends StatelessWidget {
 
                   return [
                     const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    if (isSale) const PopupMenuItem(value: 'share', child: Text('Share')),
+                    if (isSale)
+                      const PopupMenuItem(value: 'share', child: Text('Share')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ];
                 },
@@ -673,7 +792,9 @@ class _ExpandableTxList extends StatelessWidget {
                 return Container(
                   decoration: BoxDecoration(
                     color: Colors.grey.shade50,
-                    border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                    border: Border(
+                      top: BorderSide(color: Colors.grey.shade200),
+                    ),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -681,7 +802,7 @@ class _ExpandableTxList extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const SizedBox(width: 56), 
+                      const SizedBox(width: 56),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,22 +811,31 @@ class _ExpandableTxList extends StatelessWidget {
                               children: [
                                 Text(
                                   _s(i['product_name']),
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
-                                if (((i['quantity'] as num?) ?? 0) != ((i['base_quantity'] as num?) ?? 0)) ...[
+                                if (((i['quantity'] as num?) ?? 0) !=
+                                    ((i['base_quantity'] as num?) ?? 0)) ...[
                                   const SizedBox(width: 8),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: Colors.blue.shade50,
                                       borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(color: Colors.blue.shade200),
+                                      border: Border.all(
+                                        color: Colors.blue.shade200,
+                                      ),
                                     ),
                                     child: const Text(
                                       'Converted',
-                                      style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: Colors.blue,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -714,19 +844,19 @@ class _ExpandableTxList extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(
                               'Qty: ${_s(i['base_quantity'])} ${_s(i['base_unit'])}  •  Rate: Rs ${_s(i['price'])}',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: AppColors.textLight,
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.textLight),
                             ),
                             if (isSale)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   'Container: ${_s(i['container_no'])}',
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.blueGrey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Colors.blueGrey,
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                 ),
                               ),
                           ],
@@ -822,8 +952,12 @@ class _SalesChartSection extends StatelessWidget {
               LineChartData(
                 gridData: const FlGridData(show: false),
                 titlesData: FlTitlesData(
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
@@ -831,13 +965,17 @@ class _SalesChartSection extends StatelessWidget {
                       interval: 1,
                       getTitlesWidget: (value, meta) {
                         final index = value.toInt();
-                        if (index < 0 || index >= data.length) return const SizedBox.shrink();
-                        
+                        if (index < 0 || index >= data.length) {
+                          return const SizedBox.shrink();
+                        }
+
                         final dateStr = data[index]['date'].toString();
                         final dt = DateTime.parse(dateStr);
-                        
+
                         // Show fewer labels on mobile
-                        if (isMobile && index % 2 != 0) return const SizedBox.shrink();
+                        if (isMobile && index % 2 != 0) {
+                          return const SizedBox.shrink();
+                        }
 
                         return Padding(
                           padding: const EdgeInsets.only(top: 8.0),
@@ -857,7 +995,9 @@ class _SalesChartSection extends StatelessWidget {
                       showTitles: true,
                       reservedSize: isMobile ? 40 : 60,
                       getTitlesWidget: (value, meta) {
-                        if (value == meta.max || value == meta.min) return const SizedBox.shrink();
+                        if (value == meta.max || value == meta.min) {
+                          return const SizedBox.shrink();
+                        }
                         return Text(
                           NumberFormat.compact().format(value),
                           style: TextStyle(
@@ -873,18 +1013,19 @@ class _SalesChartSection extends StatelessWidget {
                 lineBarsData: [
                   LineChartBarData(
                     spots: data.asMap().entries.map((e) {
-                      return FlSpot(e.key.toDouble(), (e.value['total'] as num).toDouble());
+                      return FlSpot(
+                        e.key.toDouble(),
+                        (e.value['total'] as num).toDouble(),
+                      );
                     }).toList(),
                     isCurved: true,
                     color: AppColors.primary,
                     barWidth: 4,
                     isStrokeCapRound: true,
-                    dotData: FlDotData(
-                      show: !isMobile,
-                    ),
+                    dotData: FlDotData(show: !isMobile),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: AppColors.primary.withOpacity(0.1),
+                      color: AppColors.primary.withValues(alpha: 0.1),
                     ),
                   ),
                 ],
@@ -895,7 +1036,10 @@ class _SalesChartSection extends StatelessWidget {
                       return touchedSpots.map((spot) {
                         return LineTooltipItem(
                           'Rs ${NumberFormat.decimalPattern().format(spot.y)}',
-                          const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
                         );
                       }).toList();
                     },

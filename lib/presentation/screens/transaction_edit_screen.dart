@@ -3,12 +3,13 @@ import 'package:inventory_management_system/data/daos/product_dao.dart';
 
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
-
 
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
 import 'package:inventory_management_system/data/models/transaction_charge.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -27,17 +28,16 @@ class TransactionEditScreen extends StatefulWidget {
 }
 
 class _TransactionEditScreenState extends State<TransactionEditScreen> {
-  static const int businessId = 1;
+  late int businessId;
 
   bool loading = true;
   late int transactionId;
 
   String txType = 'sale';
+  String? saleMode;
+  String? saleStatus;
 
   int? selectedPartyId;
-
-
-
 
   final billNoCtrl = TextEditingController();
 
@@ -66,17 +66,18 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     if (_loaded) return;
     _loaded = true;
 
-    transactionId =
-    ModalRoute.of(context)!.settings.arguments as int;
+    transactionId = ModalRoute.of(context)!.settings.arguments as int;
 
     _load();
   }
 
   Future<void> _load() async {
-    final tx =
-    await TransactionDao.getTransactionWithItems(transactionId);
+    businessId = await UserDao.getActiveBusinessId();
+    final tx = await TransactionDao.getTransactionWithItems(transactionId);
 
     txType = tx['type'];
+    saleMode = tx['sale_mode'];
+    saleStatus = tx['sale_status'];
 
     selectedPartyId = tx['party_id'];
 
@@ -86,7 +87,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     paymentType = tx['payment_type'] ?? 'cash';
 
-    paymentDate = DateTime.tryParse(tx['transaction_date'] ?? tx['payment_date'] ?? '') ??
+    paymentDate =
+        DateTime.tryParse(tx['transaction_date'] ?? tx['payment_date'] ?? '') ??
         DateTime.now();
 
     bankCtrl.text = tx['bank_name'] ?? '';
@@ -100,8 +102,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       type: txType == 'sale' ? 'customer' : 'supplier',
     );
 
-    final charges =
-    await TransactionDao.getTransactionCharges(transactionId);
+    final charges = await TransactionDao.getTransactionCharges(transactionId);
 
     for (final c in charges) {
       if (c['charge_type'] == 'transport') {
@@ -112,8 +113,6 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         labourCtrl.text = (c['amount'] ?? 0).toString();
       }
     }
-
-
 
     items.clear();
 
@@ -130,31 +129,34 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       bool isIronMode = false;
       bool isTRMode = false;
 
-      if (i['sale_unit'] == 'KG' && (i['base_unit'] == 'PCS' || i['base_unit'] == '')) { 
-         isIronMode = true;
-         uiQty = bq;
-         final totalWeight = sq;
-         if (uiQty > 0) {
-           if (len == 1.0 && rate == 1.0) {
-             // Legacy fallback: reconstruct rate if both are defaults
-             rate = totalWeight / uiQty;
-           }
-           uiPrice = uiPrice * (totalWeight / uiQty); // price per piece
-         }
-      } else if (i['sale_unit'] == 'KG' && i['base_unit'] == 'KG' && (len > 1.0 || rate > 1.0)) {
-         isTRMode = true;
-         uiQty = sq; // Total weight in KG
-         uiPrice = (i['price'] as num).toDouble();
+      if (i['sale_unit'] == 'KG' &&
+          (i['base_unit'] == 'PCS' || i['base_unit'] == '')) {
+        isIronMode = true;
+        uiQty = bq;
+        final totalWeight = sq;
+        if (uiQty > 0) {
+          if (len == 1.0 && rate == 1.0) {
+            // Legacy fallback: reconstruct rate if both are defaults
+            rate = totalWeight / uiQty;
+          }
+          uiPrice = uiPrice * (totalWeight / uiQty); // price per piece
+        }
+      } else if (i['sale_unit'] == 'KG' &&
+          i['base_unit'] == 'KG' &&
+          (len > 1.0 || rate > 1.0)) {
+        isTRMode = true;
+        uiQty = sq; // Total weight in KG
+        uiPrice = (i['price'] as num).toDouble();
       } else if (usedConv) {
-            isIronMode = false;
-            if (bq >= sq) {
-               isMultiply = true;
-               fact = bq / sq;
-            } else {
-               isMultiply = false;
-               if (bq > 0) fact = sq / bq;
-            }
-         }
+        isIronMode = false;
+        if (bq >= sq) {
+          isMultiply = true;
+          fact = bq / sq;
+        } else {
+          isMultiply = false;
+          if (bq > 0) fact = sq / bq;
+        }
+      }
 
       final row = EditItemRow(
         itemId: i['item_id'],
@@ -179,10 +181,15 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         row.suppliers = List<Map<String, dynamic>>.from(
           await StockBatchDao.getSuppliersByProduct(productId: row.productId!),
         );
-        
+
         if (row.batchId != null) {
           final db = await DatabaseHelper.instance.database;
-          final batchRes = await db.query('stock_batches', where: 'id = ?', whereArgs: [row.batchId], limit: 1);
+          final batchRes = await db.query(
+            'stock_batches',
+            where: 'id = ?',
+            whereArgs: [row.batchId],
+            limit: 1,
+          );
           if (batchRes.isNotEmpty) {
             row.supplierId = batchRes.first['supplier_id'] as int?;
             if (row.supplierId != null) {
@@ -205,7 +212,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
               // Ensure current supplier is in the suppliers list
               if (!row.suppliers.any((s) => s['id'] == row.supplierId)) {
-                final supRes = await db.query('parties', where: 'id = ?', whereArgs: [row.supplierId], limit: 1);
+                final supRes = await db.query(
+                  'parties',
+                  where: 'id = ?',
+                  whereArgs: [row.supplierId],
+                  limit: 1,
+                );
                 if (supRes.isNotEmpty) {
                   row.suppliers.add({
                     'id': supRes.first['id'],
@@ -251,7 +263,6 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       }
 
       final newItems = items.map((e) {
-
         final qty = double.tryParse(e.qtyCtrl.text) ?? 0;
         final price = double.tryParse(e.priceCtrl.text) ?? 0;
 
@@ -268,7 +279,17 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         }
 
         if (txType == 'sale' && e.batchId == null) {
-          throw Exception('Batch must be selected for sale');
+          // 🔥 NEW FLOW: Robust check for reserved sales.
+          // Case-insensitive and handles nulls safely.
+          final String currentMode = saleMode?.toUpperCase() ?? '';
+          final String currentStatus = saleStatus?.toUpperCase() ?? '';
+
+          final bool isReserved =
+              currentMode == 'RESERVED' || currentStatus == 'RESERVED';
+
+          if (!isReserved) {
+            throw Exception('Batch must be selected for sale');
+          }
         }
 
         double dbQty = qty;
@@ -288,13 +309,15 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               bUnit = 'PCS';
             }
           } else if (e.isTRMode) {
-             dbQty = qty; // Already KG
-             dbBaseQty = qty; // Already KG
-             dbPrice = price;
-             sUnit = 'KG';
-             bUnit = 'KG';
+            dbQty = qty; // Already KG
+            dbBaseQty = qty; // Already KG
+            dbPrice = price;
+            sUnit = 'KG';
+            bUnit = 'KG';
           } else {
-             dbBaseQty = e.conversionMultiply ? qty * e.conversionFactor : qty / e.conversionFactor;
+            dbBaseQty = e.conversionMultiply
+                ? qty * e.conversionFactor
+                : qty / e.conversionFactor;
           }
         }
 
@@ -319,12 +342,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
       final chargesTotal =
           (double.tryParse(transportCtrl.text) ?? 0) +
-              (double.tryParse(labourCtrl.text) ?? 0);
+          (double.tryParse(labourCtrl.text) ?? 0);
 
       final newTotal = itemTotal + chargesTotal;
 
-      final paidAmount =
-          double.tryParse(paidCtrl.text.trim()) ?? 0;
+      final paidAmount = double.tryParse(paidCtrl.text.trim()) ?? 0;
 
       await TransactionService.updateTransaction(
         transactionId: transactionId,
@@ -338,23 +360,22 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         paymentTypeStr: paymentType,
         businessId: businessId,
         bank: bankCtrl.text.trim().isEmpty ? null : bankCtrl.text.trim(),
-        account: accountCtrl.text.trim().isEmpty ? null : accountCtrl.text.trim(),
+        account: accountCtrl.text.trim().isEmpty
+            ? null
+            : accountCtrl.text.trim(),
         ref: refCtrl.text.trim().isEmpty ? null : refCtrl.text.trim(),
       );
 
       if (!mounted) return;
 
-      Navigator.pop(
-        context);
+      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      print('Exception: $e');
+      AppLogger.e('Exception: $e', e);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -394,8 +415,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             void filter(String value) {
               setDialog(() {
                 filtered = items.where((e) {
-                  final text =
-                  (e[nameField] ?? '').toString().toLowerCase();
+                  final text = (e[nameField] ?? '').toString().toLowerCase();
                   return text.contains(value.toLowerCase());
                 }).toList();
               });
@@ -432,7 +452,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           );
                         },
                       ),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -448,9 +468,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return LayoutBuilder(
@@ -461,22 +479,27 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Edit Transaction', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Edit Transaction',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
                   foregroundColor: const Color(0xFF1152D4),
                 ),
-          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.dashboard),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.dashboard),
           body: Row(
             children: [
               if (showSidebar) const Sidebar(activeRoute: AppRoutes.dashboard),
 
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: ListView(
-                children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ListView(
+                    children: [
                       if (showSidebar) ...[
                         Row(
                           children: [
@@ -486,188 +509,189 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                             ),
                             Text(
                               'Edit Transaction',
-                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ],
                         ),
                         const SizedBox(height: 16),
                       ],
 
-                  const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                  /// 📅 TRANSACTION DATE PICKER (TOP)
-                  InkWell(
-                    onTap: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: paymentDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
-                      );
-                      if (d != null) setState(() => paymentDate = d);
-                    },
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Transaction Date',
-                        prefixIcon: Icon(Icons.calendar_today),
-                      ),
-                      child: Text(
-                        "${paymentDate.toIso8601String().split('T').first}",
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  /// PARTY
-                  InkWell(
-                    onTap: () async {
-                      final result = await _searchDialog(
-                        label: txType == 'sale' ? 'Customer' : 'Supplier',
-                        items: parties,
-                      );
-
-                      if (result != null) {
-                        setState(() => selectedPartyId = result['id']);
-                      }
-                    },
-                    child: InputDecorator(
-                      decoration: InputDecoration(
-                        labelText: txType == 'sale' ? 'Customer' : 'Supplier',
-                      ),
-                      child: Text(
-                        selectedPartyId == null
-                            ? 'Select ${txType == 'sale' ? 'Customer' : 'Supplier'}'
-                            : (parties.firstWhere(
-                                (p) => p['id'] == selectedPartyId,
-                                orElse: () => {'name': ''},
-                              )['name'] ?? ''),
-                        style: TextStyle(
-                          color: selectedPartyId == null
-                              ? Colors.grey
-                              : Theme.of(context).textTheme.bodyMedium!.color,
+                      /// 📅 TRANSACTION DATE PICKER (TOP)
+                      InkWell(
+                        onTap: () async {
+                          final d = await showDatePicker(
+                            context: context,
+                            initialDate: paymentDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (d != null) setState(() => paymentDate = d);
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Transaction Date',
+                            prefixIcon: Icon(Icons.calendar_today),
+                          ),
+                          child: Text(
+                            paymentDate.toIso8601String().split('T').first,
+                            style: const TextStyle(fontSize: 16),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
 
-                  const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                  /// BILL
-                  AppTextField(
-                    controller: billNoCtrl,
-                    label: txType == 'sale'
-                        ? 'Bill Number'
-                        : 'Container Number',
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  /// PAID AMOUNT
-                  LayoutBuilder(
-                    builder: (context, c) {
-                      if (c.maxWidth < 450) {
-                        return Column(
-                          children: [
-                            AppTextField(
-                              controller: transportCtrl,
-                              label: 'Transport Charges',
-                              keyboardType: TextInputType.number,
-                            ),
-                            const SizedBox(height: 12),
-                            AppTextField(
-                              controller: labourCtrl,
-                              label: 'Labour Charges',
-                              keyboardType: TextInputType.number,
-                            ),
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(
-                            child: AppTextField(
-                              controller: transportCtrl,
-                              label: 'Transport Charges',
-                              keyboardType: TextInputType.number,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: AppTextField(
-                              controller: labourCtrl,
-                              label: 'Labour Charges',
-                              keyboardType: TextInputType.number,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  AppTextField(
-                    controller: paidCtrl,
-                    label: 'Paid Amount',
-                    keyboardType: TextInputType.number,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  /// ITEMS
-                  ...items.map(
-                        (row) => KeyedSubtree(
-                      key: ValueKey(row),
-                      child: _itemRow(row),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Item'),
-                      onPressed: () {
-                        setState(() {
-                          items.add(
-                            EditItemRow(
-                              itemId: null,
-                              productId: null,
-                              batchId: null,
-                              saleQty: 0,
-                              baseQty: 0,
-                              price: 0,
-                              saleUnit: '',
-                              baseUnit: '',
-                            ),
+                      /// PARTY
+                      InkWell(
+                        onTap: () async {
+                          final result = await _searchDialog(
+                            label: txType == 'sale' ? 'Customer' : 'Supplier',
+                            items: parties,
                           );
-                        });
-                      },
-                    ),
-                  ),
 
-                  const SizedBox(height: 24),
+                          if (result != null) {
+                            setState(() => selectedPartyId = result['id']);
+                          }
+                        },
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: txType == 'sale'
+                                ? 'Customer'
+                                : 'Supplier',
+                          ),
+                          child: Text(
+                            selectedPartyId == null
+                                ? 'Select ${txType == 'sale' ? 'Customer' : 'Supplier'}'
+                                : (parties.firstWhere(
+                                        (p) => p['id'] == selectedPartyId,
+                                        orElse: () => {'name': ''},
+                                      )['name'] ??
+                                      ''),
+                            style: TextStyle(
+                              color: selectedPartyId == null
+                                  ? Colors.grey
+                                  : Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium!.color,
+                            ),
+                          ),
+                        ),
+                      ),
 
-                  AppButton(
-                    text: 'Update Transaction',
-                    onPressed: _save,
+                      const SizedBox(height: 16),
+
+                      /// BILL
+                      AppTextField(
+                        controller: billNoCtrl,
+                        label: txType == 'sale'
+                            ? 'Bill Number'
+                            : 'Container Number',
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      /// PAID AMOUNT
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          if (c.maxWidth < 450) {
+                            return Column(
+                              children: [
+                                AppTextField(
+                                  controller: transportCtrl,
+                                  label: 'Transport Charges',
+                                  keyboardType: TextInputType.number,
+                                ),
+                                const SizedBox(height: 12),
+                                AppTextField(
+                                  controller: labourCtrl,
+                                  label: 'Labour Charges',
+                                  keyboardType: TextInputType.number,
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: AppTextField(
+                                  controller: transportCtrl,
+                                  label: 'Transport Charges',
+                                  keyboardType: TextInputType.number,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: AppTextField(
+                                  controller: labourCtrl,
+                                  label: 'Labour Charges',
+                                  keyboardType: TextInputType.number,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      AppTextField(
+                        controller: paidCtrl,
+                        label: 'Paid Amount',
+                        keyboardType: TextInputType.number,
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      /// ITEMS
+                      ...items.map(
+                        (row) => KeyedSubtree(
+                          key: ValueKey(row),
+                          child: _itemRow(row),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add Item'),
+                          onPressed: () {
+                            setState(() {
+                              items.add(
+                                EditItemRow(
+                                  itemId: null,
+                                  productId: null,
+                                  batchId: null,
+                                  saleQty: 0,
+                                  baseQty: 0,
+                                  price: 0,
+                                  saleUnit: '',
+                                  baseUnit: '',
+                                ),
+                              );
+                            });
+                          },
+                        ),
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      AppButton(text: 'Update Transaction', onPressed: _save),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
-  },
-);
-}
+  }
 
   int? supplierId;
 
@@ -679,13 +703,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-
           /// REMOVE
           Align(
             alignment: Alignment.centerRight,
             child: IconButton(
-              icon: Icon(Icons.close,
-                  color: Theme.of(context).colorScheme.error),
+              icon: Icon(
+                Icons.close,
+                color: Theme.of(context).colorScheme.error,
+              ),
               onPressed: () {
                 setState(() {
                   row.dispose();
@@ -715,9 +740,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 /// SALE → load suppliers
                 if (txType == 'sale' && v != null) {
                   row.suppliers = List<Map<String, dynamic>>.from(
-                    await StockBatchDao.getSuppliersByProduct(
-                      productId: v,
-                    ),
+                    await StockBatchDao.getSuppliersByProduct(productId: v),
                   );
                 }
 
@@ -730,25 +753,31 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 row.productId == null
                     ? 'Select Product'
                     : (products.firstWhere(
-                        (p) => p['id'] == row.productId,
-                        orElse: () => {'name': 'Unknown Product'},
-                      )['name'] ?? 'Unknown Product'),
+                            (p) => p['id'] == row.productId,
+                            orElse: () => {'name': 'Unknown Product'},
+                          )['name'] ??
+                          'Unknown Product'),
               ),
             ),
           ),
 
           const SizedBox(height: 12),
 
-          /// SUPPLIER (SALE ONLY)
-          if (txType == 'sale')
+          /// SUPPLIER & BATCH (SALE ONLY - Hide if Reserved New Flow)
+          if (txType == 'sale' &&
+              !(saleMode == 'RESERVED' && saleStatus != 'COMPLETED')) ...[
             AppDropdown<int>(
-              value: row.suppliers.any((s) => s['id'] == row.supplierId) ? row.supplierId : null,
+              value: row.suppliers.any((s) => s['id'] == row.supplierId)
+                  ? row.supplierId
+                  : null,
               label: 'Supplier',
               items: row.suppliers
-                  .map((s) => DropdownMenuItem<int>(
-                value: s['id'],
-                child: Text(s['name']),
-              ))
+                  .map(
+                    (s) => DropdownMenuItem<int>(
+                      value: s['id'],
+                      child: Text(s['name']),
+                    ),
+                  )
                   .toList(),
               onChanged: (v) async {
                 row.supplierId = v;
@@ -767,22 +796,27 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               },
             ),
 
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          /// BATCH (SALE ONLY)
-          if (txType == 'sale' && row.productId != null)
-            AppDropdown<int>(
-              value: row.batches.any((b) => b['id'] == row.batchId) ? row.batchId : null,
-              label: 'Batch / Container',
-              items: row.batches
-                  .map((b) => DropdownMenuItem<int>(
-                value: b['id'],
-                child: Text(
-                    '${b['container_no']} (Qty: ${b['remaining_qty']})'),
-              ))
-                  .toList(),
-              onChanged: (v) => setState(() => row.batchId = v),
-            ),
+            if (row.productId != null)
+              AppDropdown<int>(
+                value: row.batches.any((b) => b['id'] == row.batchId)
+                    ? row.batchId
+                    : null,
+                label: 'Batch / Container',
+                items: row.batches
+                    .map(
+                      (b) => DropdownMenuItem<int>(
+                        value: b['id'],
+                        child: Text(
+                          '${b['container_no']} (Qty: ${b['remaining_qty']})',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) => setState(() => row.batchId = v),
+              ),
+          ],
 
           const SizedBox(height: 12),
 
@@ -802,7 +836,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                     child: RadioListTile<int>(
                       title: const Text('Iron', style: TextStyle(fontSize: 12)),
                       value: 0,
+                      // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      // ignore: deprecated_member_use
                       onChanged: (v) => setState(() {
                         row.isIronMode = true;
                         row.isTRMode = false;
@@ -812,9 +848,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   ),
                   Expanded(
                     child: RadioListTile<int>(
-                      title: const Text('TR/Plastic', style: TextStyle(fontSize: 12)),
+                      title: const Text(
+                        'TR/Plastic',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       value: 1,
+                      // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
+                      // ignore: deprecated_member_use
                       onChanged: (v) => setState(() {
                         row.isIronMode = false;
                         row.isTRMode = true;
@@ -829,25 +870,35 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   builder: (context, c) {
                     Widget buildLenField() => TextFormField(
                       initialValue: row.garderLength.toString(),
-                      decoration: const InputDecoration(labelText: 'Length (Feet)'),
+                      decoration: const InputDecoration(
+                        labelText: 'Length (Feet)',
+                      ),
                       keyboardType: TextInputType.number,
                       onChanged: (v) {
                         row.garderLength = double.tryParse(v) ?? 1.0;
                         if (row.isTRMode) {
-                          row.qtyCtrl.text = (row.garderLength * row.garderRate).toStringAsFixed(2);
+                          row.qtyCtrl.text = (row.garderLength * row.garderRate)
+                              .toStringAsFixed(2);
                         }
                         setState(() {});
                       },
                     );
 
                     Widget buildRateField() => TextFormField(
-                      initialValue: row.garderRate.toStringAsFixed(row.garderRate.truncateToDouble() == row.garderRate ? 0 : 3),
-                      decoration: const InputDecoration(labelText: 'Weight/Ft (KG)'),
+                      initialValue: row.garderRate.toStringAsFixed(
+                        row.garderRate.truncateToDouble() == row.garderRate
+                            ? 0
+                            : 3,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Weight/Ft (KG)',
+                      ),
                       keyboardType: TextInputType.number,
                       onChanged: (v) {
                         row.garderRate = double.tryParse(v) ?? 1.0;
                         if (row.isTRMode) {
-                          row.qtyCtrl.text = (row.garderLength * row.garderRate).toStringAsFixed(2);
+                          row.qtyCtrl.text = (row.garderLength * row.garderRate)
+                              .toStringAsFixed(2);
                         }
                         setState(() {});
                       },
@@ -877,11 +928,15 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   builder: (context) {
                     if (row.isIronMode) {
                       final pieces = double.tryParse(row.qtyCtrl.text) ?? 0;
-                      final pricePerPiece = double.tryParse(row.priceCtrl.text) ?? 0;
-                      final totalWeight = pieces * row.garderLength * row.garderRate;
+                      final pricePerPiece =
+                          double.tryParse(row.priceCtrl.text) ?? 0;
+                      final totalWeight =
+                          pieces * row.garderLength * row.garderRate;
                       final totalAmount = pieces * pricePerPiece;
-                      final pricePerKg = totalWeight > 0 ? (totalAmount / totalWeight) : 0.0;
-                      
+                      final pricePerKg = totalWeight > 0
+                          ? (totalAmount / totalWeight)
+                          : 0.0;
+
                       if (totalWeight > 0) {
                         return Text(
                           'Bill Printout: ${totalWeight.toStringAsFixed(2)} KG @ Rs. ${pricePerKg.toStringAsFixed(3)}/KG\nStock Deducted: ${pieces.toStringAsFixed(0)} Pieces',
@@ -895,9 +950,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       final totalLength = row.garderLength;
                       final weightPerFt = row.garderRate;
                       final totalWeight = totalLength * weightPerFt;
-                      final pricePerKg = double.tryParse(row.priceCtrl.text) ?? 0;
+                      final pricePerKg =
+                          double.tryParse(row.priceCtrl.text) ?? 0;
                       final totalAmount = totalWeight * pricePerKg;
-                      final pricePerFt = totalLength > 0 ? (totalAmount / totalLength) : 0.0;
+                      final pricePerFt = totalLength > 0
+                          ? (totalAmount / totalLength)
+                          : 0.0;
 
                       if (totalWeight > 0) {
                         return Text(
@@ -934,7 +992,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               Expanded(
                                 child: TextFormField(
                                   initialValue: row.saleUnit,
-                                  decoration: const InputDecoration(labelText: 'Sale Unit'),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Sale Unit',
+                                  ),
                                   onChanged: (v) => row.saleUnit = v,
                                 ),
                               ),
@@ -942,14 +1002,24 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<bool>(
-                            value: row.conversionMultiply,
-                            decoration: const InputDecoration(labelText: 'Operation'),
+                            initialValue: row.conversionMultiply,
+                            decoration: const InputDecoration(
+                              labelText: 'Operation',
+                            ),
                             items: const [
-                              DropdownMenuItem(value: true, child: Text('Multiply (×)')),
-                              DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                              DropdownMenuItem(
+                                value: true,
+                                child: Text('Multiply (×)'),
+                              ),
+                              DropdownMenuItem(
+                                value: false,
+                                child: Text('Divide (÷)'),
+                              ),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => row.conversionMultiply = v);
+                              if (v != null) {
+                                setState(() => row.conversionMultiply = v);
+                              }
                             },
                           ),
                           const SizedBox(height: 12),
@@ -959,7 +1029,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               labelText: 'Conversion Factor',
                             ),
                             keyboardType: TextInputType.number,
-                            onChanged: (v) => row.conversionFactor = double.tryParse(v) ?? 1,
+                            onChanged: (v) =>
+                                row.conversionFactor = double.tryParse(v) ?? 1,
                           ),
                         ],
                       );
@@ -981,7 +1052,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                             Expanded(
                               child: TextFormField(
                                 initialValue: row.saleUnit,
-                                decoration: const InputDecoration(labelText: 'Sale Unit'),
+                                decoration: const InputDecoration(
+                                  labelText: 'Sale Unit',
+                                ),
                                 onChanged: (v) => row.saleUnit = v,
                               ),
                             ),
@@ -992,14 +1065,24 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<bool>(
-                                value: row.conversionMultiply,
-                                decoration: const InputDecoration(labelText: 'Operation'),
+                                initialValue: row.conversionMultiply,
+                                decoration: const InputDecoration(
+                                  labelText: 'Operation',
+                                ),
                                 items: const [
-                                  DropdownMenuItem(value: true, child: Text('Multiply (×)')),
-                                  DropdownMenuItem(value: false, child: Text('Divide (÷)')),
+                                  DropdownMenuItem(
+                                    value: true,
+                                    child: Text('Multiply (×)'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: false,
+                                    child: Text('Divide (÷)'),
+                                  ),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => row.conversionMultiply = v);
+                                  if (v != null) {
+                                    setState(() => row.conversionMultiply = v);
+                                  }
                                 },
                               ),
                             ),
@@ -1012,7 +1095,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                   labelText: 'Conversion Factor',
                                 ),
                                 keyboardType: TextInputType.number,
-                                onChanged: (v) => row.conversionFactor = double.tryParse(v) ?? 1,
+                                onChanged: (v) => row.conversionFactor =
+                                    double.tryParse(v) ?? 1,
                               ),
                             ),
                           ],
@@ -1032,7 +1116,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.qtyCtrl,
-                  label: 'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
+                  label:
+                      'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -1041,7 +1126,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               Expanded(
                 child: AppTextField(
                   controller: row.priceCtrl,
-                  label: 'Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
+                  label:
+                      'Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
                   keyboardType: TextInputType.number,
                 ),
               ),

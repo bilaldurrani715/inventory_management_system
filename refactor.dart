@@ -1,10 +1,11 @@
+// ignore_for_file: avoid_print
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
 void main() async {
   final libDir = Directory('lib');
   final libPath = libDir.absolute.path;
-  
+
   if (!libDir.existsSync()) {
     print('lib directory not found');
     exit(1);
@@ -53,7 +54,7 @@ void main() async {
       String name = p.basename(path);
       return 'data/daos/$name';
     }
-    
+
     // Database Helper
     if (path == 'database/database_helper.dart') {
       return 'data/database/database_helper.dart';
@@ -64,10 +65,16 @@ void main() async {
 
     // Widgets
     if (path.startsWith('core/widgets/dialogs/')) {
-      return path.replaceFirst('core/widgets/dialogs/', 'presentation/widgets/dialogs/');
+      return path.replaceFirst(
+        'core/widgets/dialogs/',
+        'presentation/widgets/dialogs/',
+      );
     }
     if (path.startsWith('core/widgets/')) {
-      return path.replaceFirst('core/widgets/', 'presentation/widgets/components/');
+      return path.replaceFirst(
+        'core/widgets/',
+        'presentation/widgets/components/',
+      );
     }
 
     // Screens in Features
@@ -86,7 +93,7 @@ void main() async {
   for (var file in allFiles) {
     String relativeToLib = p.relative(file.absolute.path, from: libPath);
     String newRelative = getNewRelativePath(relativeToLib);
-    
+
     String oldAbs = p.normalize(file.absolute.path);
     String newAbs = p.normalize(p.join(libPath, newRelative));
 
@@ -94,7 +101,8 @@ void main() async {
 
     // Build the package import string e.g., package:inventory_management_system/data/models/...
     String packageImportPath = newRelative.replaceAll('\\', '/');
-    oldToNewPackageImports[oldAbs] = 'package:inventory_management_system/$packageImportPath';
+    oldToNewPackageImports[oldAbs] =
+        'package:inventory_management_system/$packageImportPath';
   }
 
   // 4. Update file contents (Rewrite imports)
@@ -114,11 +122,14 @@ void main() async {
 
       // Ignore dart:, package: (if it's external dependencies)
       if (importedStr.startsWith('dart:')) return match.group(0)!;
-      
+
       // If it's an internal package import
       if (importedStr.startsWith('package:inventory_management_system/')) {
         // Resolve to old absolute, then map to new package import
-        String internalRelative = importedStr.replaceFirst('package:inventory_management_system/', '');
+        String internalRelative = importedStr.replaceFirst(
+          'package:inventory_management_system/',
+          '',
+        );
         String absPath = p.normalize(p.join(libPath, internalRelative));
         if (oldToNewPackageImports.containsKey(absPath)) {
           return "import '${oldToNewPackageImports[absPath]}'$restOfLine;";
@@ -157,7 +168,7 @@ void main() async {
     }
 
     await newFile.writeAsString(newContent);
-    
+
     // If old file is not the same as new file, delete old file
     if (oldAbs != newAbs) {
       File(oldAbs).deleteSync();

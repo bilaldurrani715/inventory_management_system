@@ -62,5 +62,4 @@ class SalesDao {
       ORDER BY s.saleDate DESC
     ''');
   }
-
 }

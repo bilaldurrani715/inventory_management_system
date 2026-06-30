@@ -4,17 +4,13 @@ import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
-
-const int currentBusinessId = 1;
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 class DirectSalesForm extends StatefulWidget {
   /// null = ADD, not null = EDIT
   final Map<String, dynamic>? sale;
 
-  const DirectSalesForm({
-    super.key,
-    this.sale,
-  });
+  const DirectSalesForm({super.key, this.sale});
 
   @override
   State<DirectSalesForm> createState() => _DirectSalesFormState();
@@ -36,6 +32,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   final saleCtrl = TextEditingController();
 
   late DirectSalesDao dao;
+  late int currentBusinessId;
 
   bool _loading = true;
 
@@ -58,6 +55,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   Future<void> _init() async {
     final db = await DatabaseHelper.instance.database;
     dao = DirectSalesDao(db);
+    currentBusinessId = await UserDao.getActiveBusinessId();
 
     await _loadBaseData();
     _prefillIfEdit();
@@ -90,9 +88,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       type: 'customer',
     );
 
-    products = await ProductDao.getAll(
-      businessId: currentBusinessId,
-    );
+    products = await ProductDao.getAll(businessId: currentBusinessId);
   }
 
   /* ========================= ADD PARTY ========================= */
@@ -115,13 +111,14 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: 'Name'),
                 validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: phoneCtrl,
-                decoration:
-                const InputDecoration(labelText: 'Phone (optional)'),
+                decoration: const InputDecoration(
+                  labelText: 'Phone (optional)',
+                ),
                 keyboardType: TextInputType.phone,
               ),
             ],
@@ -164,6 +161,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 if (type == 'customer') selectedCustomerId = id;
               });
 
+              if (!mounted) return;
               Navigator.pop(context);
             },
           ),
@@ -192,10 +190,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               children: [
                 TextFormField(
                   controller: nameCtrl,
-                  decoration:
-                  const InputDecoration(labelText: 'Product Name'),
+                  decoration: const InputDecoration(labelText: 'Product Name'),
                   validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Required' : null,
+                      v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -211,8 +208,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: priceCtrl,
-                  decoration:
-                  const InputDecoration(labelText: 'Sale Price'),
+                  decoration: const InputDecoration(labelText: 'Sale Price'),
                   keyboardType: TextInputType.number,
                 ),
               ],
@@ -243,6 +239,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   selectedProductId = products.last['id'];
                 });
 
+                if (!context.mounted) return;
                 Navigator.pop(context);
               },
             ),
@@ -251,7 +248,6 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       ),
     );
   }
-
 
   Future<Map<String, dynamic>?> _searchDialog({
     required String label,
@@ -268,10 +264,11 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             void filter(String value) {
               setStateDialog(() {
                 filtered = items
-                    .where((e) => e['name']
-                    .toString()
-                    .toLowerCase()
-                    .contains(value.toLowerCase()))
+                    .where(
+                      (e) => e['name'].toString().toLowerCase().contains(
+                        value.toLowerCase(),
+                      ),
+                    )
                     .toList();
               });
             }
@@ -307,7 +304,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                           );
                         },
                       ),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -333,6 +330,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
     if (widget.sale == null) {
       await dao.insert(
+        businessId: currentBusinessId,
         supplierId: selectedSupplierId!,
         customerId: selectedCustomerId!,
         productId: selectedProductId!,
@@ -354,6 +352,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       );
     }
 
+    if (!mounted) return;
     Navigator.pop(context, true);
   }
 
@@ -425,7 +424,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: saleCtrl,
-                      decoration: const InputDecoration(labelText: 'Sale Price'),
+                      decoration: const InputDecoration(
+                        labelText: 'Sale Price',
+                      ),
                       keyboardType: TextInputType.number,
                     ),
                   ],
@@ -452,7 +453,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   Expanded(
                     child: TextField(
                       controller: saleCtrl,
-                      decoration: const InputDecoration(labelText: 'Sale Price'),
+                      decoration: const InputDecoration(
+                        labelText: 'Sale Price',
+                      ),
                       keyboardType: TextInputType.number,
                     ),
                   ),
@@ -465,8 +468,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
           TextButton.icon(
             icon: const Icon(Icons.calendar_today),
-            label:
-            Text(selectedDate.toIso8601String().split('T').first),
+            label: Text(selectedDate.toIso8601String().split('T').first),
             onPressed: () async {
               final d = await showDatePicker(
                 context: context,
@@ -502,10 +504,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     required VoidCallback onAdd,
   }) {
     final selectedName = items
-        .firstWhere(
-          (e) => e['id'] == value,
-      orElse: () => {},
-    )
+        .firstWhere((e) => e['id'] == value, orElse: () => {})
         .putIfAbsent('name', () => '');
 
     return Row(
@@ -513,10 +512,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
         Expanded(
           child: InkWell(
             onTap: () async {
-              final result = await _searchDialog(
-                label: label,
-                items: items,
-              );
+              final result = await _searchDialog(label: label, items: items);
 
               if (result != null) {
                 onChanged(result['id']);
@@ -536,16 +532,12 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton(
-          icon: const Icon(Icons.add),
-          onPressed: onAdd,
-        ),
+        IconButton(icon: const Icon(Icons.add), onPressed: onAdd),
       ],
     );
   }
 
   void _msg(String t) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/data/daos/cash_book_dao.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
@@ -49,14 +50,34 @@ class _CashBookScreenState extends State<CashBookScreen> {
 
     if (singleDate != null) {
       from = DateTime(singleDate!.year, singleDate!.month, singleDate!.day);
-      to = DateTime(singleDate!.year, singleDate!.month, singleDate!.day, 23, 59, 59);
+      to = DateTime(
+        singleDate!.year,
+        singleDate!.month,
+        singleDate!.day,
+        23,
+        59,
+        59,
+      );
     } else if (range != null) {
       from = range!.start;
-      to = DateTime(range!.end.year, range!.end.month, range!.end.day, 23, 59, 59);
+      to = DateTime(
+        range!.end.year,
+        range!.end.month,
+        range!.end.day,
+        23,
+        59,
+        59,
+      );
     }
 
-    final summary = await CashBookDao.getSummary(from: from, to: to);
+    final businessId = await UserDao.getActiveBusinessId();
+    final summary = await CashBookDao.getSummary(
+      businessId: businessId,
+      from: from,
+      to: to,
+    );
     entries = await CashBookDao.getEntries(
+      businessId: businessId,
       type: filterType == 'all' ? null : filterType,
       from: from,
       to: to,
@@ -101,13 +122,18 @@ class _CashBookScreenState extends State<CashBookScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Cash Book', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Cash Book',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
                 ),
-          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.cashBook),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.cashBook),
           body: Row(
             children: [
               if (showSidebar) const Sidebar(activeRoute: AppRoutes.cashBook),
@@ -122,12 +148,20 @@ class _CashBookScreenState extends State<CashBookScreen> {
                             if (showSidebar) ...[
                               Text(
                                 'Cash Book',
-                                style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 16),
                             ],
-                            
-                            _SummaryCards(cashIn: cashIn, cashOut: cashOut, balance: balance, isMobile: width < 600),
+
+                            _SummaryCards(
+                              cashIn: cashIn,
+                              cashOut: cashOut,
+                              balance: balance,
+                              isMobile: width < 600,
+                            ),
 
                             const SizedBox(height: 24),
 
@@ -154,20 +188,20 @@ class _CashBookScreenState extends State<CashBookScreen> {
   }
 
   List<Widget> _filterWidgets() => [
-        _typeFilter(),
-        AppButton(
-          text: 'Today',
-          onPressed: _setToday,
-          variant: AppButtonVariant.outline,
-        ),
-        if (filterType != 'all' || singleDate != null || range != null)
-          AppButton(
-            text: 'Clear',
-            icon: Icons.clear,
-            variant: AppButtonVariant.text,
-            onPressed: _clearAllFilters,
-          )
-      ];
+    _typeFilter(),
+    AppButton(
+      text: 'Today',
+      onPressed: _setToday,
+      variant: AppButtonVariant.outline,
+    ),
+    if (filterType != 'all' || singleDate != null || range != null)
+      AppButton(
+        text: 'Clear',
+        icon: Icons.clear,
+        variant: AppButtonVariant.text,
+        onPressed: _clearAllFilters,
+      ),
+  ];
 
   Widget _typeFilter() {
     return AppSegmentedButton<String>(
@@ -208,7 +242,9 @@ class _CashBookScreenState extends State<CashBookScreen> {
               ),
               title: Text(
                 'Rs ${_currency.format(e['amount'])}',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               subtitle: Text(e['transaction_type'] ?? 'Cash'),
               trailing: Text(
@@ -229,7 +265,12 @@ class _SummaryCards extends StatelessWidget {
   final double balance;
   final bool isMobile;
 
-  const _SummaryCards({required this.cashIn, required this.cashOut, required this.balance, required this.isMobile});
+  const _SummaryCards({
+    required this.cashIn,
+    required this.cashOut,
+    required this.balance,
+    required this.isMobile,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +297,12 @@ class _SummaryCards extends StatelessWidget {
     );
   }
 
-  Widget _stat(BuildContext context, String label, double value, bool isPositive) {
+  Widget _stat(
+    BuildContext context,
+    String label,
+    double value,
+    bool isPositive,
+  ) {
     final theme = Theme.of(context);
     final color = isPositive ? AppColors.success : theme.colorScheme.error;
 
@@ -268,7 +314,10 @@ class _SummaryCards extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Rs ${_currency.format(value)}',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: color),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),

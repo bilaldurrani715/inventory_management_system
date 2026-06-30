@@ -8,6 +8,7 @@ class StockBatchDao {
   /// =========================================================
   static Future<int> createBatch({
     DatabaseExecutor? db,
+    required int businessId,
     required int productId,
     required int supplierId,
     required String containerNo,
@@ -21,6 +22,7 @@ class StockBatchDao {
     final dateStr = (receivedAt ?? DateTime.now()).toIso8601String();
 
     return DatabaseHelper.instance.insertSync('stock_batches', {
+      'business_id': businessId,
       'product_id': productId,
       'supplier_id': supplierId,
       'container_no': containerNo,
@@ -33,28 +35,29 @@ class StockBatchDao {
     }, executor: executor);
   }
 
-
   static Future<String> getNextBatchNo(
-      int productId, {
-        DatabaseExecutor? db,
-      }) async {
+    int productId, {
+    DatabaseExecutor? db,
+  }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    final res = await executor.rawQuery('''
+    final res = await executor.rawQuery(
+      '''
     SELECT MAX(CAST(container_no AS INTEGER)) AS max_no
     FROM stock_batches
     WHERE product_id = ?
-  ''', [productId]);
+  ''',
+      [productId],
+    );
 
     final maxNo = (res.first['max_no'] as int?) ?? 0;
     return (maxNo + 1).toString();
   }
 
-
   static Future<bool> batchExists(
-      String containerNo, {
-        DatabaseExecutor? db,
-      }) async {
+    String containerNo, {
+    DatabaseExecutor? db,
+  }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
     final res = await executor.query(
@@ -66,7 +69,6 @@ class StockBatchDao {
 
     return res.isNotEmpty;
   }
-
 
   /// =========================================================
   /// GET AVAILABLE BATCHES (FOR SALE SELECTION)
@@ -85,7 +87,6 @@ class StockBatchDao {
     );
   }
 
-
   /// =========================================================
   /// DEDUCT STOCK FROM A SPECIFIC BATCH
   /// =========================================================
@@ -96,13 +97,21 @@ class StockBatchDao {
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    final updated = await executor.rawUpdate('''
+    final updated = await executor.rawUpdate(
+      '''
     UPDATE stock_batches
     SET remaining_qty = ROUND(remaining_qty - ?, 4),
         is_synced = 0,
         updated_at = ?
     WHERE id = ? AND remaining_qty >= ?
-  ''', [quantityBaseUnit, DateTime.now().toIso8601String(), batchId, quantityBaseUnit]);
+  ''',
+      [
+        quantityBaseUnit,
+        DateTime.now().toIso8601String(),
+        batchId,
+        quantityBaseUnit,
+      ],
+    );
 
     if (updated == 0) {
       throw Exception('Insufficient batch stock');
@@ -153,16 +162,17 @@ class StockBatchDao {
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    final result = await executor.rawQuery('''
+    final result = await executor.rawQuery(
+      '''
     SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
     FROM stock_batches
     WHERE product_id = ? AND is_deleted = 0
-  ''', [productId]);
+  ''',
+      [productId],
+    );
 
     return (result.first['stock'] as num).toDouble();
   }
-
-
 
   /// =========================================================
   /// GET STOCK BY SUPPLIER (OPTIONAL REPORT)
@@ -172,7 +182,8 @@ class StockBatchDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    return db.rawQuery('''
+    return db.rawQuery(
+      '''
       SELECT
         p.name AS supplier_name,
         sb.container_no,
@@ -182,7 +193,9 @@ class StockBatchDao {
       WHERE sb.product_id = ?
         AND sb.remaining_qty > 0
       ORDER BY sb.received_at
-    ''', [productId]);
+    ''',
+      [productId],
+    );
   }
 
   // StockBatchDao
@@ -192,12 +205,15 @@ class StockBatchDao {
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    return executor.rawQuery('''
+    return executor.rawQuery(
+      '''
     SELECT DISTINCT p.id, p.name
     FROM stock_batches sb
     JOIN parties p ON p.id = sb.supplier_id
     WHERE sb.product_id = ? AND sb.remaining_qty > 0 AND sb.is_deleted = 0
-  ''', [productId]);
+  ''',
+      [productId],
+    );
   }
 
   static Future<List<Map<String, dynamic>>> getBatchesForSale({
@@ -209,7 +225,8 @@ class StockBatchDao {
 
     return executor.query(
       'stock_batches',
-      where: 'product_id = ? AND supplier_id = ? AND remaining_qty > 0 AND is_deleted = 0',
+      where:
+          'product_id = ? AND supplier_id = ? AND remaining_qty > 0 AND is_deleted = 0',
       whereArgs: [productId, supplierId],
       orderBy: 'received_at ASC',
     );
@@ -235,7 +252,9 @@ class StockBatchDao {
     return res.isNotEmpty ? res.first : null;
   }
 
-  static Future<List<Map<String, dynamic>>> getBatchSalesAudit(int batchId) async {
+  static Future<List<Map<String, dynamic>>> getBatchSalesAudit(
+    int batchId,
+  ) async {
     final db = await DatabaseHelper.instance.database;
 
     return db.rawQuery(

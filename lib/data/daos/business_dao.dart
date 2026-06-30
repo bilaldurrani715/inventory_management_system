@@ -13,7 +13,7 @@ class BusinessDao {
       orderBy: 'id ASC',
       limit: 1,
     );
-    
+
     if (res.isNotEmpty) {
       return res.first['id'] as int;
     }

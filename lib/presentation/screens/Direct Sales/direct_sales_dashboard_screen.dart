@@ -43,6 +43,12 @@ class _DirectSalesDashboardScreenState
     _init();
   }
 
+  @override
+  void dispose() {
+    _customerSearchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _init() async {
     final db = await DatabaseHelper.instance.database;
     dao = DirectSalesDao(db);
@@ -50,13 +56,17 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _load() async {
+    final businessId = await UserDao.getActiveBusinessId();
+
     summary = await dao.getSummary(
+      businessId: businessId,
       from: from,
       to: to,
       customer: customerSearch,
     );
 
     rows = await dao.getList(
+      businessId: businessId,
       from: from,
       to: to,
       customer: customerSearch,
@@ -67,9 +77,7 @@ class _DirectSalesDashboardScreenState
 
   /* ========================= PIN CONFIRM ========================= */
 
-  Future<bool> _confirmActionWithPin({
-    required String actionLabel,
-  }) async {
+  Future<bool> _confirmActionWithPin({required String actionLabel}) async {
     final pinCtrl = TextEditingController();
 
     final ok = await showDialog<bool>(
@@ -93,12 +101,15 @@ class _DirectSalesDashboardScreenState
             text: actionLabel,
             onPressed: () async {
               final valid = await UserDao.login(pinCtrl.text.trim());
+              if (!mounted) return;
               Navigator.pop(context, valid);
             },
           ),
         ],
       ),
     );
+
+    pinCtrl.dispose();
 
     return ok ?? false;
   }
@@ -116,7 +127,10 @@ class _DirectSalesDashboardScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Direct Sales', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Direct Sales',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -127,7 +141,8 @@ class _DirectSalesDashboardScreenState
               : const Sidebar(activeRoute: AppRoutes.directSales),
           body: Row(
             children: [
-              if (showSidebar) const Sidebar(activeRoute: AppRoutes.directSales),
+              if (showSidebar)
+                const Sidebar(activeRoute: AppRoutes.directSales),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -162,7 +177,9 @@ class _DirectSalesDashboardScreenState
     alignment: Alignment.centerLeft,
     child: Text(
       'Direct Sales',
-        style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
 
@@ -204,11 +221,11 @@ class _DirectSalesDashboardScreenState
   }
 
   Widget _card(
-      String title,
-      num? value, {
-        bool isMoney = true,
-        bool isProfit = false,
-      }) {
+    String title,
+    num? value, {
+    bool isMoney = true,
+    bool isProfit = false,
+  }) {
     final v = value ?? 0;
     final scheme = Theme.of(context).colorScheme;
 
@@ -226,10 +243,9 @@ class _DirectSalesDashboardScreenState
           children: [
             Text(
               title,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelMedium!
-                  .copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium!.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
             Text(
@@ -265,7 +281,9 @@ class _DirectSalesDashboardScreenState
             children: [
               Expanded(
                 child: AppButton(
-                  text: from == null ? 'From' : from!.toIso8601String().split('T').first,
+                  text: from == null
+                      ? 'From'
+                      : from!.toIso8601String().split('T').first,
                   variant: AppButtonVariant.outline,
                   onPressed: () async {
                     from = await showDatePicker(
@@ -281,7 +299,9 @@ class _DirectSalesDashboardScreenState
               const SizedBox(width: 8),
               Expanded(
                 child: AppButton(
-                  text: to == null ? 'To' : to!.toIso8601String().split('T').first,
+                  text: to == null
+                      ? 'To'
+                      : to!.toIso8601String().split('T').first,
                   variant: AppButtonVariant.outline,
                   onPressed: () async {
                     to = await showDatePicker(
@@ -326,7 +346,9 @@ class _DirectSalesDashboardScreenState
           ),
         ),
         AppButton(
-          text: from == null ? 'From Date' : from!.toIso8601String().split('T').first,
+          text: from == null
+              ? 'From Date'
+              : from!.toIso8601String().split('T').first,
           variant: AppButtonVariant.outline,
           onPressed: () async {
             from = await showDatePicker(
@@ -391,7 +413,10 @@ class _DirectSalesDashboardScreenState
                     Expanded(
                       child: Text(
                         r['customer'] ?? 'Direct Customer',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
                     Text(
@@ -412,22 +437,40 @@ class _DirectSalesDashboardScreenState
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Qty: ${r['quantity']}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                        Text('Profit: Rs ${r['profit']}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: (r['profit'] as num) >= 0 ? Colors.green : Colors.red,
-                            )),
+                        Text(
+                          'Qty: ${r['quantity']}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                        Text(
+                          'Profit: Rs ${r['profit']}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: (r['profit'] as num) >= 0
+                                ? Colors.green
+                                : Colors.red,
+                          ),
+                        ),
                       ],
                     ),
                     Row(
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
+                          icon: const Icon(
+                            Icons.edit,
+                            color: Colors.blue,
+                            size: 20,
+                          ),
                           onPressed: () => _handleEdit(r),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                          icon: const Icon(
+                            Icons.delete,
+                            color: Colors.red,
+                            size: 20,
+                          ),
                           onPressed: () => _handleDelete(r),
                         ),
                       ],
@@ -470,15 +513,13 @@ class _DirectSalesDashboardScreenState
                 Text(
                   'Rs ${r['profit']}',
                   style: TextStyle(
-                    color: (r['profit'] as num) >= 0 ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error,
+                    color: (r['profit'] as num) >= 0
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.error,
                   ),
                 ),
               ),
-              DataCell(
-                Text(
-                  r['created_at'].toString().split('T').first,
-                ),
-              ),
+              DataCell(Text(r['created_at'].toString().split('T').first)),
               DataCell(
                 Row(
                   children: [
@@ -501,18 +542,14 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _handleEdit(Map<String, dynamic> r) async {
-    final allowed = await _confirmActionWithPin(
-      actionLabel: 'Update',
-    );
+    final allowed = await _confirmActionWithPin(actionLabel: 'Update');
     if (!allowed) return;
 
+    if (!mounted) return;
     final updated = await showDialog<bool>(
       context: context,
       builder: (_) => Dialog(
-        child: SizedBox(
-          width: 700,
-          child: DirectSalesForm(sale: r),
-        ),
+        child: SizedBox(width: 700, child: DirectSalesForm(sale: r)),
       ),
     );
 
@@ -522,11 +559,10 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _handleDelete(Map<String, dynamic> r) async {
-    final allowed = await _confirmActionWithPin(
-      actionLabel: 'Delete',
-    );
+    final allowed = await _confirmActionWithPin(actionLabel: 'Delete');
     if (!allowed) return;
 
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -556,12 +592,8 @@ class _DirectSalesDashboardScreenState
   Future<void> _openAddDialog() async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => Dialog(
-        child: SizedBox(
-          width: 700,
-          child: DirectSalesForm(),
-        ),
-      ),
+      builder: (_) =>
+          Dialog(child: SizedBox(width: 700, child: DirectSalesForm())),
     );
 
     if (saved == true) {

@@ -7,6 +7,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -32,7 +33,6 @@ class _PartyListScreenState extends State<PartyListScreen>
   List<Map<String, dynamic>> customers = [];
   List<Map<String, dynamic>> suppliers = [];
 
-
   final _customerSearchCtrl = TextEditingController();
   final _supplierSearchCtrl = TextEditingController();
 
@@ -47,8 +47,9 @@ class _PartyListScreenState extends State<PartyListScreen>
   }
 
   Future<void> _load() async {
-    customers = await PartyDao.getPartySummary(type: 'customer');
-    suppliers = await PartyDao.getPartySummary(type: 'supplier');
+    final businessId = await UserDao.getActiveBusinessId();
+    customers = await PartyDao.getPartySummary(businessId: businessId, type: 'customer');
+    suppliers = await PartyDao.getPartySummary(businessId: businessId, type: 'supplier');
 
     filteredCustomers = List.from(customers);
     filteredSuppliers = List.from(suppliers);
@@ -95,7 +96,10 @@ class _PartyListScreenState extends State<PartyListScreen>
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Parties (Khata)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Parties (Khata)',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -171,7 +175,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                   Expanded(
                     child: RefreshIndicator(
                       onRefresh: _load,
-                      child: _tableOrList(filteredCustomers, isCustomer: true, isMobile: isMobile),
+                      child: _tableOrList(
+                        filteredCustomers,
+                        isCustomer: true,
+                        isMobile: isMobile,
+                      ),
                     ),
                   ),
                 ],
@@ -196,7 +204,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                   Expanded(
                     child: RefreshIndicator(
                       onRefresh: _load,
-                      child: _tableOrList(filteredSuppliers, isCustomer: false, isMobile: isMobile),
+                      child: _tableOrList(
+                        filteredSuppliers,
+                        isCustomer: false,
+                        isMobile: isMobile,
+                      ),
                     ),
                   ),
                 ],
@@ -212,7 +224,11 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   /* ========================= TABLE OR LIST ========================= */
 
-  Widget _tableOrList(List<Map<String, dynamic>> data, {required bool isCustomer, required bool isMobile}) {
+  Widget _tableOrList(
+    List<Map<String, dynamic>> data, {
+    required bool isCustomer,
+    required bool isMobile,
+  }) {
     if (data.isEmpty) {
       return Center(
         child: Text(isCustomer ? 'No customers found' : 'No suppliers found'),
@@ -229,7 +245,9 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           final double pending = total - settled;
 
-          final Color color = isCustomer ? AppColors.success : Theme.of(context).colorScheme.error;
+          final Color color = isCustomer
+              ? AppColors.success
+              : Theme.of(context).colorScheme.error;
 
           return AppCard(
             padding: const EdgeInsets.all(16),
@@ -242,11 +260,16 @@ class _PartyListScreenState extends State<PartyListScreen>
                     Expanded(
                       child: Text(
                         p['name'],
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
                     Text(
-                      pending == 0 ? 'Settled' : (isCustomer ? 'To Receive' : 'To Pay'),
+                      pending == 0
+                          ? 'Settled'
+                          : (isCustomer ? 'To Receive' : 'To Pay'),
                       style: TextStyle(
                         color: pending == 0 ? Colors.grey : color,
                         fontSize: 12,
@@ -262,8 +285,20 @@ class _PartyListScreenState extends State<PartyListScreen>
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Total: Rs ${total.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                        Text('Paid: Rs ${settled.toStringAsFixed(0)}', style: TextStyle(fontSize: 13, color: AppColors.primary.withOpacity(0.7))),
+                        Text(
+                          'Total: Rs ${total.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey,
+                          ),
+                        ),
+                        Text(
+                          'Paid: Rs ${settled.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.primary.withValues(alpha: 0.7),
+                          ),
+                        ),
                       ],
                     ),
                     Text(
@@ -283,7 +318,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                     TextButton.icon(
                       icon: const Icon(Icons.history, size: 18),
                       onPressed: () {
-                        Navigator.pushNamed(context, AppRoutes.partyLedger, arguments: p);
+                        Navigator.pushNamed(
+                          context,
+                          AppRoutes.partyLedger,
+                          arguments: p,
+                        );
                       },
                       label: const Text('Ledger'),
                     ),
@@ -292,7 +331,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
                           minimumSize: Size.zero,
                         ),
                         child: Text(isCustomer ? 'Receive' : 'Pay'),
@@ -413,6 +455,8 @@ class _PartyListScreenState extends State<PartyListScreen>
     final double pending = total - settled;
 
     final pendingBills = await PartyDao.getPendingBills(party['id']);
+
+    if (!mounted) return;
 
     await showDialog(
       context: context,
@@ -609,7 +653,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     billNo: selectedBillNo,
                   );
 
-                  if (!mounted) return;
+                  if (!context.mounted) return;
 
                   Navigator.pop(context);
                   _load();

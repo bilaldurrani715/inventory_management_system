@@ -22,7 +22,9 @@ import 'package:inventory_management_system/presentation/screens/settings/settin
 import 'package:inventory_management_system/presentation/screens/transaction_edit_screen.dart';
 import 'package:inventory_management_system/presentation/screens/transactions/transaction_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/batch_audit_screen.dart';
-import 'package:sqflite_common/sqlite_api.dart';class AppRoutes {
+import 'package:sqflite_common/sqlite_api.dart';
+
+class AppRoutes {
   // ==========================
   // ROUTE NAMES
   // ==========================
@@ -68,26 +70,22 @@ import 'package:sqflite_common/sqlite_api.dart';class AppRoutes {
     transactionEdit: (_) => const TransactionEditScreen(),
     directSales: (_) => const DirectSalesDashboardScreen(),
     reservedSales: (_) => const ReservedSalesScreen(),
-    partyStatementReport: (_)=> const PartyStatementScreen(),
-
+    partyStatementReport: (_) => const PartyStatementScreen(),
   };
 
   // ==========================
   // ROUTES WITH PROVIDERS / ARGS
   // ==========================
   static Route<dynamic>? onGenerateRoute(
-      RouteSettings settings,
-      Database database,
-      ) {
+    RouteSettings settings,
+    Database database,
+  ) {
     switch (settings.name) {
-
       case expenses:
         return MaterialPageRoute(
           settings: settings,
           builder: (_) => ChangeNotifierProvider(
-            create: (_) => ExpenseProvider(
-              ExpenseDao(database),
-            )..load(),
+            create: (_) => ExpenseProvider(ExpenseDao(database))..load(),
             child: const ExpenseScreen(),
           ),
         );
@@ -108,5 +106,4 @@ import 'package:sqflite_common/sqlite_api.dart';class AppRoutes {
         return null;
     }
   }
-
 }

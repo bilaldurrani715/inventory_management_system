@@ -13,7 +13,7 @@ class AppCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(20),
     this.width,
     this.height,
-    this.margin = const EdgeInsets.all(0)
+    this.margin = const EdgeInsets.all(0),
   });
 
   @override

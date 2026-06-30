@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/presentation/screens/settings/profile_screen.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
+import '../../../core/theme/app_colors.dart';
 
 /* ========================= SETTINGS SCREEN ========================= */
 
@@ -37,9 +40,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /* ========================= DATA ========================= */
 
+  int? _businessId;
+
   Future<void> _loadBusiness() async {
+    _businessId = await UserDao.getActiveBusinessId();
     final db = await DatabaseHelper.instance.database;
-    final res = await db.query('businesses', limit: 1);
+    final res = await db.query(
+      'businesses',
+      where: 'id = ?',
+      whereArgs: [_businessId],
+    );
 
     if (res.isNotEmpty) {
       _businessNameCtrl.text = res.first['name'] as String;
@@ -56,18 +66,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    await DatabaseHelper.instance.updateSync(
-      'businesses',
-      {'name': name},
-      where: 'id = 1',
-    );
-
-    _msg('Business information saved');
+    if (_businessId != null) {
+      await DatabaseHelper.instance.updateSync(
+        'businesses',
+        {'name': name},
+        where: 'id = ?',
+        whereArgs: [_businessId],
+      );
+      _msg('Business information saved');
+    }
   }
 
   void _msg(String t) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 
   /* ========================= PIN LOGIC ========================= */
@@ -79,7 +90,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _updatePassword(String newPass) {
     return UserDao.savePassword(newPass);
   }
-
 
   Future<void> _changePasswordDialog() async {
     final oldCtrl = TextEditingController();
@@ -160,13 +170,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: const Text(
+                    'Settings',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: const Color(0xFFF6F6F8),
                   foregroundColor: const Color(0xFF1152D4),
                 ),
-          drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.settings),
+          drawer: showSidebar
+              ? null
+              : const Sidebar(activeRoute: AppRoutes.settings),
           bottomNavigationBar: showSidebar
               ? null
               : BottomNavigationBar(
@@ -175,15 +190,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   selectedItemColor: const Color(0xFF1152D4),
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
-                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 0) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.dashboard,
+                      );
+                    }
+                    if (idx == 1) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.products,
+                      );
+                    }
+                    if (idx == 2) {
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.transaction,
+                      );
+                    }
                   },
                   items: const [
-                    BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Home'),
-                    BottomNavigationBarItem(icon: Icon(Icons.inventory_2), label: 'Items'),
-                    BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'New'),
-                    BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.dashboard),
+                      label: 'Home',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.inventory_2),
+                      label: 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.add_box),
+                      label: 'New',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.settings),
+                      label: 'Settings',
+                    ),
                   ],
                 ),
           body: Row(
@@ -202,11 +244,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               children: [
                                 _Header(isMobile: !showSidebar),
                                 const SizedBox(height: 24),
+                                _profileSection(),
+                                const SizedBox(height: 24),
                                 _businessSection(),
                                 const SizedBox(height: 24),
                                 _securitySection(),
                                 const SizedBox(height: 24),
                                 _dataSection(),
+                                const SizedBox(height: 24),
+                                _logoutSection(),
                                 const SizedBox(height: 40),
                                 const _Footer(),
                               ],
@@ -224,6 +270,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /* ========================= SECTIONS ========================= */
 
+  Widget _profileSection() => _Section(
+    icon: Icons.person,
+    title: 'My Profile',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'View your user details and a summary of all your businesses.',
+          style: TextStyle(color: AppColors.textLight),
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ElevatedButton.icon(
+            icon: const Icon(Icons.arrow_forward),
+            label: const Text('View Profile & Businesses'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              );
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _businessSection() => _Section(
     icon: Icons.storefront,
     title: 'Business Information',
@@ -234,8 +308,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerRight,
-          child:
-          ElevatedButton(onPressed: _saveBusiness, child: const Text('Save')),
+          child: ElevatedButton(
+            onPressed: _saveBusiness,
+            child: const Text('Save'),
+          ),
         ),
       ],
     ),
@@ -275,15 +351,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (lastSync != null)
           Text(
             'Last sync: ${lastSync!.split('T').join(' ').split('.').first}',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueGrey),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Colors.blueGrey,
+            ),
           ),
         const SizedBox(height: 16),
         if (syncing) ...[
-          LinearProgressIndicator(value: syncProgress, borderRadius: BorderRadius.circular(10), minHeight: 8,),
+          LinearProgressIndicator(
+            value: syncProgress,
+            borderRadius: BorderRadius.circular(10),
+            minHeight: 8,
+          ),
           const SizedBox(height: 8),
           Text(
             '$syncStatus (${(syncProgress * 100).toInt()}%) - $syncCount records synced',
-            style: const TextStyle(fontSize: 12, color: Colors.blueAccent, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.blueAccent,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 16),
         ],
@@ -292,7 +380,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             ElevatedButton.icon(
               icon: syncing
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Icon(Icons.sync),
               label: Text(syncing ? 'Syncing...' : 'Backup & Sync Now'),
               onPressed: syncing ? null : _syncNow,
@@ -300,17 +395,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.refresh, color: Colors.redAccent),
-              label: const Text('Force Re-sync All', style: TextStyle(color: Colors.redAccent)),
+              label: const Text(
+                'Force Re-sync All',
+                style: TextStyle(color: Colors.redAccent),
+              ),
               onPressed: syncing ? null : _forceResync,
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
               icon: syncing
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Icon(Icons.cloud_download),
-              label: Text(syncing ? 'Downloading...' : 'Download Data from Cloud'),
+              label: Text(
+                syncing ? 'Downloading...' : 'Download Data from Cloud',
+              ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade700, 
+                backgroundColor: Colors.green.shade700,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -327,17 +434,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Force Re-sync?'),
-        content: const Text('This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.'),
+        content: const Text(
+          'This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Proceed', style: TextStyle(color: Colors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Proceed', style: TextStyle(color: Colors.red)),
+          ),
         ],
       ),
     );
 
     if (confirm == true) {
       await DatabaseHelper.instance.resetSyncStatus();
-      _msg('All records marked as unsynced. Click "Backup & Sync Now" to upload.');
+      _msg(
+        'All records marked as unsynced. Click "Backup & Sync Now" to upload.',
+      );
     }
   }
 
@@ -369,9 +486,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _msg('Synchronization completed successfully');
       }
     } catch (e) {
-      debugPrint('Sync error: $e');
+      AppLogger.e('Sync error: $e', e);
       if (mounted) {
-        _msg('Sync failed: Check your internet connection or cloud credentials');
+        _msg(
+          'Sync failed: Check your internet connection or cloud credentials',
+        );
       }
     } finally {
       if (mounted) setState(() => syncing = false);
@@ -407,14 +526,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _msg('Data downloaded successfully');
       }
     } catch (e) {
-      debugPrint('Sync error: $e');
+      AppLogger.e('Sync error: $e', e);
       if (mounted) {
-        _msg('Download failed: Check your internet connection or cloud credentials');
+        _msg(
+          'Download failed: Check your internet connection or cloud credentials',
+        );
       }
     } finally {
       if (mounted) setState(() => syncing = false);
     }
   }
+
+  Widget _logoutSection() => _Section(
+    icon: Icons.logout,
+    title: 'Account',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Log out of your account. This will remove your local PIN and require you to login with your Email and Password next time.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.logout),
+          label: const Text('Log Out'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.red,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () async {
+            final confirm = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Log Out?'),
+                content: const Text(
+                  'Are you sure you want to log out? Your unsynced local data will be lost.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text(
+                      'Log Out',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ),
+                ],
+              ),
+            );
+            if (confirm == true) {
+              await UserDao.logout();
+              if (mounted) {
+                Navigator.pushReplacementNamed(context, AppRoutes.login);
+              }
+            }
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 /* ========================= SHARED UI ========================= */
@@ -428,9 +602,15 @@ class _Header extends StatelessWidget {
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: const [
-        Text('Settings', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+        Text(
+          'Settings',
+          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+        ),
         SizedBox(height: 6),
-        Text('Business, security & data management', style: TextStyle(color: Colors.black54)),
+        Text(
+          'Business, security & data management',
+          style: TextStyle(color: Colors.black54),
+        ),
       ],
     );
 
@@ -459,13 +639,7 @@ class _Header extends StatelessWidget {
       );
     }
 
-    return Row(
-      children: [
-        title,
-        const Spacer(),
-        logo,
-      ],
-    );
+    return Row(children: [title, const Spacer(), logo]);
   }
 }
 
@@ -474,7 +648,11 @@ class _Section extends StatelessWidget {
   final String title;
   final Widget child;
 
-  const _Section({required this.icon, required this.title, required this.child});
+  const _Section({
+    required this.icon,
+    required this.title,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -493,9 +671,13 @@ class _Section extends StatelessWidget {
               Icon(icon, color: const Color(0xFF1152D4)),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(title,
-                    style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
@@ -558,4 +740,3 @@ class _Footer extends StatelessWidget {
     );
   }
 }
-

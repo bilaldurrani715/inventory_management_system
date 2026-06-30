@@ -23,10 +23,7 @@ class PageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (onBack != null)
-          IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: onBack,
-          ),
+          IconButton(icon: const Icon(Icons.arrow_back), onPressed: onBack),
 
         if (onBack != null) const SizedBox(width: 8),
 
@@ -36,15 +33,17 @@ class PageHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: textTheme.headlineSmall!
-                    .copyWith(fontWeight: FontWeight.bold),
+                style: textTheme.headlineSmall!.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
                 Text(
                   subtitle!,
-                  style: textTheme.bodyMedium!
-                      .copyWith(color: scheme.onSurfaceVariant),
+                  style: textTheme.bodyMedium!.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
