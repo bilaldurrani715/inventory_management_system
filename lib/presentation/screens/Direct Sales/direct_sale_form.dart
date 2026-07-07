@@ -96,6 +96,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   Future<void> _showAddPartyDialog(String type) async {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
@@ -120,6 +121,14 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   labelText: 'Phone (optional)',
                 ),
                 keyboardType: TextInputType.phone,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: addressCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Address (optional)',
+                  hintText: 'Enter business or shipping address',
+                ),
               ),
             ],
           ),
@@ -148,9 +157,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               final id = await PartyDao.insertParty(
                 businessId: currentBusinessId,
                 name: nameCtrl.text.trim(),
-                phone: phoneCtrl.text.trim().isEmpty
-                    ? null
-                    : phoneCtrl.text.trim(),
+                phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                 type: type,
               );
 
@@ -229,6 +237,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   name: nameCtrl.text.trim(),
                   saleUnit: unit,
                   salePrice: double.tryParse(priceCtrl.text) ?? 0,
+                  costPrice: 0,
                 );
 
                 products = await ProductDao.getAll(

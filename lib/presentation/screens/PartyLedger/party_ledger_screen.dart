@@ -5,7 +5,7 @@ import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/dialogs/app_confirm_dialog.dart';
-import 'package:inventory_management_system/presentation/widgets/dialogs/app_password_dialog.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
@@ -87,6 +87,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
     final nameCtrl = TextEditingController(text: party!['name']);
     final phoneCtrl = TextEditingController(text: party!['phone'] ?? '');
+    final addressCtrl = TextEditingController(text: party!['address'] ?? '');
 
     await showDialog(
       context: context,
@@ -134,6 +135,16 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   return null;
                 },
               ),
+              
+              const SizedBox(height: 12),
+
+              TextFormField(
+                controller: addressCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Address (optional)',
+                ),
+                maxLines: 2,
+              ),
             ],
           ),
         ),
@@ -153,6 +164,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 contact: phoneCtrl.text.trim().isEmpty
                     ? null
                     : phoneCtrl.text.trim(),
+                address: addressCtrl.text.trim().isEmpty
+                    ? null
+                    : addressCtrl.text.trim(),
               );
 
               final freshParty = await PartyDao.getById(party!['id']);
@@ -173,10 +187,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
     nameCtrl.dispose();
     phoneCtrl.dispose();
+    addressCtrl.dispose();
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
-    final ok = await AppPasswordDialog.confirm(context);
+    final ok = await AppSecretPasswordDialog.confirm(context);
     if (!ok) return;
 
     if (!mounted) return;
@@ -589,7 +604,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       ? IconButton(
                           icon: const Icon(Icons.delete, color: Colors.red),
                           onPressed: () async {
-                            final ok = await AppPasswordDialog.confirm(context);
+                            final ok = await AppSecretPasswordDialog.confirm(context);
                             if (!ok) return;
                             await _deleteSingleCashEntry(r['id'] as int);
                           },
@@ -688,7 +703,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                   ),
                                   tooltip: 'Delete entry',
                                   onPressed: () async {
-                                    final ok = await AppPasswordDialog.confirm(
+                                    final ok = await AppSecretPasswordDialog.confirm(
                                       context,
                                     );
                                     if (!ok) return;

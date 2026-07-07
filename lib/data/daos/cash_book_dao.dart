@@ -26,12 +26,12 @@ class CashBookDao {
     final args = <Object?>[businessId];
 
     if (from != null) {
-      where.add('created_at >= ?');
+      where.add('c.created_at >= ?');
       args.add(_startOfDay(from).toIso8601String());
     }
 
     if (to != null) {
-      where.add('created_at <= ?');
+      where.add('c.created_at <= ?');
       args.add(_endOfDay(to).toIso8601String());
     }
 

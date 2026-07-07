@@ -23,8 +23,10 @@ class TrialBalanceViewModel extends ChangeNotifier {
   bool loading = true;
 
   List<TrialBalanceRow> rows = [];
-  double totalDebit = 0;
-  double totalCredit = 0;
+  double totalGrossDebit = 0;
+  double totalGrossCredit = 0;
+  double totalNetDebit = 0;
+  double totalNetCredit = 0;
 
   Future<void> load({required int businessId}) async {
     loading = true;
@@ -34,8 +36,10 @@ class TrialBalanceViewModel extends ChangeNotifier {
       businessId: businessId,
     )).cast<TrialBalanceRow>();
 
-    totalDebit = rows.fold(0, (s, e) => s + e.debit);
-    totalCredit = rows.fold(0, (s, e) => s + e.credit);
+    totalGrossDebit = rows.fold(0, (s, e) => s + e.grossDebit);
+    totalGrossCredit = rows.fold(0, (s, e) => s + e.grossCredit);
+    totalNetDebit = rows.fold(0, (s, e) => s + e.netDebit);
+    totalNetCredit = rows.fold(0, (s, e) => s + e.netCredit);
 
     loading = false;
     notifyListeners();
@@ -139,27 +143,70 @@ class _TrialBalanceTable extends StatelessWidget {
 
         return AppCard(
           padding: EdgeInsets.zero,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: AppPaginatedTable<TrialBalanceRow>(
-              headingRowColor: WidgetStateProperty.all(
-                scheme.surfaceContainerHighest,
-              ),
-              items: vm.rows,
-              columns: [
-                DataColumn(label: Text('Ledger', style: textTheme.labelLarge)),
-                DataColumn(label: Text('Debit', style: textTheme.labelLarge)),
-                DataColumn(label: Text('Credit', style: textTheme.labelLarge)),
+          child: AppPaginatedTable<TrialBalanceRow>(
+            headingRowColor: WidgetStateProperty.all(
+              scheme.surfaceContainerHighest,
+            ),
+            items: vm.rows,
+            columns: [
+              DataColumn(label: Text('Ledger', style: textTheme.labelLarge)),
+              DataColumn(label: Text('Gross Debit', style: textTheme.labelLarge)),
+              DataColumn(label: Text('Gross Credit', style: textTheme.labelLarge)),
+              DataColumn(label: Text('Net Debit', style: textTheme.labelLarge)),
+              DataColumn(label: Text('Net Credit', style: textTheme.labelLarge)),
+            ],
+            buildRow: (r) => DataRow(
+              cells: [
+                DataCell(Text(r.accountName)),
+                DataCell(
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      r.grossDebit == 0 ? '' : r.grossDebit.toStringAsFixed(2),
+                      style: textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+                DataCell(
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      r.grossCredit == 0 ? '' : r.grossCredit.toStringAsFixed(2),
+                      style: textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+                DataCell(
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      r.netDebit == 0 ? '' : r.netDebit.toStringAsFixed(2),
+                      style: textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+                DataCell(
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      r.netCredit == 0 ? '' : r.netCredit.toStringAsFixed(2),
+                      style: textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
               ],
-              buildRow: (r) => DataRow(
+            ),
+            footerRows: [
+              DataRow(
+                color: WidgetStateProperty.all(
+                  scheme.primary.withValues(alpha: 0.05),
+                ),
                 cells: [
-                  DataCell(Text(r.accountName)),
                   DataCell(
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        r.debit == 0 ? '' : r.debit.toStringAsFixed(2),
-                        style: textTheme.bodyMedium,
+                    Text(
+                      'TOTAL',
+                      style: textTheme.titleSmall!.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
@@ -167,53 +214,49 @@ class _TrialBalanceTable extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: Text(
-                        r.credit == 0 ? '' : r.credit.toStringAsFixed(2),
-                        style: textTheme.bodyMedium,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              footerRows: [
-                DataRow(
-                  color: WidgetStateProperty.all(
-                    scheme.primary.withValues(alpha: 0.05),
-                  ),
-                  cells: [
-                    DataCell(
-                      Text(
-                        'TOTAL',
+                        vm.totalGrossDebit.toStringAsFixed(2),
                         style: textTheme.titleSmall!.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    DataCell(
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          vm.totalDebit.toStringAsFixed(2),
-                          style: textTheme.titleSmall!.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                  ),
+                  DataCell(
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        vm.totalGrossCredit.toStringAsFixed(2),
+                        style: textTheme.titleSmall!.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    DataCell(
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          vm.totalCredit.toStringAsFixed(2),
-                          style: textTheme.titleSmall!.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                  ),
+                  DataCell(
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        vm.totalNetDebit.toStringAsFixed(2),
+                        style: textTheme.titleSmall!.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  DataCell(
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        vm.totalNetCredit.toStringAsFixed(2),
+                        style: textTheme.titleSmall!.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         );
       },

@@ -27,4 +27,14 @@ class BusinessDao {
     final db = await DatabaseHelper.instance.database;
     return db.query('businesses', orderBy: 'id ASC');
   }
+
+  /// ==============================
+  /// GET BUSINESS BY ID
+  /// ==============================
+  static Future<Map<String, dynamic>?> getById(int id) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query('businesses', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (res.isNotEmpty) return res.first;
+    return null;
+  }
 }

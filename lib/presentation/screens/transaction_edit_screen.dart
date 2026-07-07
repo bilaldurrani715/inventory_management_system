@@ -15,7 +15,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
-import 'package:inventory_management_system/presentation/widgets/dialogs/app_password_dialog.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
@@ -239,7 +239,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   /* ================= SAVE ================= */
 
   Future<void> _save() async {
-    final ok = await AppPasswordDialog.confirm(context);
+    final ok = await AppSecretPasswordDialog.confirm(context);
     if (!ok) return;
 
     try {

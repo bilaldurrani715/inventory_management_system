@@ -59,6 +59,7 @@ dependencies:
   path: any
   sqflite: ^2.3.0 # added for mobile sqflite DB support
   logger: ^2.7.0
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

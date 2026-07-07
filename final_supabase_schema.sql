@@ -1,6 +1,7 @@
 -- ==========================================
--- FINAL SUPABASE SCHEMA (CORRESPONDING TO APP VERSION 11)
+-- FINAL SUPABASE SCHEMA (CORRESPONDING TO APP VERSION 17)
 -- Use this in your Supabase SQL Editor to sync everything.
+-- Note: product_custom_fields and product_custom_values are excluded for now.
 -- ==========================================
 
 -- 1. USERS
@@ -17,7 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- 2. BUSINESSES
 CREATE TABLE IF NOT EXISTS businesses (
     uuid TEXT PRIMARY KEY,
-    user_id INTEGER,
+    user_id TEXT,
     name TEXT NOT NULL,
     created_at TEXT,
     updated_at TEXT,
@@ -75,7 +76,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     is_deleted INTEGER DEFAULT 0
 );
 
--- 6. TRANSACTION_ITEMS (Updated for UUID Sync)
+-- 6. TRANSACTION_ITEMS
 CREATE TABLE IF NOT EXISTS transaction_items (
     uuid TEXT PRIMARY KEY,
     transaction_id INTEGER,
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     sale_unit TEXT,
     base_unit TEXT,
     price REAL NOT NULL,
+    discount REAL DEFAULT 0, -- Added in v14
     unit_length REAL DEFAULT 1.0,
     weight_per_unit REAL DEFAULT 1.0,
     updated_at TEXT,
@@ -96,9 +98,11 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     is_deleted INTEGER DEFAULT 0
 );
 
--- 7. STOCK_TRANSACTIONS (Updated for UUID Sync)
+-- 7. STOCK_TRANSACTIONS
 CREATE TABLE IF NOT EXISTS stock_transactions (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     product_id INTEGER,
     product_uuid TEXT,       -- For Sync Resolution
     transaction_id INTEGER,
@@ -111,9 +115,11 @@ CREATE TABLE IF NOT EXISTS stock_transactions (
     is_deleted INTEGER DEFAULT 0
 );
 
--- 8. CASH_ENTRIES (Updated for UUID Sync)
+-- 8. CASH_ENTRIES
 CREATE TABLE IF NOT EXISTS cash_entries (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     transaction_id INTEGER,
     transaction_uuid TEXT, -- For Sync Resolution
     payment_detail_id INTEGER,
@@ -127,9 +133,11 @@ CREATE TABLE IF NOT EXISTS cash_entries (
     is_deleted INTEGER DEFAULT 0
 );
 
--- 9. PAYMENT_DETAILS (Updated for UUID Sync)
+-- 9. PAYMENT_DETAILS
 CREATE TABLE IF NOT EXISTS payment_details (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     transaction_id INTEGER,
     transaction_uuid TEXT, -- For Sync Resolution
     payment_type TEXT CHECK(payment_type IN ('cash','bank')),
@@ -147,6 +155,8 @@ CREATE TABLE IF NOT EXISTS payment_details (
 -- 10. EXPENSES
 CREATE TABLE IF NOT EXISTS expenses (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     title TEXT NOT NULL,
     category TEXT NOT NULL,
     amount REAL NOT NULL CHECK(amount > 0),
@@ -162,6 +172,7 @@ CREATE TABLE IF NOT EXISTS expenses (
 CREATE TABLE IF NOT EXISTS app_settings (
     id INTEGER PRIMARY KEY,
     uuid TEXT UNIQUE,
+    user_id uuid, -- For Row Level Security
     password TEXT,
     created_at TEXT,
     last_sync_time TEXT,
@@ -184,9 +195,11 @@ CREATE TABLE IF NOT EXISTS product_units (
     is_deleted INTEGER DEFAULT 0
 );
 
--- 13. STOCK_BATCHES (Updated for UUID Sync)
+-- 13. STOCK_BATCHES
 CREATE TABLE IF NOT EXISTS stock_batches (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     product_id INTEGER,
     product_uuid TEXT,       -- For Sync Resolution
     supplier_id INTEGER,
@@ -262,6 +275,8 @@ CREATE TABLE IF NOT EXISTS devices (
 -- 18. CASH_LEDGER
 CREATE TABLE IF NOT EXISTS cash_ledger (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     type TEXT CHECK(type IN ('IN','OUT')) NOT NULL,
     source TEXT NOT NULL,
     ref_id INTEGER,
@@ -278,6 +293,8 @@ CREATE TABLE IF NOT EXISTS cash_ledger (
 -- 19. DIRECT_SALES
 CREATE TABLE IF NOT EXISTS direct_sales (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     supplier_id INTEGER,
     supplier_uuid TEXT,      -- For Sync Resolution
     customer_id INTEGER,
@@ -299,11 +316,49 @@ CREATE TABLE IF NOT EXISTS direct_sales (
 -- 20. TRANSACTION_CHARGES
 CREATE TABLE IF NOT EXISTS transaction_charges (
     uuid TEXT PRIMARY KEY,
+    business_id INTEGER,     -- Added in v13
+    business_uuid TEXT,      -- Added in v13
     transaction_id INTEGER,
     transaction_uuid TEXT,   -- For Sync Resolution
     charge_type TEXT NOT NULL,
     amount REAL NOT NULL,
     created_at TEXT NOT NULL,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- 21. BUSINESS_SETTINGS (New Table)
+CREATE TABLE IF NOT EXISTS business_settings (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,      -- For Sync Resolution
+    invoice_prefix TEXT,
+    phone TEXT,
+    address TEXT,
+    invoice_footer TEXT,
+    secret_password TEXT,
+    invoice_template TEXT DEFAULT 'Standard',
+    logo_path TEXT,
+    currency TEXT DEFAULT 'PKR',
+    tax_percentage REAL DEFAULT 0,
+    tax_enabled INTEGER DEFAULT 0,
+    show_custom_details INTEGER DEFAULT 1,
+    date_format TEXT DEFAULT 'dd-MM-yyyy',
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- 22. BUSINESS_FEATURES (New Table)
+CREATE TABLE IF NOT EXISTS business_features (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,      -- For Sync Resolution
+    feature_name TEXT,
+    enabled INTEGER DEFAULT 0,
+    created_at TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0

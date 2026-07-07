@@ -376,7 +376,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (val == 'switch') {
                       _switchToBusiness(bId);
                     } else if (val == 'edit') {
-                      _msg('Edit Business coming soon.');
+                      Navigator.pushNamed(context, AppRoutes.businessSettings, arguments: {'businessId': bId});
                     } else if (val == 'details') {
                       _msg('View Details coming soon.');
                     }

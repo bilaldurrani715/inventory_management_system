@@ -251,7 +251,8 @@ class ReportDao {
       SELECT
         a.name AS account,
         ROUND(SUM(jl.debit), 4) AS debit,
-        ROUND(SUM(jl.credit), 4) AS credit
+        ROUND(SUM(jl.credit), 4) AS credit,
+        ROUND(SUM(jl.debit) - SUM(jl.credit), 4) AS net_balance
       FROM journal_lines jl
       INNER JOIN journal_entries je 
         ON je.id = jl.journal_entry_id
@@ -265,10 +266,16 @@ class ReportDao {
     ''', args);
 
     return result.map((e) {
+      final debit = (e['debit'] as num?)?.toDouble() ?? 0;
+      final credit = (e['credit'] as num?)?.toDouble() ?? 0;
+      final netBalance = (e['net_balance'] as num?)?.toDouble() ?? 0;
+
       return TrialBalanceRow(
         accountName: e['account'] as String,
-        debit: (e['debit'] as num?)?.toDouble() ?? 0,
-        credit: (e['credit'] as num?)?.toDouble() ?? 0,
+        grossDebit: debit,
+        grossCredit: credit,
+        netDebit: netBalance > 0 ? netBalance : 0,
+        netCredit: netBalance < 0 ? netBalance.abs() : 0,
       );
     }).toList();
   }

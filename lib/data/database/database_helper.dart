@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 13;
+  static const int _dbVersion = 19;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -123,6 +123,11 @@ class DatabaseHelper {
       'cash_ledger',
       'direct_sales',
       'transaction_charges',
+      'business_settings',
+      'business_features',
+      'product_custom_fields',
+      'product_custom_values',
+
       'cash_entries',
       'stock_transactions',
       'product_units',
@@ -130,6 +135,11 @@ class DatabaseHelper {
       'accounts',
       'journal_entries',
       'journal_lines',
+      'business_settings',
+      'business_features',
+      'product_custom_fields',
+      'product_custom_values',
+
     ];
 
     for (final table in tables) {
@@ -179,6 +189,11 @@ class DatabaseHelper {
       'direct_sales',
       'product_units',
       'expenses',
+      'business_settings',
+      'business_features',
+      'product_custom_fields',
+      'product_custom_values',
+
     ];
 
     await db.transaction((txn) async {
@@ -219,6 +234,59 @@ class DatabaseHelper {
         phone TEXT,
         name TEXT,
         created_at TEXT,
+        $_syncColumns
+      )
+    ''');
+
+    
+    await db.execute('''
+      CREATE TABLE business_settings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          invoice_prefix TEXT,
+          phone TEXT,
+          address TEXT,
+          invoice_footer TEXT,
+          secret_password TEXT,
+          invoice_template TEXT DEFAULT 'Standard',
+          logo_path TEXT,
+          currency TEXT DEFAULT 'PKR',
+          tax_percentage REAL DEFAULT 0,
+          tax_enabled INTEGER DEFAULT 0,
+          show_custom_details INTEGER DEFAULT 1,
+          date_format TEXT DEFAULT 'dd-MM-yyyy',
+          $_syncColumns
+        )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE business_features (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        feature_name TEXT,
+        enabled INTEGER DEFAULT 0,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE product_custom_fields (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        name TEXT,
+        type TEXT,
+        is_required INTEGER DEFAULT 0,
+        sort_order INTEGER DEFAULT 0,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE product_custom_values (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER,
+        field_id INTEGER,
+        value TEXT,
         $_syncColumns
       )
     ''');
@@ -619,6 +687,11 @@ class DatabaseHelper {
         'cash_ledger',
         'direct_sales',
         'transaction_charges',
+      'business_settings',
+      'business_features',
+      'product_custom_fields',
+      'product_custom_values',
+
         'app_settings',
         'devices',
       ];
@@ -759,6 +832,31 @@ class DatabaseHelper {
       await _repairDataPrecision(db);
     }
 
+    
+    if (oldVersion < 15) {
+      await _addColumnIfMissing(db, 'transactions', 'discount', 'REAL DEFAULT 0');
+      await _addColumnIfMissing(db, 'transaction_items', 'discount', 'REAL DEFAULT 0');
+    }
+    
+    if (oldVersion < 16) {
+      await _addColumnIfMissing(db, 'business_settings', 'secret_password', 'TEXT');
+    }
+    
+    if (oldVersion < 17) {
+      await _addColumnIfMissing(db, 'business_settings', 'invoice_template', "TEXT DEFAULT 'Standard'");
+      await _addColumnIfMissing(db, 'business_settings', 'currency', "TEXT DEFAULT 'PKR'");
+      await _addColumnIfMissing(db, 'business_settings', 'tax_enabled', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'business_settings', 'tax_percentage', 'REAL DEFAULT 0.0');
+    }
+
+    if (oldVersion < 18) {
+      await db.execute('ALTER TABLE parties ADD COLUMN address TEXT');
+    }
+
+    if (oldVersion < 19) {
+      await _addColumnIfMissing(db, 'business_settings', 'show_custom_details', 'INTEGER DEFAULT 1');
+    }
+
     if (oldVersion < 11) {
       // 🚀 Rename pin to password in app_settings
       await _addColumnIfMissing(db, 'app_settings', 'password', 'TEXT');
@@ -772,6 +870,73 @@ class DatabaseHelper {
 
     if (oldVersion < 12) {
       await _addColumnIfMissing(db, 'transactions', 'transaction_date', 'TEXT');
+    }
+
+
+    if (oldVersion < 14) {
+      await db.execute('''
+        CREATE TABLE business_settings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          invoice_prefix TEXT,
+          invoice_footer TEXT,
+          invoice_template TEXT DEFAULT 'classic',
+          logo_path TEXT,
+          currency TEXT DEFAULT 'PKR',
+          tax_percentage REAL DEFAULT 0,
+          tax_enabled INTEGER DEFAULT 0,
+          date_format TEXT DEFAULT 'dd-MM-yyyy',
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE business_features (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          feature_name TEXT,
+          enabled INTEGER DEFAULT 0,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE product_custom_fields (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          name TEXT,
+          type TEXT,
+          is_required INTEGER DEFAULT 0,
+          sort_order INTEGER DEFAULT 0,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE product_custom_values (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          product_id INTEGER,
+          field_id INTEGER,
+          value TEXT,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      ''');
     }
 
     if (oldVersion < 13) {
@@ -855,6 +1020,11 @@ class DatabaseHelper {
       'cash_ledger',
       'direct_sales',
       'transaction_charges',
+      'business_settings',
+      'business_features',
+      'product_custom_fields',
+      'product_custom_values',
+
     ];
 
     for (final table in tables) {

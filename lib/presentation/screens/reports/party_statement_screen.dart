@@ -3,6 +3,7 @@ import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
+import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
@@ -613,7 +614,24 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             size: 16,
                             color: Color(0xFF1152D4),
                           ),
-                          tooltip: "Share Invoice",
+                          tooltip: "Share Invoice PDF",
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () async {
+                            final items = await TransactionDao.fetchBillItems(tx['id']);
+                            await WhatsAppHelper.shareInvoiceSummary(
+                              invoice: tx,
+                              items: items,
+                              party: _selectedParty!,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.wechat, // Using an icon representing chat/WhatsApp
+                            size: 16,
+                            color: Colors.green,
+                          ),
+                          tooltip: "WhatsApp Text Summary",
                         ),
                         const SizedBox(width: 8),
                         TextButton.icon(

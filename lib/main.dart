@@ -93,7 +93,6 @@ class InventoryApp extends StatelessWidget {
       title: 'Inventory Management System',
       theme: AppTheme.lightTheme,
       initialRoute: AppRoutes.login,
-      routes: AppRoutes.routes,
       onGenerateRoute: (settings) =>
           AppRoutes.onGenerateRoute(settings, database),
     );

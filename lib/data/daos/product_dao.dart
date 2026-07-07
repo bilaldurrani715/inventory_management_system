@@ -9,13 +9,14 @@ class ProductDao {
     required String name,
     required String saleUnit, // default selling unit
     required double salePrice,
+    required double costPrice,
   }) async {
     return DatabaseHelper.instance.insertSync('products', {
       'business_id': businessId,
       'name': name,
       'unit': saleUnit, // 👈 ONLY column that exists
       'sale_price': salePrice,
-      'cost_price': 0,
+      'cost_price': costPrice,
       'stock': 0,
     });
   }
@@ -28,10 +29,11 @@ class ProductDao {
     required String name,
     required String saleUnit,
     required double salePrice,
+    required double costPrice,
   }) async {
     await DatabaseHelper.instance.updateSync(
       'products',
-      {'name': name, 'unit': saleUnit, 'sale_price': salePrice},
+      {'name': name, 'unit': saleUnit, 'sale_price': salePrice, 'cost_price': costPrice},
       where: 'id = ?',
       whereArgs: [productId],
     );
@@ -72,10 +74,7 @@ class ProductDao {
     return db.rawQuery(
       '''
       SELECT
-        p.id,
-        p.name,
-        p.unit,
-        p.sale_price,
+        p.*,
         (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
          FROM stock_batches sb 
          WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock

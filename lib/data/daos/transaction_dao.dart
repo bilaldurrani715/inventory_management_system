@@ -46,6 +46,7 @@ class TransactionDao {
       ti.sale_unit,
       ti.base_unit,
       ti.price,
+      ti.product_id,
       p.name as product_name,
       sb.container_no,
       sb.purchase_rate,
@@ -116,6 +117,7 @@ class TransactionDao {
       i.sale_unit,
       i.base_unit,
       i.price,
+      i.product_id,
       sb.container_no
     FROM transaction_items i
     LEFT JOIN products p ON p.id = i.product_id

@@ -4,6 +4,8 @@ import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
+import 'package:inventory_management_system/core/utils/logger_service.dart';
+
 class UserDao {
   static const _storage = FlutterSecureStorage();
   static final _auth = LocalAuthentication();
@@ -111,8 +113,7 @@ class UserDao {
     final oldPin = await _storage.read(key: _oldPinKey);
     if (oldPin != null) {
       await savePassword(oldPin);
-      print('Old PIN found and saved');
-      print(oldPin);
+      AppLogger.i('Old PIN found and saved: $oldPin');
       return oldPin;
     }
 

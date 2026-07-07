@@ -22,6 +22,7 @@ import 'package:inventory_management_system/presentation/screens/settings/settin
 import 'package:inventory_management_system/presentation/screens/transaction_edit_screen.dart';
 import 'package:inventory_management_system/presentation/screens/transactions/transaction_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/batch_audit_screen.dart';
+import 'package:inventory_management_system/presentation/screens/settings/business_settings_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 class AppRoutes {
@@ -49,61 +50,121 @@ class AppRoutes {
   static const directSales = '/direct-sales';
   static const partyStatementReport = '/party-statement-screen';
   static const batchAudit = '/batch-audit';
+  static const businessSettings = '/business-settings';
 
   // ==========================
-  // ROUTE MAP (NO PROVIDERS)
+  // MODERN CUSTOM TRANSITION
   // ==========================
-  static final Map<String, WidgetBuilder> routes = {
-    login: (_) => const LoginScreen(),
-    dashboard: (_) => const DashboardScreen(),
-    transaction: (_) => const TransactionScreen(),
-    products: (_) => const ProductsScreen(),
-    parties: (_) => const PartyListScreen(),
-    cashBook: (_) => const CashBookScreen(),
-    reports: (_) => const ReportsHomeScreen(),
-    settings: (_) => const SettingsScreen(),
-    trialBalanceReport: (_) => const TrialBalanceReport(),
-    // ✅ NEW REPORT ROUTES
-    salesVsPurchaseReport: (_) => const SalesVsPurchaseReportScreen(),
-    cashFlowReport: (_) => const CashFlowReportScreen(),
-    partyOutstandingReport: (_) => const PartyOutstandingReportScreen(),
-    transactionEdit: (_) => const TransactionEditScreen(),
-    directSales: (_) => const DirectSalesDashboardScreen(),
-    reservedSales: (_) => const ReservedSalesScreen(),
-    partyStatementReport: (_) => const PartyStatementScreen(),
-  };
+  static PageRouteBuilder _buildModernRoute(Widget page, RouteSettings settings) {
+    return PageRouteBuilder(
+      settings: settings,
+      pageBuilder: (context, animation, secondaryAnimation) => page,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        const curve = Curves.easeOutCubic;
+        
+        final fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+          CurvedAnimation(parent: animation, curve: curve),
+        );
+        
+        final slideAnimation = Tween<Offset>(
+          begin: const Offset(0.0, 0.05), // subtle slide up
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: curve));
+
+        return FadeTransition(
+          opacity: fadeAnimation,
+          child: SlideTransition(
+            position: slideAnimation,
+            child: child,
+          ),
+        );
+      },
+      transitionDuration: const Duration(milliseconds: 400),
+    );
+  }
 
   // ==========================
-  // ROUTES WITH PROVIDERS / ARGS
+  // UNIFIED ROUTE GENERATOR
   // ==========================
   static Route<dynamic>? onGenerateRoute(
     RouteSettings settings,
     Database database,
   ) {
+    Widget? page;
+
     switch (settings.name) {
+      case login:
+        page = const LoginScreen();
+        break;
+      case dashboard:
+        page = const DashboardScreen();
+        break;
+      case transaction:
+        page = const TransactionScreen();
+        break;
+      case products:
+        page = const ProductsScreen();
+        break;
+      case parties:
+        page = const PartyListScreen();
+        break;
+      case cashBook:
+        page = const CashBookScreen();
+        break;
+      case reports:
+        page = const ReportsHomeScreen();
+        break;
+      case AppRoutes.settings:
+        page = const SettingsScreen();
+        break;
+      case trialBalanceReport:
+        page = const TrialBalanceReport();
+        break;
+      case salesVsPurchaseReport:
+        page = const SalesVsPurchaseReportScreen();
+        break;
+      case cashFlowReport:
+        page = const CashFlowReportScreen();
+        break;
+      case partyOutstandingReport:
+        page = const PartyOutstandingReportScreen();
+        break;
+      case transactionEdit:
+        page = const TransactionEditScreen();
+        break;
+      case directSales:
+        page = const DirectSalesDashboardScreen();
+        break;
+      case reservedSales:
+        page = const ReservedSalesScreen();
+        break;
+      case partyStatementReport:
+        page = const PartyStatementScreen();
+        break;
+
+      // Routes with providers/args
       case expenses:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => ChangeNotifierProvider(
-            create: (_) => ExpenseProvider(ExpenseDao(database))..load(),
-            child: const ExpenseScreen(),
-          ),
+        page = ChangeNotifierProvider(
+          create: (_) => ExpenseProvider(ExpenseDao(database))..load(),
+          child: const ExpenseScreen(),
         );
-
+        break;
       case partyLedger:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => const PartyLedgerScreen(),
-        );
-
+        page = const PartyLedgerScreen();
+        break;
       case batchAudit:
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (_) => const BatchAuditScreen(),
+        page = const BatchAuditScreen();
+        break;
+      case businessSettings:
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        page = BusinessSettingsScreen(
+          businessId: args['businessId'] ?? 1,
         );
-
+        break;
       default:
-        return null;
+        page = const LoginScreen(); // Fallback
     }
+
+    return _buildModernRoute(page, settings);
   }
 }

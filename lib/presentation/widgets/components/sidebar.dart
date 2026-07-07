@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:async';
 
+const bool kAllowMultipleBusinesses = false;
+
 class Sidebar extends StatefulWidget {
   final String activeRoute;
 
@@ -163,29 +165,30 @@ class _SidebarState extends State<Sidebar> {
                             ),
                           );
                         }),
-                        const DropdownMenuItem<int>(
-                          value: -1,
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.add_business,
-                                color: Color(0xFF1152D4),
-                                size: 20,
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Add New Business',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                    color: Color(0xFF1152D4),
+                        if (kAllowMultipleBusinesses)
+                          const DropdownMenuItem<int>(
+                            value: -1,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.add_business,
+                                  color: Color(0xFF1152D4),
+                                  size: 20,
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Add New Business',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: Color(0xFF1152D4),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                       onChanged: (newId) async {
                         if (newId == -1) {

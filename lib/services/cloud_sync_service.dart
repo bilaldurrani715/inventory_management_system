@@ -26,6 +26,8 @@ class CloudSyncService {
     'businesses',
     'parties',
     'products',
+    'product_custom_fields',
+    'product_custom_values',
     'accounts',
     'transactions', // 🚀 Transactions MUST be before stock_batches/items
     'stock_batches',
@@ -48,6 +50,11 @@ class CloudSyncService {
   static const Map<String, Map<String, String>> _tableRelations = {
     'parties': {'business_id': 'businesses'},
     'products': {'business_id': 'businesses'},
+    'product_custom_fields': {'business_id': 'businesses'},
+    'product_custom_values': {
+      'product_id': 'products',
+      'field_id': 'product_custom_fields',
+    },
     'accounts': {'business_id': 'businesses'},
     'stock_batches': {
       'product_id': 'products',

@@ -11,6 +11,8 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_segmented_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 
@@ -77,7 +79,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   Future<void> _loadBaseData() async {
     currentBusinessId = await UserDao.getActiveBusinessId();
-    products = await ProductDao.getAll(businessId: currentBusinessId);
+    final rawProducts = await ProductDao.getAll(businessId: currentBusinessId);
+    
+    final settings = await BusinessSettingsDao.getSettings(currentBusinessId);
+    final showCustomDetails = (settings?['show_custom_details'] ?? 1) == 1;
+
+    // Fetch custom values and build display name
+    final List<Map<String, dynamic>> enrichedProducts = [];
+    for (var p in rawProducts) {
+      final customValues = await ProductCustomFieldsDao.getProductValues(p['id']);
+      String displayName = p['name'];
+      if (showCustomDetails && customValues.isNotEmpty) {
+        final customStr = customValues.map((e) => '${e['name']}: ${e['value']}').join(', ');
+        displayName = '$displayName ($customStr)';
+      }
+      enrichedProducts.add({...p, 'display_name': displayName});
+    }
+    products = enrichedProducts;
+
     await _loadParties();
 
     billNoCtrl.text = await TransactionDao.getNextSaleBillNo(currentBusinessId);
@@ -153,6 +172,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
 
     await showDialog(
       context: context,
@@ -202,6 +222,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   return null;
                 },
               ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: addressCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Address (optional)',
+                  hintText: 'Enter business or shipping address',
+                ),
+              ),
             ],
           ),
         ),
@@ -229,17 +257,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 return;
               }
 
-              final id = await PartyDao.insertParty(
+              await PartyDao.insertParty(
                 businessId: currentBusinessId,
                 name: name,
-                phone: phoneCtrl.text.trim().isEmpty
-                    ? null
-                    : phoneCtrl.text.trim(),
+                phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                 type: type,
               );
 
               await _loadParties();
-              setState(() => selectedPartyId = id);
+              setState(() {});
 
               if (mounted) Navigator.pop(context);
             },
@@ -253,62 +280,88 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
     final salePriceCtrl = TextEditingController();
-
+    final buyPriceCtrl = TextEditingController();
     String unit = 'KG';
 
+    final fields = await ProductCustomFieldsDao.getFields(currentBusinessId);
+    final Map<int, TextEditingController> customCtrls = {};
+    for (var f in fields) {
+      customCtrls[f['id'] as int] = TextEditingController();
+    }
+
+    if (!mounted) return;
     await showDialog(
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setStateDialog) => AlertDialog(
           title: const Text('Add Product'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                /// PRODUCT NAME
-                TextFormField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Product Name'),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
-                ),
-
-                const SizedBox(height: 12),
-
-                /// UNIT (DISPLAY / SALE UNIT)
-                DropdownButtonFormField<String>(
-                  initialValue: unit,
-                  decoration: const InputDecoration(labelText: 'Unit'),
-                  items: const [
-                    DropdownMenuItem(value: 'KG', child: Text('KG')),
-                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                    DropdownMenuItem(value: 'M', child: Text('Meter')),
-                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                  ],
-                  onChanged: (v) => setStateDialog(() => unit = v!),
-                ),
-
-                const SizedBox(height: 12),
-
-                /// SALE PRICE
-                TextFormField(
-                  controller: salePriceCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Sale Price',
-                    prefixText: 'Rs ',
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Product Name'),
+                    validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
-                  keyboardType: TextInputType.number,
-                  validator: (v) {
-                    final val = double.tryParse(v ?? '');
-                    if (val == null || val < 0) {
-                      return 'Enter valid price';
-                    }
-                    return null;
-                  },
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: unit,
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                    items: const [
+                      DropdownMenuItem(value: 'KG', child: Text('KG')),
+                      DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                      DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                      DropdownMenuItem(value: 'M', child: Text('Meter')),
+                      DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                    ],
+                    onChanged: (v) => setStateDialog(() => unit = v!),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: salePriceCtrl,
+                    decoration: const InputDecoration(labelText: 'Sale Price', prefixText: 'Rs '),
+                    keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final val = double.tryParse(v ?? '');
+                      if (val == null || val < 0) return 'Enter valid price';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: buyPriceCtrl,
+                    decoration: const InputDecoration(labelText: 'Buy Price', prefixText: 'Rs '),
+                    keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final val = double.tryParse(v ?? '');
+                      if (val == null || val < 0) return 'Enter valid price';
+                      return null;
+                    },
+                  ),
+                  if (fields.isNotEmpty) const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  ...fields.map((f) {
+                    final fId = f['id'] as int;
+                    final isReq = f['is_required'] == 1;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: TextFormField(
+                        controller: customCtrls[fId],
+                        decoration: InputDecoration(
+                          labelText: f['name'] + (isReq ? ' *' : ''),
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -321,19 +374,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
-                await ProductDao.insertProduct(
+                final productId = await ProductDao.insertProduct(
                   businessId: currentBusinessId,
                   name: nameCtrl.text.trim(),
                   saleUnit: unit,
-                  salePrice: double.parse(salePriceCtrl.text.trim()),
+                  salePrice: double.tryParse(salePriceCtrl.text.trim()) ?? 0,
+                  costPrice: double.tryParse(buyPriceCtrl.text.trim()) ?? 0,
                 );
 
-                products = await ProductDao.getAll(
-                  businessId: currentBusinessId,
-                );
+                final customValues = customCtrls.entries.map((e) => {'field_id': e.key, 'value': e.value.text}).toList();
+                await ProductCustomFieldsDao.saveProductValues(productId, customValues);
 
+                await _loadBaseData();
                 if (!context.mounted) return;
-                setState(() {});
                 Navigator.pop(context);
               },
             ),
@@ -827,6 +880,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               final result = await _searchDialog(
                 label: 'Product',
                 items: products,
+                nameField: 'display_name',
               );
 
               if (result != null) {
@@ -863,8 +917,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ? 'Select Product'
                     : (products.firstWhere(
                             (p) => p['id'] == row.productId,
-                            orElse: () => {'name': 'Unknown Product'},
-                          )['name'] ??
+                            orElse: () => {'display_name': 'Unknown Product'},
+                          )['display_name'] ??
                           'Unknown Product'),
               ),
             ),

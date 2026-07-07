@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Poster - Inventory Management System</title>
+    <style>
+        :root {
+            --primary: #1A365D; /* Deep Blue */
+            --secondary: #2B6CB0; /* Lighter Blue */
+            --accent: #E2E8F0; /* Light Gray */
+            --text-main: #2D3748; /* Dark Gray */
+            --bg-body: #EDF2F7;
+            --box-bg: #FFFFFF;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            /* A1 paper aspect ratio, approx 33.1 x 23.4 inches */
+            /* We'll use a large pixel size to ensure high-res printing */
+            width: 2384px;
+            height: 3370px;
+            margin: 0 auto;
+            position: relative;
+            background: #fff;
+            padding: 60px;
+        }
+
+        /* Container */
+        .poster-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            border: 4px solid var(--primary);
+            background: #f8f9fa;
+        }
+
+        /* Header */
+        .header {
+            background-color: var(--primary);
+            color: white;
+            text-align: center;
+            padding: 80px 40px;
+            position: relative;
+        }
+
+        .header h1 {
+            font-size: 110px;
+            font-weight: 800;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .header h2 {
+            font-size: 55px;
+            font-weight: 400;
+            margin-bottom: 20px;
+            color: #CBD5E0;
+        }
+
+        .header h3 {
+            font-size: 45px;
+            font-weight: 300;
+            color: #A0AEC0;
+        }
+
+        /* Main Content Grid */
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-gap: 50px;
+            padding: 50px;
+            flex-grow: 1;
+        }
+
+        /* Section Boxes */
+        .section {
+            background: var(--box-bg);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            border-top: 15px solid var(--secondary);
+            margin-bottom: 50px;
+        }
+
+        .section h4 {
+            font-size: 60px;
+            color: var(--primary);
+            margin-bottom: 30px;
+            border-bottom: 4px solid var(--accent);
+            padding-bottom: 15px;
+        }
+
+        .section p, .section li {
+            font-size: 38px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        .section ul {
+            margin-left: 50px;
+        }
+
+        .section li {
+            margin-bottom: 15px;
+        }
+
+        /* Highlights */
+        .highlight {
+            font-weight: bold;
+            color: var(--secondary);
+        }
+
+        /* Images/Placeholders */
+        .image-placeholder {
+            width: 100%;
+            height: 400px;
+            background: var(--accent);
+            border: 4px dashed #A0AEC0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            color: #718096;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            margin-top: 20px;
+        }
+
+        .arch-diagram {
+            height: 600px;
+        }
+        
+        .screenshot {
+            height: 700px;
+        }
+
+        /* Architecture box */
+        .arch-box {
+            background: #EBF8FF;
+            border-radius: 15px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 30px;
+            border: 3px solid #63B3ED;
+        }
+        .arch-box h5 {
+            font-size: 45px;
+            color: #2B6CB0;
+            margin-bottom: 15px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="poster-container">
+        
+        <!-- HEADER -->
+        <div class="header">
+            <h1>Smart Inventory & Point of Sale System</h1>
+            <h2>Student Name: [Your Name Here] | Roll No: [Your Roll No]</h2>
+            <h2>Supervisor: [Supervisor's Name]</h2>
+            <h3>[Your University / Institution Name] - Department of Computer Science</h3>
+        </div>
+
+        <!-- 3-COLUMN GRID -->
+        <div class="content">
+            
+            <!-- COLUMN 1 -->
+            <div class="column">
+                <div class="section">
+                    <h4>Abstract & Introduction</h4>
+                    <p>Modern businesses require reliable, fast, and scalable solutions to manage their daily operations. Traditional POS systems often lack offline capabilities, while purely cloud-based systems fail during network outages.</p>
+                    <p>This project introduces a cross-platform, <span class="highlight">offline-first inventory management and Point of Sale (POS) application</span> built using Flutter. It ensures uninterrupted business operations with local SQLite databases and seamlessly synchronizes with a cloud backend (Supabase) in the background.</p>
+                </div>
+
+                <div class="section">
+                    <h4>Problem Statement</h4>
+                    <ul>
+                        <li><span class="highlight">Network Dependency:</span> Cloud-based POS systems halt sales during internet outages.</li>
+                        <li><span class="highlight">Fragmented Data:</span> Difficulty in tracking direct sales, reserved sales, and complex party ledgers in a unified interface.</li>
+                        <li><span class="highlight">Security Vulnerabilities:</span> Sensitive financial data often stored without proper encryption or biometric verification.</li>
+                    </ul>
+                </div>
+
+                <div class="section">
+                    <h4>Objectives</h4>
+                    <ul>
+                        <li>Develop a multi-platform app (Android/iOS & Desktop).</li>
+                        <li>Implement an <span class="highlight">Offline-First Architecture</span> allowing transactions without internet access.</li>
+                        <li>Provide real-time analytics and comprehensive PDF reporting.</li>
+                        <li>Ensure high security using hardware-backed PINs and biometrics.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- COLUMN 2 -->
+            <div class="column">
+                <div class="section">
+                    <h4>System Architecture</h4>
+                    <p>The system utilizes a modern, robust tech stack designed for high performance and scalability:</p>
+                    
+                    <div class="arch-box">
+                        <h5>Frontend (Flutter / Dart)</h5>
+                        <p style="font-size: 30px;">Provider State Management, Fl_Chart for Analytics</p>
+                    </div>
+                    
+                    <div style="text-align: center; font-size: 60px; color: var(--secondary);">↓↑</div>
+
+                    <div class="arch-box" style="background: #E6FFFA; border-color: #38B2AC;">
+                        <h5>Local Database (SQLite)</h5>
+                        <p style="font-size: 30px;">sqflite_common_ffi, Secure Storage, Workmanager for Sync</p>
+                    </div>
+
+                    <div style="text-align: center; font-size: 60px; color: var(--secondary);">↓↑</div>
+
+                    <div class="arch-box" style="background: #FAF5FF; border-color: #9F7AEA;">
+                        <h5>Cloud Backend (Supabase)</h5>
+                        <p style="font-size: 30px;">PostgreSQL, Authentication, Real-time Sync</p>
+                    </div>
+
+                    <div class="image-placeholder arch-diagram">
+                        [Insert Architecture Diagram Here]
+                    </div>
+                </div>
+
+                <div class="section">
+                    <h4>Core Technologies</h4>
+                    <ul>
+                        <li><span class="highlight">Framework:</span> Flutter (Dart)</li>
+                        <li><span class="highlight">Backend as a Service:</span> Supabase</li>
+                        <li><span class="highlight">Local Database:</span> SQLite</li>
+                        <li><span class="highlight">Reporting:</span> PDF & Printing Libraries</li>
+                        <li><span class="highlight">Security:</span> Local Auth (Biometrics), Flutter Secure Storage</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- COLUMN 3 -->
+            <div class="column">
+                <div class="section">
+                    <h4>Key Features</h4>
+                    <ul>
+                        <li><span class="highlight">Comprehensive POS:</span> Support for Direct Sales and Reserved Sales tracking.</li>
+                        <li><span class="highlight">Financial Tracking:</span> Integrated Cash Book, Party Ledgers, and Expense Management.</li>
+                        <li><span class="highlight">Interactive Dashboard:</span> Real-time data visualization using Fl_Chart.</li>
+                        <li><span class="highlight">Background Synchronization:</span> Uses Flutter Workmanager to quietly sync offline data when the internet is restored.</li>
+                        <li><span class="highlight">Invoice Generation:</span> Instantly generate and print PDF receipts and ledger statements.</li>
+                    </ul>
+                </div>
+
+                <div class="section">
+                    <h4>Application UI</h4>
+                    <div class="image-placeholder screenshot">
+                        [Insert Screenshot of Dashboard Here]
+                    </div>
+                    <div class="image-placeholder screenshot" style="height: 400px;">
+                        [Insert Screenshot of POS/Sales Screen Here]
+                    </div>
+                </div>
+
+                <div class="section">
+                    <h4>Conclusion & Future Work</h4>
+                    <p>The application successfully fulfills the need for a resilient, offline-first POS system. It empowers small-to-medium businesses to operate continuously, manage complex ledgers effortlessly, and maintain high security.</p>
+                    <p><span class="highlight">Future Scope:</span> Integration with third-party payment gateways (Stripe/Square), AI-driven inventory forecasting, and multi-branch management.</p>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</body>
+</html>

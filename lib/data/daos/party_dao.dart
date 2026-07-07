@@ -28,11 +28,13 @@ class PartyDao {
     required String name,
     required String type, // customer | supplier
     String? phone,
+    String? address,
   }) async {
     return DatabaseHelper.instance.insertSync('parties', {
       'business_id': businessId,
       'name': name,
       'phone': phone,
+      'address': address,
       'type': type,
       'balance': 0,
     });
@@ -53,10 +55,15 @@ class PartyDao {
     required int partyId,
     required String? name,
     required String? contact,
+    String? address,
   }) async {
     await DatabaseHelper.instance.updateSync(
       'parties',
-      {'name': name, 'phone': contact!.isEmpty ? null : contact},
+      {
+        'name': name, 
+        'phone': contact == null || contact.isEmpty ? null : contact,
+        'address': address,
+      },
       where: 'id = ?',
       whereArgs: [partyId],
     );

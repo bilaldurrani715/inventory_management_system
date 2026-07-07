@@ -5,13 +5,14 @@ import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
-import 'package:inventory_management_system/presentation/widgets/dialogs/app_password_dialog.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/data/daos/dashboard_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
-import 'package:fl_chart/fl_chart.dart';
+import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
+
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= BREAKPOINTS ========================= */
@@ -190,12 +191,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           isMobile: width < 600,
                         ),
 
-                        const SizedBox(height: 24),
-
-                        _SalesChartSection(
-                          data: dailySales,
-                          isMobile: width < 600,
-                        ),
+                        // const SizedBox(height: 24),
+                        //
+                        // _SalesChartSection(
+                        //   data: dailySales,
+                        //   isMobile: width < 600,
+                        // ),
 
                         const SizedBox(height: 24),
 
@@ -724,7 +725,7 @@ class _ExpandableTxList extends StatelessWidget {
                     onRefresh();
                   }
 
-                  if (v == 'share') {
+                  if (v == 'share_pdf') {
                     final party = {
                       'id': head['party_id'],
                       'name': head['party_name'],
@@ -746,9 +747,25 @@ class _ExpandableTxList extends StatelessWidget {
                     );
                   }
 
+                  if (v == 'share_wa') {
+                    final party = {
+                      'id': head['party_id'],
+                      'name': head['party_name'],
+                      'phone': head['party_phone'],
+                    };
+                    final invoice = head;
+                    final itemsForPdf = await TransactionDao.fetchBillItems(txId);
+
+                    await WhatsAppHelper.shareInvoiceSummary(
+                      invoice: invoice,
+                      items: itemsForPdf,
+                      party: party,
+                    );
+                  }
+
                   if (v == 'delete') {
                     if (!context.mounted) return;
-                    if (!await AppPasswordDialog.confirm(context)) return;
+                    if (!await AppSecretPasswordDialog.confirm(context)) return;
 
                     try {
                       await TransactionService.deleteTransaction(txId);
@@ -783,7 +800,9 @@ class _ExpandableTxList extends StatelessWidget {
                   return [
                     const PopupMenuItem(value: 'edit', child: Text('Edit')),
                     if (isSale)
-                      const PopupMenuItem(value: 'share', child: Text('Share')),
+                      const PopupMenuItem(value: 'share_pdf', child: Text('Share PDF')),
+                    if (isSale)
+                      const PopupMenuItem(value: 'share_wa', child: Text('WhatsApp Text')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ];
                 },
@@ -921,135 +940,8 @@ Widget _statusBadge(String? status) {
       borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
-      "$label Transection",
+      label,
       style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold),
     ),
   );
-}
-
-/* ========================= SALES CHART SECTION ========================= */
-
-class _SalesChartSection extends StatelessWidget {
-  final List<Map<String, dynamic>> data;
-  final bool isMobile;
-
-  const _SalesChartSection({required this.data, required this.isMobile});
-
-  @override
-  Widget build(BuildContext context) {
-    if (data.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SectionHeader(title: 'Sales Trends (Last 7 Days)'),
-        const SizedBox(height: 16),
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(16, 24, 24, 16),
-          child: SizedBox(
-            height: isMobile ? 220 : 300,
-            child: LineChart(
-              LineChartData(
-                gridData: const FlGridData(show: false),
-                titlesData: FlTitlesData(
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 30,
-                      interval: 1,
-                      getTitlesWidget: (value, meta) {
-                        final index = value.toInt();
-                        if (index < 0 || index >= data.length) {
-                          return const SizedBox.shrink();
-                        }
-
-                        final dateStr = data[index]['date'].toString();
-                        final dt = DateTime.parse(dateStr);
-
-                        // Show fewer labels on mobile
-                        if (isMobile && index % 2 != 0) {
-                          return const SizedBox.shrink();
-                        }
-
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: Text(
-                            DateFormat('dd/MM').format(dt),
-                            style: TextStyle(
-                              color: AppColors.textLight,
-                              fontSize: isMobile ? 10 : 12,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: isMobile ? 40 : 60,
-                      getTitlesWidget: (value, meta) {
-                        if (value == meta.max || value == meta.min) {
-                          return const SizedBox.shrink();
-                        }
-                        return Text(
-                          NumberFormat.compact().format(value),
-                          style: TextStyle(
-                            color: AppColors.textLight,
-                            fontSize: isMobile ? 10 : 12,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: data.asMap().entries.map((e) {
-                      return FlSpot(
-                        e.key.toDouble(),
-                        (e.value['total'] as num).toDouble(),
-                      );
-                    }).toList(),
-                    isCurved: true,
-                    color: AppColors.primary,
-                    barWidth: 4,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(show: !isMobile),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                    ),
-                  ),
-                ],
-                lineTouchData: LineTouchData(
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => AppColors.primary,
-                    getTooltipItems: (touchedSpots) {
-                      return touchedSpots.map((spot) {
-                        return LineTooltipItem(
-                          'Rs ${NumberFormat.decimalPattern().format(spot.y)}',
-                          const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        );
-                      }).toList();
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
