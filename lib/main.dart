@@ -12,6 +12,10 @@ import 'package:inventory_management_system/core/config/supabase_config.dart';
 
 // 🔥 TOP-LEVEL CALLBACK DISPATCHER FOR BACKGROUND TASKS
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:provider/provider.dart';
+import 'package:inventory_management_system/providers/locale_provider.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -78,7 +82,14 @@ void main() async {
   // 🔥 AWAIT DATABASE HERE
   final database = await DatabaseHelper.instance.database;
 
-  runApp(InventoryApp(database: database));
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LocaleProvider()),
+      ],
+      child: InventoryApp(database: database),
+    ),
+  );
 }
 
 class InventoryApp extends StatelessWidget {
@@ -88,10 +99,29 @@ class InventoryApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final localeProvider = Provider.of<LocaleProvider>(context);
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Inventory Management System',
       theme: AppTheme.lightTheme,
+      locale: localeProvider.locale,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: child!,
+        );
+      },
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('en'),
+        Locale('ur'),
+      ],
       initialRoute: AppRoutes.login,
       onGenerateRoute: (settings) =>
           AppRoutes.onGenerateRoute(settings, database),

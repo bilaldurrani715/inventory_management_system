@@ -23,7 +23,6 @@ class TransactionService {
     required List<TransactionCharge> charges,
     required double paidAmount,
     required DateTime paymentDate,
-    required bool isReservedSale,
     String? bank,
     String? account,
     String? ref,
@@ -35,8 +34,8 @@ class TransactionService {
         double chargesTotal = _round(charges.fold(0.0, (s, c) => s + c.amount));
         double grandTotal = _round(itemsTotal + chargesTotal);
 
-        final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
-        final saleStatus = isReservedSale ? 'RESERVED' : 'COMPLETED';
+        final saleMode = 'DIRECT';
+        final saleStatus = 'COMPLETED';
 
         final txId = await TransactionDao.createTransaction(
           db: txn,
@@ -81,35 +80,26 @@ class TransactionService {
               [item.baseQty, DateTime.now().toIso8601String(), item.productId],
             );
           } else {
-            // 🔥 NEW: If reserved, don't deduct stock or update products.stock column yet.
-            if (isReservedSale) {
-              await TransactionDao.reserveProductStock(
-                db: txn,
-                productId: item.productId,
-                quantity: item.baseQty,
-              );
-            } else {
-              if (batchId == null) {
-                throw Exception('Batch ID is required for direct sales');
-              }
-
-              // 🔥 ALWAYS deduct from physical stock (batches)
-              await StockBatchDao.deductFromBatch(
-                db: txn,
-                batchId: batchId,
-                quantityBaseUnit: item.baseQty,
-              );
-
-              // 🔥 PROMPT: Also update products.stock cached column
-              await txn.rawUpdate(
-                'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                [
-                  item.baseQty,
-                  DateTime.now().toIso8601String(),
-                  item.productId,
-                ],
-              );
+            if (batchId == null) {
+              throw Exception('Batch ID is required for direct sales');
             }
+
+            // 🔥 ALWAYS deduct from physical stock (batches)
+            await StockBatchDao.deductFromBatch(
+              db: txn,
+              batchId: batchId,
+              quantityBaseUnit: item.baseQty,
+            );
+
+            // 🔥 PROMPT: Also update products.stock cached column
+            await txn.rawUpdate(
+              'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [
+                item.baseQty,
+                DateTime.now().toIso8601String(),
+                item.productId,
+              ],
+            );
           }
 
           await TransactionDao.addItem(

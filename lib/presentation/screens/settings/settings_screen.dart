@@ -6,8 +6,9 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:provider/provider.dart';
+import 'package:inventory_management_system/providers/locale_provider.dart';
 import '../../../core/theme/app_colors.dart';
-
 /* ========================= SETTINGS SCREEN ========================= */
 
 class SettingsScreen extends StatefulWidget {
@@ -248,6 +249,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 const SizedBox(height: 24),
                                 _businessSection(),
                                 const SizedBox(height: 24),
+                                _languageSection(),
+                                const SizedBox(height: 24),
                                 _securitySection(),
                                 const SizedBox(height: 24),
                                 _dataSection(),
@@ -295,6 +298,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _languageSection() => _Section(
+    icon: Icons.language,
+    title: 'Language',
+    child: Consumer<LocaleProvider>(
+      builder: (context, localeProvider, child) {
+        return Row(
+          children: [
+            const Text(
+              'Select app language:',
+              style: TextStyle(color: Colors.black54),
+            ),
+            const Spacer(),
+            DropdownButton<String>(
+              value: localeProvider.locale?.languageCode ?? 'en',
+              items: const [
+                DropdownMenuItem(value: 'en', child: Text('English')),
+                DropdownMenuItem(value: 'ur', child: Text('اردو')),
+              ],
+              onChanged: (String? val) {
+                if (val != null) {
+                  localeProvider.setLocale(Locale(val));
+                }
+              },
+            ),
+          ],
+        );
+      },
     ),
   );
 

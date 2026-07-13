@@ -68,6 +68,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
         (_basicInfo!['received_qty'] as num?)?.toDouble() ?? 0.0;
     final double remainingQtyDb =
         (_basicInfo!['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+    final double purchaseRate =
+        (_basicInfo!['purchase_rate'] as num?)?.toDouble() ?? 0.0;
 
     double totalSold = 0;
     double totalRevenue = 0;
@@ -80,6 +82,10 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     final double calculatedRemaining = purchasedQty - totalSold;
     final bool isDiscrepancy =
         (calculatedRemaining - remainingQtyDb).abs() > 0.001;
+
+    final double totalCost = totalSold * purchaseRate;
+    final double totalProfit = totalRevenue - totalCost;
+    final double stockValue = calculatedRemaining * purchaseRate;
 
     return Scaffold(
       appBar: AppBar(
@@ -102,6 +108,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
               calculatedRemaining,
               isDiscrepancy,
               totalRevenue,
+              totalProfit,
+              stockValue,
             ),
           ],
         ),
@@ -218,6 +226,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 final qty = (sale['quantity'] as num?)?.toDouble() ?? 0;
                 final price = (sale['unit_price'] as num?)?.toDouble() ?? 0;
                 final total = (sale['total_price'] as num?)?.toDouble() ?? 0;
+                final double purchaseRate = (_basicInfo!['purchase_rate'] as num?)?.toDouble() ?? 0.0;
+                final double profit = total - (qty * purchaseRate);
 
                 return ListTile(
                   title: Row(
@@ -244,9 +254,21 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Text(
-                          'Qty: ${qty.toStringAsFixed(2)} @ Rs ${price.toStringAsFixed(2)}',
-                          overflow: TextOverflow.ellipsis,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Qty: ${qty.toStringAsFixed(2)} @ Rs ${price.toStringAsFixed(2)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              'Profit/Loss: Rs ${profit.toStringAsFixed(0)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: profit >= 0 ? Colors.green : Colors.red,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -270,6 +292,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     double calculatedRemaining,
     bool isDiscrepancy,
     double totalRevenue,
+    double totalProfit,
+    double stockValue,
   ) {
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -298,15 +322,45 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
               ),
               Text(
                 'Rs ${totalRevenue.toStringAsFixed(0)}',
-
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.green,
+                  color: Colors.black,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total Profit/Loss:',
+                style: TextStyle(fontWeight: FontWeight.w500),
+              ),
+              Text(
+                'Rs ${totalProfit.toStringAsFixed(0)}',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: totalProfit >= 0 ? Colors.green : Colors.red,
                 ),
               ),
             ],
           ),
           const Divider(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Stock Value:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                'Rs ${stockValue.toStringAsFixed(0)}',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

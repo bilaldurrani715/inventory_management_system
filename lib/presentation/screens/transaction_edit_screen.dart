@@ -75,6 +75,33 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     businessId = await UserDao.getActiveBusinessId();
     final tx = await TransactionDao.getTransactionWithItems(transactionId);
 
+    final userRole = await UserDao.getUserRole();
+    if (tx['edit_locked'] == 1 && userRole == 'SALESMAN') {
+      if (mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => AlertDialog(
+            title: const Text('Transaction Locked'),
+            content: const Text(
+              'This transaction has already been updated once. '
+              'Please contact your Admin if further changes are required.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.pop(context);
+                },
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+
     txType = tx['type'];
     saleMode = tx['sale_mode'];
     saleStatus = tx['sale_status'];
@@ -279,17 +306,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         }
 
         if (txType == 'sale' && e.batchId == null) {
-          // 🔥 NEW FLOW: Robust check for reserved sales.
-          // Case-insensitive and handles nulls safely.
-          final String currentMode = saleMode?.toUpperCase() ?? '';
-          final String currentStatus = saleStatus?.toUpperCase() ?? '';
-
-          final bool isReserved =
-              currentMode == 'RESERVED' || currentStatus == 'RESERVED';
-
-          if (!isReserved) {
-            throw Exception('Batch must be selected for sale');
-          }
+          throw Exception('Batch must be selected for sale');
         }
 
         double dbQty = qty;
@@ -763,9 +780,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
           const SizedBox(height: 12),
 
-          /// SUPPLIER & BATCH (SALE ONLY - Hide if Reserved New Flow)
-          if (txType == 'sale' &&
-              !(saleMode == 'RESERVED' && saleStatus != 'COMPLETED')) ...[
+          /// SUPPLIER & BATCH
+          if (txType == 'sale' && row.suppliers.isNotEmpty) ...[
             AppDropdown<int>(
               value: row.suppliers.any((s) => s['id'] == row.supplierId)
                   ? row.supplierId

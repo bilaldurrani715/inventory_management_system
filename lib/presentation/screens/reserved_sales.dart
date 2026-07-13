@@ -11,6 +11,8 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/presentation/screens/completed_reserved_sales_screen.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
+
 /* =========================
  * BREAKPOINT
  * ========================= */
@@ -32,6 +34,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
   List<Map<String, dynamic>> reservedSales = [];
   bool loading = true;
   bool releasing = false;
+  String _userRole = 'SUPER_ADMIN';
 
   @override
   void initState() {
@@ -80,6 +83,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
    * ========================= */
 
   Future<void> _loadReservedSales() async {
+    _userRole = await UserDao.getUserRole();
     setState(() => loading = true);
 
     final db = await DatabaseHelper.instance.database;
@@ -659,15 +663,16 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                                       ),
                                                     const SizedBox(height: 6),
 
-                                                    AppButton(
-                                                      text: 'Delete',
-                                                      variant:
-                                                          AppButtonVariant.text,
-                                                      onPressed: () =>
-                                                          _deleteSale(
-                                                            sale['id'] as int,
-                                                          ),
-                                                    ),
+                                                    if (_userRole != 'SALESMAN')
+                                                      AppButton(
+                                                        text: 'Delete',
+                                                        variant:
+                                                            AppButtonVariant.text,
+                                                        onPressed: () =>
+                                                            _deleteSale(
+                                                              sale['id'] as int,
+                                                            ),
+                                                      ),
                                                   ],
                                                 ),
                                               ],

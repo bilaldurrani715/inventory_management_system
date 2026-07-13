@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:flutter/services.dart';
 class AppTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String label;
@@ -11,6 +11,7 @@ class AppTextField extends StatelessWidget {
   final Widget? prefixIcon;
   final bool enabled;
   final String? helperText;
+  final FormFieldValidator<String>? validator;
 
   const AppTextField({
     super.key,
@@ -24,6 +25,7 @@ class AppTextField extends StatelessWidget {
     this.enabled = true,
     this.prefixIcon,
     this.helperText,
+    this.validator,
   });
 
   @override
@@ -32,13 +34,18 @@ class AppTextField extends StatelessWidget {
       controller: controller,
       initialValue: controller == null ? initialValue : null,
       keyboardType: keyboardType,
+      inputFormatters: keyboardType == TextInputType.number 
+          ? [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))]
+          : null,
       obscureText: obscureText,
       onChanged: onChanged,
       enabled: enabled,
+      validator: validator,
       decoration: InputDecoration(
         prefixIcon: prefixIcon,
         labelText: label,
         suffixIcon: suffixIcon,
+        helperText: helperText,
       ),
     );
   }

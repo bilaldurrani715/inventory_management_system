@@ -5,6 +5,7 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:uuid/uuid.dart';
 
 enum AuthMode {
@@ -148,7 +149,10 @@ class _LoginScreenState extends State<LoginScreen> {
         await db.insert('users', {
           'id': 1,
           'phone': '0000000000',
+          'email': user.email,
           'name': 'Admin',
+          'role': 'SUPER_ADMIN',
+          'assigned_business_id': null,
           'created_at': now,
           'uuid': user.id, // Map Supabase user ID here
           'updated_at': now,
@@ -170,10 +174,138 @@ class _LoginScreenState extends State<LoginScreen> {
       } else if (mode == AuthMode.restore) {
         setState(() => isSyncing = true);
         await UserDao.clearActiveBusinessId();
+
+        final user = Supabase.instance.client.auth.currentUser!;
+        String? phone;
+
+        try {
+          // Check if profile is already linked on the cloud (e.g. Super Admin or pre-linked staff)
+          final remoteMatches = await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq('uuid', user.id);
+
+          if (remoteMatches.isNotEmpty) {
+            // Already linked! Bypass prompt and use the linked phone number
+            phone = remoteMatches.first['phone'] as String?;
+          } else {
+            // Not linked yet (e.g., new employee on first restore). Prompt for phone number to link.
+            setState(() => isSyncing = false); // Hide loader while showing dialog
+            phone = await _showPhonePromptDialog();
+            setState(() => isSyncing = true); // Show loader again
+
+            if (phone == null || phone.isEmpty) return;
+
+            // Verify and link on cloud
+            final phoneMatches = await Supabase.instance.client
+                .from('users')
+                .select()
+                .eq('phone', phone);
+
+            if (phoneMatches.isEmpty) {
+              throw 'No profile found with phone number: $phone';
+            }
+
+            // 🔥 IMPORTANT: Before updating the primary key (uuid), check if another row
+            // already has this auth UUID (e.g., from a previous failed restore attempt).
+            // If so, delete that stale orphan row first to prevent a duplicate key error.
+            final existingWithAuthUuid = await Supabase.instance.client
+                .from('users')
+                .select('uuid, phone')
+                .eq('uuid', user.id);
+
+            if (existingWithAuthUuid.isNotEmpty) {
+              final existingPhone = existingWithAuthUuid.first['phone'] as String?;
+              // Only delete if it's a DIFFERENT record (not the one we want to link)
+              if (existingPhone != phone) {
+                await Supabase.instance.client
+                    .from('users')
+                    .delete()
+                    .eq('uuid', user.id);
+              }
+              // If it's the same phone, the UUID is already correct — skip update.
+            }
+
+            // Only update if the uuid is not already set to the auth user's ID
+            if (existingWithAuthUuid.isEmpty ||
+                existingWithAuthUuid.first['phone'] != phone) {
+              await Supabase.instance.client
+                  .from('users')
+                  .update({'uuid': user.id})
+                  .eq('phone', phone);
+            }
+          }
+        } catch (e) {
+          AppLogger.e('Failed to pre-link user UUID on cloud: $e');
+          rethrow;
+        }
+
         // Wipe local tables
         await DatabaseHelper.instance.clearLocalDataExceptSettings();
         // Since RLS is enabled, this will ONLY pull the authenticated user's data!
         await CloudSyncService().pullChanges(forceFullDownload: true);
+
+        // Auto-link profile matching by phone
+        final db = await DatabaseHelper.instance.database;
+        if (phone != null && phone.isNotEmpty) {
+          final res = await db.query('users', where: 'phone = ?', whereArgs: [phone], limit: 1);
+          if (res.isNotEmpty) {
+            final matchedUser = res.first;
+            await DatabaseHelper.instance.updateSync(
+              'users',
+              {'uuid': user.id},
+              where: 'id = ?',
+              whereArgs: [matchedUser['id']],
+              executor: db,
+            );
+
+            // 🔥 KEY FIX: assigned_business_id is a raw integer from the Super Admin's device
+            // and is meaningless after a fresh restore. Instead, resolve via the stable UUID.
+            final assignedUuid = matchedUser['assigned_business_uuid'] as String?;
+            if (assignedUuid != null && assignedUuid.isNotEmpty) {
+              final bizRes = await db.query(
+                'businesses',
+                columns: ['id'],
+                where: 'uuid = ?',
+                whereArgs: [assignedUuid],
+                limit: 1,
+              );
+              if (bizRes.isNotEmpty) {
+                await UserDao.setActiveBusinessId(bizRes.first['id'] as int);
+              }
+            } else {
+              // Fallback: try to use assigned_business_id directly (same-device restore)
+              final assignedId = matchedUser['assigned_business_id'] as int?;
+              if (assignedId != null) {
+                await UserDao.setActiveBusinessId(assignedId);
+              }
+            }
+          }
+        } else {
+          // Fallback: search profile by uuid
+          final res = await db.query('users', where: 'uuid = ?', whereArgs: [user.id], limit: 1);
+          if (res.isNotEmpty) {
+            final matchedUser = res.first;
+            final assignedUuid = matchedUser['assigned_business_uuid'] as String?;
+            if (assignedUuid != null && assignedUuid.isNotEmpty) {
+              final bizRes = await db.query(
+                'businesses',
+                columns: ['id'],
+                where: 'uuid = ?',
+                whereArgs: [assignedUuid],
+                limit: 1,
+              );
+              if (bizRes.isNotEmpty) {
+                await UserDao.setActiveBusinessId(bizRes.first['id'] as int);
+              }
+            } else {
+              final assignedId = matchedUser['assigned_business_id'] as int?;
+              if (assignedId != null) {
+                await UserDao.setActiveBusinessId(assignedId);
+              }
+            }
+          }
+        }
 
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
@@ -190,6 +322,48 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => isSyncing = false);
     }
+  }
+
+  Future<String?> _showPhonePromptDialog() async {
+    final phoneCtrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Verify Phone Number'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Please enter the phone number assigned to your account by the administrator to restore your data.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: phoneCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Phone Number',
+                hintText: 'e.g. 03001234567',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.phone,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, null),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context, phoneCtrl.text.trim());
+            },
+            child: const Text('Verify & Restore'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _getTitle() {

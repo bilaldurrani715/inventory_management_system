@@ -61,24 +61,52 @@ class ExpenseScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'Daily Overview',
+                              'Overview',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: Colors.grey,
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: vm.selectedDate,
-                                  firstDate: DateTime(2020),
-                                  lastDate: DateTime.now(),
-                                );
-                                if (picked != null) vm.changeDate(picked);
-                              },
-                              icon: const Icon(Icons.calendar_today, size: 16),
-                              label: Text(_formatDate(vm.selectedDate)),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.grey.shade300),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: vm.selectedFilter,
+                                  icon: const Icon(Icons.calendar_today, size: 16),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
+                                  onChanged: (String? newValue) async {
+                                    if (newValue != null) {
+                                      if (newValue == 'Custom') {
+                                        final picked = await showDateRangePicker(
+                                          context: context,
+                                          firstDate: DateTime(2020),
+                                          lastDate: DateTime.now(),
+                                        );
+                                        if (picked != null) {
+                                          vm.applyFilter('Custom', customStart: picked.start, customEnd: picked.end);
+                                        }
+                                      } else {
+                                        vm.applyFilter(newValue);
+                                      }
+                                    }
+                                  },
+                                  items: <String>['All Time', 'Today', 'This Week', 'This Month', 'Custom']
+                                      .map<DropdownMenuItem<String>>((String value) {
+                                    return DropdownMenuItem<String>(
+                                      value: value,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(right: 8.0),
+                                        child: Text(value),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -97,7 +125,7 @@ class ExpenseScreen extends StatelessWidget {
                                     child: vm.expenses.isEmpty
                                         ? Center(
                                             child: Text(
-                                              'No expenses for this date',
+                                              'No expenses for this period',
                                               style: Theme.of(
                                                 context,
                                               ).textTheme.bodyMedium,
@@ -161,19 +189,46 @@ class _Header extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text('Expenses', style: Theme.of(context).textTheme.headlineSmall),
-          AppButton(
-            text: 'Select Date',
-            icon: Icons.calendar_today,
-            variant: AppButtonVariant.text,
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: vm.selectedDate,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-              );
-              if (picked != null) vm.changeDate(picked);
-            },
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: vm.selectedFilter,
+                icon: const Icon(Icons.calendar_today, size: 16),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
+                onChanged: (String? newValue) async {
+                  if (newValue != null) {
+                    if (newValue == 'Custom') {
+                      final picked = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null) {
+                        vm.applyFilter('Custom', customStart: picked.start, customEnd: picked.end);
+                      }
+                    } else {
+                      vm.applyFilter(newValue);
+                    }
+                  }
+                },
+                items: <String>['All Time', 'Today', 'This Week', 'This Month', 'Custom']
+                    .map<DropdownMenuItem<String>>((String value) {
+                  return DropdownMenuItem<String>(
+                    value: value,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: Text(value),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
           ),
         ],
       ),

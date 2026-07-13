@@ -23,6 +23,8 @@ import 'package:inventory_management_system/presentation/screens/transaction_edi
 import 'package:inventory_management_system/presentation/screens/transactions/transaction_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/batch_audit_screen.dart';
 import 'package:inventory_management_system/presentation/screens/settings/business_settings_screen.dart';
+import 'package:inventory_management_system/presentation/screens/settings/staff_screen.dart';
+import 'package:inventory_management_system/presentation/screens/quotation/quotation_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 class AppRoutes {
@@ -51,7 +53,8 @@ class AppRoutes {
   static const partyStatementReport = '/party-statement-screen';
   static const batchAudit = '/batch-audit';
   static const businessSettings = '/business-settings';
-
+  static const staff = '/staff';
+  static const quotation = '/quotation';
   // ==========================
   // MODERN CUSTOM TRANSITION
   // ==========================
@@ -141,6 +144,9 @@ class AppRoutes {
       case partyStatementReport:
         page = const PartyStatementScreen();
         break;
+      case quotation:
+        page = const QuotationScreen();
+        break;
 
       // Routes with providers/args
       case expenses:
@@ -160,6 +166,9 @@ class AppRoutes {
         page = BusinessSettingsScreen(
           businessId: args['businessId'] ?? 1,
         );
+        break;
+      case staff:
+        page = const StaffScreen();
         break;
       default:
         page = const LoginScreen(); // Fallback

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
+import 'package:inventory_management_system/services/pdf_service.dart';
 
 class BusinessSettingsScreen extends StatefulWidget {
   final int businessId;
@@ -49,6 +50,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
       if (_template == 'classic') _template = 'Standard';
       if (_template == 'modern') _template = 'Modern';
       if (_template == 'thermal_80mm') _template = 'Thermal 80mm';
+      if (_template == 'najid_urdu') _template = 'Najid Urdu';
       _taxEnabled = (settings['tax_enabled'] ?? 0) == 1;
       _taxPercentage = (settings['tax_percentage'] ?? 0.0) as double;
       _showCustomDetails = (settings['show_custom_details'] ?? 1) == 1;
@@ -215,10 +217,147 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             DropdownMenuItem(value: 'Modern', child: Text('Modern (Colored & Stylish)')),
             DropdownMenuItem(value: 'Minimal', child: Text('Minimal (Clean & Simple)')),
             DropdownMenuItem(value: 'Thermal 80mm', child: Text('Thermal 80mm (POS)')),
+            DropdownMenuItem(value: 'Najid Urdu', child: Text('Najid Urdu (Custom RTL)')),
           ],
           onChanged: (val) => setState(() => _template = val!),
           decoration: const InputDecoration(labelText: 'Invoice Template', border: OutlineInputBorder()),
         ),
+        const SizedBox(height: 16),
+        if (_template == 'Standard')
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Standard Template'),
+              onPressed: () {
+                PdfService.generateStandardInvoicePdf(
+                  party: {'name': 'John Doe'},
+                  invoice: {
+                    'bill_no': 'TEST-001',
+                    'total': 1500,
+                  },
+                  items: [
+                    {'quantity': 2, 'product_name': 'Computer Chair', 'price': 500},
+                    {'quantity': 1, 'product_name': 'Office Table', 'price': 500},
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                  },
+                );
+              },
+            ),
+          ),
+        if (_template == 'Modern')
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Modern Template'),
+              onPressed: () {
+                PdfService.generateModernInvoicePdf(
+                  party: {'name': 'John Doe'},
+                  invoice: {
+                    'bill_no': 'TEST-001',
+                    'total': 1500,
+                  },
+                  items: [
+                    {'quantity': 2, 'product_name': 'Computer Chair', 'price': 500},
+                    {'quantity': 1, 'product_name': 'Office Table', 'price': 500},
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                  },
+                );
+              },
+            ),
+          ),
+        if (_template == 'Minimal')
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Minimal Template'),
+              onPressed: () {
+                PdfService.generateMinimalInvoicePdf(
+                  party: {'name': 'John Doe'},
+                  invoice: {
+                    'bill_no': 'TEST-001',
+                    'total': 1500,
+                  },
+                  items: [
+                    {'quantity': 2, 'product_name': 'Computer Chair', 'price': 500},
+                    {'quantity': 1, 'product_name': 'Office Table', 'price': 500},
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                  },
+                );
+              },
+            ),
+          ),
+        if (_template == 'Najid Urdu')
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Najid Urdu Template'),
+              onPressed: () {
+                PdfService.generateNajidInvoicePdf(
+                  party: {'name': 'John Doe'},
+                  invoice: {
+                    'bill_no': 'TEST-001',
+                    'total': 1500,
+                    'received': 1000,
+                    'balance': 500,
+                  },
+                  items: [
+                    {'quantity': 2, 'product_name': 'Computer Chair', 'price': 500},
+                    {'quantity': 1, 'product_name': 'Office Table', 'price': 500},
+                  ],
+                  share: true,
+                );
+              },
+            ),
+          ),
+        if (_template == 'Thermal 80mm')
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Thermal 80mm Template'),
+              onPressed: () {
+                PdfService.generateThermalInvoicePdf(
+                  party: {'name': 'John Doe'},
+                  invoice: {
+                    'bill_no': 'TEST-001',
+                    'total': 1500,
+                    'received': 1000,
+                    'balance': 500,
+                  },
+                  items: [
+                    {'quantity': 2, 'product_name': 'Computer Chair', 'price': 500},
+                    {'quantity': 1, 'product_name': 'Office Table', 'price': 500},
+                  ],
+                  share: true,
+                );
+              },
+            ),
+          ),
         const SizedBox(height: 32),
         const Text('Regional & Tax', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),

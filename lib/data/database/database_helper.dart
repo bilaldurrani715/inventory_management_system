@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 19;
+  static const int _dbVersion = 21;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -60,8 +60,22 @@ class DatabaseHelper {
    * SYNC HELPERS
    * ========================================================= */
 
+  Future<void> forceSyncAll() async {
+    final db = await database;
+    final tables = [
+      'businesses', 'business_settings', 'business_features', 'users', 'parties',
+      'products', 'product_custom_fields', 'product_custom_values', 'accounts',
+      'transactions', 'stock_batches', 'transaction_items', 'stock_transactions',
+      'payment_details', 'cash_entries', 'journal_entries', 'journal_lines',
+      'expenses', 'direct_sales', 'transaction_charges', 'product_units', 'cash_ledger'
+    ];
+    for (var table in tables) {
+      await db.update(table, {'is_synced': 0});
+    }
+  }
+
   static double _roundValue(double value) =>
-      double.parse(value.toStringAsFixed(4));
+      double.parse(value.toStringAsFixed(2));
 
   Future<int> insertSync(
     String table,
@@ -232,8 +246,11 @@ class DatabaseHelper {
       CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         phone TEXT,
+        email TEXT,
         name TEXT,
         created_at TEXT,
+        role TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN',
+        assigned_business_id INTEGER,
         $_syncColumns
       )
     ''');
@@ -307,6 +324,7 @@ class DatabaseHelper {
         business_id INTEGER,
         name TEXT NOT NULL,
         phone TEXT,
+        address TEXT,
         type TEXT CHECK(type IN ('customer','supplier')),
         balance REAL NOT NULL DEFAULT 0,
         $_syncColumns
@@ -340,6 +358,7 @@ class DatabaseHelper {
         sale_status TEXT CHECK(sale_status IN ('RESERVED','COMPLETED')) DEFAULT 'COMPLETED',
         release_date TEXT,
         transaction_date TEXT,
+        edit_locked INTEGER DEFAULT 0,
         $_syncColumns
       )
     ''');
@@ -403,6 +422,7 @@ class DatabaseHelper {
         payment_date TEXT,
         created_at TEXT,
         source TEXT DEFAULT 'bill',
+        edit_locked INTEGER DEFAULT 0,
         $_syncColumns
       )
     ''');
@@ -833,30 +853,6 @@ class DatabaseHelper {
     }
 
     
-    if (oldVersion < 15) {
-      await _addColumnIfMissing(db, 'transactions', 'discount', 'REAL DEFAULT 0');
-      await _addColumnIfMissing(db, 'transaction_items', 'discount', 'REAL DEFAULT 0');
-    }
-    
-    if (oldVersion < 16) {
-      await _addColumnIfMissing(db, 'business_settings', 'secret_password', 'TEXT');
-    }
-    
-    if (oldVersion < 17) {
-      await _addColumnIfMissing(db, 'business_settings', 'invoice_template', "TEXT DEFAULT 'Standard'");
-      await _addColumnIfMissing(db, 'business_settings', 'currency', "TEXT DEFAULT 'PKR'");
-      await _addColumnIfMissing(db, 'business_settings', 'tax_enabled', 'INTEGER DEFAULT 0');
-      await _addColumnIfMissing(db, 'business_settings', 'tax_percentage', 'REAL DEFAULT 0.0');
-    }
-
-    if (oldVersion < 18) {
-      await db.execute('ALTER TABLE parties ADD COLUMN address TEXT');
-    }
-
-    if (oldVersion < 19) {
-      await _addColumnIfMissing(db, 'business_settings', 'show_custom_details', 'INTEGER DEFAULT 1');
-    }
-
     if (oldVersion < 11) {
       // 🚀 Rename pin to password in app_settings
       await _addColumnIfMissing(db, 'app_settings', 'password', 'TEXT');
@@ -872,6 +868,51 @@ class DatabaseHelper {
       await _addColumnIfMissing(db, 'transactions', 'transaction_date', 'TEXT');
     }
 
+    if (oldVersion < 13) {
+      final tablesToAdd = [
+        'expenses',
+        'cash_ledger',
+        'direct_sales',
+        'stock_batches',
+        'cash_entries',
+        'payment_details',
+        'transaction_charges',
+        'stock_transactions',
+      ];
+      for (final table in tablesToAdd) {
+        await _addColumnIfMissing(db, table, 'business_id', 'INTEGER');
+      }
+
+      // Default standalone tables to business 1
+      await db.execute(
+          'UPDATE expenses SET business_id = 1 WHERE business_id IS NULL');
+      await db.execute(
+          'UPDATE cash_ledger SET business_id = 1 WHERE business_id IS NULL');
+      await db.execute(
+          'UPDATE direct_sales SET business_id = 1 WHERE business_id IS NULL');
+
+      // Link stock_batches to business via supplier
+      await db.execute('''
+        UPDATE stock_batches 
+        SET business_id = (SELECT business_id FROM parties WHERE parties.id = stock_batches.supplier_id)
+        WHERE business_id IS NULL
+      ''');
+
+      // Link transaction-related tables to business via transactions
+      final txTables = [
+        'cash_entries',
+        'payment_details',
+        'transaction_charges',
+        'stock_transactions',
+      ];
+      for (final table in txTables) {
+        await db.execute('''
+          UPDATE $table 
+          SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = $table.transaction_id)
+          WHERE business_id IS NULL AND transaction_id IS NOT NULL
+        ''');
+      }
+    }
 
     if (oldVersion < 14) {
       await db.execute('''
@@ -939,52 +980,42 @@ class DatabaseHelper {
       ''');
     }
 
-    if (oldVersion < 13) {
-      final tablesToAdd = [
-        'expenses',
-        'cash_ledger',
-        'direct_sales',
-        'stock_batches',
-        'cash_entries',
-        'payment_details',
-        'transaction_charges',
-        'stock_transactions',
-      ];
-      for (final table in tablesToAdd) {
-        await _addColumnIfMissing(db, table, 'business_id', 'INTEGER');
-      }
-
-      // Default standalone tables to business 1
-      await db.execute(
-          'UPDATE expenses SET business_id = 1 WHERE business_id IS NULL');
-      await db.execute(
-          'UPDATE cash_ledger SET business_id = 1 WHERE business_id IS NULL');
-      await db.execute(
-          'UPDATE direct_sales SET business_id = 1 WHERE business_id IS NULL');
-
-      // Link stock_batches to business via supplier
-      await db.execute('''
-        UPDATE stock_batches 
-        SET business_id = (SELECT business_id FROM parties WHERE parties.id = stock_batches.supplier_id)
-        WHERE business_id IS NULL
-      ''');
-
-      // Link transaction-related tables to business via transactions
-      final txTables = [
-        'cash_entries',
-        'payment_details',
-        'transaction_charges',
-        'stock_transactions',
-      ];
-      for (final table in txTables) {
-        await db.execute('''
-          UPDATE $table 
-          SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = $table.transaction_id)
-          WHERE business_id IS NULL AND transaction_id IS NOT NULL
-        ''');
-      }
+    if (oldVersion < 15) {
+      await _addColumnIfMissing(db, 'transactions', 'discount', 'REAL DEFAULT 0');
+      await _addColumnIfMissing(db, 'transaction_items', 'discount', 'REAL DEFAULT 0');
     }
-  }
+    
+    if (oldVersion < 16) {
+      await _addColumnIfMissing(db, 'business_settings', 'secret_password', 'TEXT');
+    }
+    
+    if (oldVersion < 17) {
+      await _addColumnIfMissing(db, 'business_settings', 'invoice_template', "TEXT DEFAULT 'Standard'");
+      await _addColumnIfMissing(db, 'business_settings', 'currency', "TEXT DEFAULT 'PKR'");
+      await _addColumnIfMissing(db, 'business_settings', 'tax_enabled', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'business_settings', 'tax_percentage', 'REAL DEFAULT 0.0');
+    }
+
+    if (oldVersion < 18) {
+      await db.execute('ALTER TABLE parties ADD COLUMN address TEXT');
+    }
+
+    if (oldVersion < 19) {
+      await _addColumnIfMissing(db, 'business_settings', 'show_custom_details', 'INTEGER DEFAULT 1');
+    }
+
+    if (oldVersion < 20) {
+      await _addColumnIfMissing(db, 'users', 'role', "TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN'");
+      await _addColumnIfMissing(db, 'users', 'assigned_business_id', 'INTEGER');
+      await _addColumnIfMissing(db, 'users', 'email', 'TEXT');
+      await _addColumnIfMissing(db, 'transactions', 'edit_locked', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'payment_details', 'edit_locked', 'INTEGER DEFAULT 0');
+    }
+
+    if (oldVersion < 21) {
+      await _addColumnIfMissing(db, 'parties', 'address', 'TEXT');
+    }
+    }
 
   Future<void> _addColumnIfMissing(
     Database db,

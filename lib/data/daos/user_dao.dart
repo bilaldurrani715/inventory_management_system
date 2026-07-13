@@ -199,6 +199,66 @@ class UserDao {
     }
   }
 
+  // ---------------------------------------------------------
+  // ROLE & SECURITY LOGIC
+  // ---------------------------------------------------------
+
+  static Future<Map<String, dynamic>?> getActiveUserRow() async {
+    final db = await DatabaseHelper.instance.database;
+    final currentUuid = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUuid != null) {
+      final res = await db.query(
+        'users',
+        where: 'uuid = ?',
+        whereArgs: [currentUuid],
+        limit: 1,
+      );
+      if (res.isNotEmpty) return res.first;
+    }
+    // Fallback if not logged in or sync hasn't run yet
+    final res = await db.query('users', limit: 1);
+    if (res.isNotEmpty) return res.first;
+    return null;
+  }
+
+  // 💡 TOGGLE THIS BOOLEAN TO ENABLE/DISABLE ROLE-BASED ACCESS
+  static const bool enableRoleBasedAccess = false;
+
+  static Future<String> getUserRole() async {
+    if (!enableRoleBasedAccess) {
+      return 'SUPER_ADMIN'; // Grant full access to everyone when disabled
+    }
+
+    final user = await getActiveUserRow();
+    if (user != null) {
+      return user['role'] as String? ?? 'SUPER_ADMIN';
+    }
+    return 'SUPER_ADMIN';
+  }
+
+  static Future<int?> getAssignedBusinessId() async {
+    final user = await getActiveUserRow();
+    if (user != null) {
+      return user['assigned_business_id'] as int?;
+    }
+    return null;
+  }
+
+  static Future<bool> isSuperAdmin() async {
+    final role = await getUserRole();
+    return role == 'SUPER_ADMIN';
+  }
+
+  static Future<bool> isBranchAdmin() async {
+    final role = await getUserRole();
+    return role == 'BRANCH_ADMIN';
+  }
+
+  static Future<bool> isSalesman() async {
+    final role = await getUserRole();
+    return role == 'SALESMAN';
+  }
+
   static Future<void> logout() async {
     await _storage.delete(key: _passwordKey);
     await _storage.delete(key: _oldPinKey);

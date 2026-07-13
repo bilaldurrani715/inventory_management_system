@@ -60,6 +60,9 @@ dependencies:
   sqflite: ^2.3.0 # added for mobile sqflite DB support
   logger: ^2.7.0
   url_launcher: ^6.3.2
+  shared_preferences: ^2.5.5
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -83,7 +86,7 @@ flutter_launcher_icons:
 
 # The following section is specific to Flutter packages.
 flutter:
-
+  generate: true
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
@@ -94,6 +97,7 @@ flutter:
     - assets/logo/
     - assets/app_logo/
     - assets/fonts/
+    - assets/fonts/Noto_Nastaliq_Urdu/
   #   - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see

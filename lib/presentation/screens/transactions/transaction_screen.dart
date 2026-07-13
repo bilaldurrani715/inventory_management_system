@@ -55,7 +55,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
   List<Map<String, dynamic>> products = [];
   final List<_ItemRow> items = [_ItemRow()];
 
-  bool isReservedSale = false;
   bool _isSaving = false;
 
   @override
@@ -468,7 +467,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           return;
         }
 
-        if (flow == CashFlow.cashIn && i.batchId == null && !isReservedSale) {
+        if (flow == CashFlow.cashIn && i.batchId == null) {
           _msg('Select batch for all products');
           return;
         }
@@ -527,7 +526,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
         items: inputs,
         paidAmount: paidAmount,
         paymentDate: paymentDate,
-        isReservedSale: isReservedSale,
         bank: bankCtrl.text.trim().isEmpty ? null : bankCtrl.text.trim(),
         account: accountCtrl.text.trim().isEmpty
             ? null
@@ -537,11 +535,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
       if (!mounted) return;
 
-      _msg(
-        isReservedSale
-            ? 'Sale reserved successfully'
-            : 'Transaction saved successfully',
-      );
+      _msg('Transaction saved successfully');
 
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     } catch (e) {
@@ -675,17 +669,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
                       _partySelector(),
                       const SizedBox(height: 16),
-                      if (flow == CashFlow.cashIn)
-                        SwitchListTile(
-                          title: const Text('Reserve product (deliver later)'),
-                          subtitle: const Text(
-                            'Products will be recorded as reserved. Stock won\'t be locked or deducted until you release it later.',
-                          ),
-                          value: isReservedSale,
-                          onChanged: (v) => setState(() => isReservedSale = v),
-                        ),
-
                       const SizedBox(height: 16),
+
                       // if (flow == CashFlow.cashIn)
                       AppTextField(
                         controller: billNoCtrl,
@@ -929,9 +914,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// SUPPLIER SELECT (SALE ONLY)
           /// =========================
-          if (flow == CashFlow.cashIn &&
-              row.suppliers.isNotEmpty &&
-              !isReservedSale)
+          if (flow == CashFlow.cashIn && row.suppliers.isNotEmpty)
             AppDropdown<int>(
               value: row.supplierId,
               label: 'Supplier',
@@ -963,9 +946,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// BATCH SELECT
           /// =========================
-          if (flow == CashFlow.cashIn &&
-              row.batches.isNotEmpty &&
-              !isReservedSale)
+          if (flow == CashFlow.cashIn && row.batches.isNotEmpty)
             AppDropdown<int>(
               value: row.batchId,
               label: 'Batch / Container',

@@ -22,8 +22,10 @@ class CloudSyncService {
   ); // 🔥 Notifies UI to refresh
 
   static const List<String> _syncTables = [
-    'users',
     'businesses',
+    'business_settings',
+    'business_features',
+    'users',
     'parties',
     'products',
     'product_custom_fields',
@@ -46,8 +48,8 @@ class CloudSyncService {
     'devices',
   ];
 
-  /// Mapping of Local ID columns to Parent Tables for UUID resolution during sync
   static const Map<String, Map<String, String>> _tableRelations = {
+    'users': {'assigned_business_id': 'businesses'},
     'parties': {'business_id': 'businesses'},
     'products': {'business_id': 'businesses'},
     'product_custom_fields': {'business_id': 'businesses'},
@@ -57,6 +59,7 @@ class CloudSyncService {
     },
     'accounts': {'business_id': 'businesses'},
     'stock_batches': {
+      'business_id': 'businesses',
       'product_id': 'products',
       'supplier_id': 'parties',
       'source_transaction_id': 'transactions',
@@ -68,11 +71,16 @@ class CloudSyncService {
       'batch_id': 'stock_batches',
     },
     'stock_transactions': {
+      'business_id': 'businesses',
       'product_id': 'products',
       'transaction_id': 'transactions',
     },
-    'payment_details': {'transaction_id': 'transactions'},
+    'payment_details': {
+      'business_id': 'businesses',
+      'transaction_id': 'transactions',
+    },
     'cash_entries': {
+      'business_id': 'businesses',
       'transaction_id': 'transactions',
       'payment_detail_id': 'payment_details',
     },
@@ -82,6 +90,7 @@ class CloudSyncService {
       'account_id': 'accounts',
     },
     'direct_sales': {
+      'business_id': 'businesses',
       'supplier_id': 'parties',
       'customer_id': 'parties',
       'product_id': 'products',
@@ -89,8 +98,12 @@ class CloudSyncService {
     'transaction_charges': {'transaction_id': 'transactions'},
     'product_units': {'product_id': 'products'},
     'cash_ledger': {
+      'business_id': 'businesses',
       'ref_id': 'transactions',
-    }, // Assuming ref_id is transaction_id for cash_ledger sync
+    },
+    'expenses': {'business_id': 'businesses'},
+    'business_settings': {'business_id': 'businesses'},
+    'business_features': {'business_id': 'businesses'},
   };
 
   /// Push local changes to Supabase
@@ -98,6 +111,28 @@ class CloudSyncService {
     Function(String table, int progress, int total, int syncedCount)?
     onProgress,
   }) async {
+    // 🛡️ GUARD: Verify we have a valid auth session before pushing.
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      throw Exception(
+        'Cloud sync failed: No active login session. Please log out and log back in.',
+      );
+    }
+
+    final expiresAt = session.expiresAt;
+    if (expiresAt != null) {
+      final expiryTime = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
+      if (expiryTime.isBefore(DateTime.now())) {
+        try {
+          await _supabase.auth.refreshSession();
+        } catch (e) {
+          throw Exception(
+            'Cloud sync failed: Your session has expired and could not be refreshed. Please log out and log back in.',
+          );
+        }
+      }
+    }
+
     final db = await DatabaseHelper.instance.database;
     int totalSynced = 0;
 
@@ -151,6 +186,8 @@ class CloudSyncService {
                   data[uuidCol] = parentRes.first['uuid'];
                 }
               }
+              // 🚀 Remove the local integer ID column so we don't send it to Supabase
+              data.remove(idCol);
             }
           }
 
@@ -202,6 +239,32 @@ class CloudSyncService {
     Function(String table, int progress, int total, int syncedCount)?
     onProgress,
   }) async {
+    // 🛡️ GUARD: Verify we have a valid auth session before pulling.
+    // Without a valid session, RLS blocks all data, causing parent tables to
+    // return 0 rows and cascading "missing parent" errors for every child table.
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      throw Exception(
+        'Cloud sync failed: No active login session. Please log out and log back in.',
+      );
+    }
+
+    // Check if the token is expired
+    final expiresAt = session.expiresAt;
+    if (expiresAt != null) {
+      final expiryTime = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
+      if (expiryTime.isBefore(DateTime.now())) {
+        // Try to refresh the session
+        try {
+          await _supabase.auth.refreshSession();
+        } catch (e) {
+          throw Exception(
+            'Cloud sync failed: Your session has expired and could not be refreshed. Please log out and log back in.',
+          );
+        }
+      }
+    }
+
     final db = await DatabaseHelper.instance.database;
     int totalSynced = 0;
 
@@ -317,9 +380,18 @@ class CloudSyncService {
                       }
                     }
                   }
-                } else {
-                  // If remote didn't provide a UUID, we must NOT use the remote numeric ID
-                  data[idCol] = null;
+                }
+
+                // Check if mapping failed for a required NOT NULL column
+                final bool isNotNullColumn = (table == 'stock_batches' && idCol == 'product_id') ||
+                                             (table == 'transaction_items' && (idCol == 'transaction_id' || idCol == 'product_id')) ||
+                                             (table == 'payment_details' && idCol == 'transaction_id') ||
+                                             (table == 'cash_entries' && idCol == 'transaction_id') ||
+                                             (table == 'journal_lines' && (idCol == 'journal_entry_id' || idCol == 'account_id')) ||
+                                             (table == 'product_units' && idCol == 'product_id');
+
+                if (data[idCol] == null && isNotNullColumn) {
+                  throw Exception('Skipping row because required relation $idCol (parent uuid: $parentUuid) is missing in local DB.');
                 }
 
                 // Important: Remove the UUID column before inserting into local SQLite
@@ -338,6 +410,7 @@ class CloudSyncService {
 
             if (local.isEmpty) {
               data['is_synced'] = 1;
+              data['is_deleted'] ??= 0;
               await db.insert(table, data);
             } else {
               final localUpdatedAtStr = local.first['updated_at'] as String?;
@@ -354,6 +427,7 @@ class CloudSyncService {
 
                 if (shouldUpdate) {
                   data['is_synced'] = 1;
+                  data['is_deleted'] ??= 0;
 
                   if (isAppSettings) {
                     await db.update(
@@ -375,10 +449,15 @@ class CloudSyncService {
             }
             totalSynced++;
           } catch (e) {
-            AppLogger.e(
-              '❌ Sync Error in table [$table] for row [${remoteRow['uuid']}]: $e',
-              e,
-            );
+            final errorStr = e.toString();
+            if (errorStr.contains('Skipping row because required relation')) {
+              AppLogger.w('⚠️ $errorStr');
+            } else {
+              AppLogger.e(
+                '❌ Sync Error in table [$table] for row [${remoteRow['uuid']}]: $e',
+                e,
+              );
+            }
           }
         }
 

@@ -9,6 +9,10 @@ class ExpenseProvider extends ChangeNotifier {
   ExpenseProvider(this.dao);
 
   DateTime selectedDate = DateTime.now();
+  DateTime? startDate;
+  DateTime? endDate;
+  String selectedFilter = 'Today';
+  
   List<DailyExpense> expenses = [];
   double total = 0;
   bool loading = false;
@@ -18,9 +22,15 @@ class ExpenseProvider extends ChangeNotifier {
     notifyListeners();
 
     final businessId = await UserDao.getActiveBusinessId();
+    
+    // For backwards compatibility before filter applied
+    if (startDate == null && endDate == null && selectedFilter == 'Today') {
+       startDate = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+       endDate = startDate;
+    }
 
-    expenses = await dao.fetchByDate(selectedDate, businessId);
-    total = await dao.totalExpenseByDate(selectedDate, businessId);
+    expenses = await dao.fetchByDateRange(startDate, endDate, businessId);
+    total = await dao.totalExpenseByDateRange(startDate, endDate, businessId);
 
     loading = false;
     notifyListeners();
@@ -33,6 +43,31 @@ class ExpenseProvider extends ChangeNotifier {
 
   void changeDate(DateTime date) {
     selectedDate = date;
+    startDate = DateTime(date.year, date.month, date.day);
+    endDate = startDate;
+    selectedFilter = 'Custom';
+    load();
+  }
+  
+  void applyFilter(String filter, {DateTime? customStart, DateTime? customEnd}) {
+    selectedFilter = filter;
+    final now = DateTime.now();
+    if (filter == 'Today') {
+      startDate = DateTime(now.year, now.month, now.day);
+      endDate = startDate;
+    } else if (filter == 'This Week') {
+      startDate = now.subtract(Duration(days: now.weekday - 1));
+      endDate = now;
+    } else if (filter == 'This Month') {
+      startDate = DateTime(now.year, now.month, 1);
+      endDate = now;
+    } else if (filter == 'All Time') {
+      startDate = null;
+      endDate = null;
+    } else if (filter == 'Custom') {
+      startDate = customStart;
+      endDate = customEnd;
+    }
     load();
   }
 }

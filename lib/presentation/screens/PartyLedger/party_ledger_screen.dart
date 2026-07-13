@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/dialogs/app_sec
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:intl/intl.dart';
 
 class PartyLedgerScreen extends StatefulWidget {
@@ -30,6 +31,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   int totalCustomers = 0;
   int totalSuppliers = 0;
   late final isCustomer = party!['type'] == 'customer';
+  String _userRole = 'SUPER_ADMIN';
 
   List<Map<String, dynamic>> cashRows = [];
   List<Map<String, dynamic>> productRows = [];
@@ -244,6 +246,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
   Future<void> _load() async {
     _batchCache.clear();
+    _userRole = await UserDao.getUserRole();
     final data = await PartyDao.ledgerDetailed(party!['id']);
     final summary = await PartyDao.partySummaryByItems(party!['id']);
 
@@ -600,7 +603,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       ),
                     ],
                   ),
-                  trailing: isSettlement && (r['id'] as int? ?? 0) != 0
+                  trailing: isSettlement && (r['id'] as int? ?? 0) != 0 && _userRole != 'SALESMAN'
                       ? IconButton(
                           icon: const Icon(Icons.delete, color: Colors.red),
                           onPressed: () async {
@@ -620,14 +623,15 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextButton.icon(
-                icon: const Icon(Icons.delete_forever, color: Colors.red),
-                label: const Text(
-                  'Delete All Cash Entries',
-                  style: TextStyle(color: Colors.red),
+              if (_userRole != 'SALESMAN')
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_forever, color: Colors.red),
+                  label: const Text(
+                    'Delete All Cash Entries',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                  onPressed: _deleteAllCashEntries,
                 ),
-                onPressed: _deleteAllCashEntries,
-              ),
 
               const SizedBox(height: 8),
               _ledgerTableContainer(
@@ -695,7 +699,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           ),
                         ),
                         DataCell(
-                          isSettlement && transactionId != 0
+                          isSettlement && transactionId != 0 && _userRole != 'SALESMAN'
                               ? IconButton(
                                   icon: const Icon(
                                     Icons.delete,
@@ -1043,14 +1047,15 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                             await _load();
                           },
                         ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.delete,
-                            size: 20,
-                            color: Colors.red,
+                        if (_userRole != 'SALESMAN')
+                          IconButton(
+                            icon: const Icon(
+                              Icons.delete,
+                              size: 20,
+                              color: Colors.red,
+                            ),
+                            onPressed: () => _deleteTransaction(transactionId),
                           ),
-                          onPressed: () => _deleteTransaction(transactionId),
-                        ),
                       ],
                     ),
                   ),

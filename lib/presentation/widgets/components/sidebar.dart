@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:async';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
-const bool kAllowMultipleBusinesses = false;
+const bool kAllowMultipleBusinesses = true;
 
 class Sidebar extends StatefulWidget {
   final String activeRoute;
@@ -24,6 +26,8 @@ class _SidebarState extends State<Sidebar> {
   final syncService = CloudSyncService();
   int? _activeBusinessId;
   List<Map<String, dynamic>> _businesses = [];
+  bool _isSuperAdmin = true;
+  String _userRole = 'SUPER_ADMIN';
 
   @override
   void initState() {
@@ -40,7 +44,18 @@ class _SidebarState extends State<Sidebar> {
   }
 
   Future<void> _loadBusinesses() async {
+    _userRole = await UserDao.getUserRole();
     _activeBusinessId = await UserDao.getActiveBusinessId();
+    _isSuperAdmin = await UserDao.isSuperAdmin();
+
+    if (!_isSuperAdmin) {
+      final assignedId = await UserDao.getAssignedBusinessId();
+      if (assignedId != null) {
+        _activeBusinessId = assignedId;
+        await UserDao.setActiveBusinessId(assignedId);
+      }
+    }
+
     _businesses = await UserDao.getAllBusinesses();
     if (mounted) setState(() {});
   }
@@ -113,6 +128,8 @@ class _SidebarState extends State<Sidebar> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    
     return Container(
       width: 260,
       decoration: const BoxDecoration(
@@ -135,10 +152,12 @@ class _SidebarState extends State<Sidebar> {
                           _businesses.any((b) => b['id'] == _activeBusinessId)
                           ? _activeBusinessId
                           : _businesses.first['id'] as int,
-                      icon: const Icon(
-                        Icons.swap_vert,
-                        color: Color(0xFF1152D4),
-                      ),
+                      icon: _isSuperAdmin 
+                          ? const Icon(
+                              Icons.swap_vert,
+                              color: Color(0xFF1152D4),
+                            )
+                          : const SizedBox.shrink(),
                       items: [
                         ..._businesses.map((b) {
                           return DropdownMenuItem<int>(
@@ -165,21 +184,21 @@ class _SidebarState extends State<Sidebar> {
                             ),
                           );
                         }),
-                        if (kAllowMultipleBusinesses)
-                          const DropdownMenuItem<int>(
+                        if (kAllowMultipleBusinesses && _isSuperAdmin)
+                          DropdownMenuItem<int>(
                             value: -1,
                             child: Row(
                               children: [
-                                Icon(
+                                const Icon(
                                   Icons.add_business,
                                   color: Color(0xFF1152D4),
                                   size: 20,
                                 ),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Add New Business',
-                                    style: TextStyle(
+                                    loc?.addNewBusiness ?? 'Add New Business',
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
                                       color: Color(0xFF1152D4),
@@ -190,7 +209,7 @@ class _SidebarState extends State<Sidebar> {
                             ),
                           ),
                       ],
-                      onChanged: (newId) async {
+                      onChanged: !_isSuperAdmin ? null : (newId) async {
                         if (newId == -1) {
                           _showAddBusinessDialog(context);
                         } else if (newId != null &&
@@ -223,26 +242,32 @@ class _SidebarState extends State<Sidebar> {
                     _navItem(
                       context,
                       icon: Icons.dashboard,
-                      title: 'Dashboard',
+                      title: loc?.dashboard ?? 'Dashboard',
                       route: AppRoutes.dashboard,
                     ),
                     _navItem(
                       context,
                       icon: Icons.inventory_2,
-                      title: 'Products',
+                      title: loc?.products ?? 'Products',
                       route: AppRoutes.products,
                     ),
                     _navItem(
                       context,
                       icon: Icons.group,
-                      title: 'Parties',
+                      title: loc?.parties ?? 'Parties',
                       route: AppRoutes.parties,
                     ),
                     _navItem(
                       context,
                       icon: Icons.add_circle,
-                      title: 'New Transaction',
+                      title: loc?.newTransaction ?? 'New Transaction',
                       route: AppRoutes.transaction,
+                    ),
+                    _navItem(
+                      context,
+                      icon: Icons.receipt,
+                      title: 'Custom Quotation',
+                      route: AppRoutes.quotation,
                     ),
 
                     const Divider(height: 24),
@@ -250,36 +275,36 @@ class _SidebarState extends State<Sidebar> {
                     _navItem(
                       context,
                       icon: Icons.payments,
-                      title: 'Cash Book',
+                      title: loc?.cashBook ?? 'Cash Book',
                       route: AppRoutes.cashBook,
                     ),
 
                     _navItem(
                       context,
                       icon: Icons.local_shipping_outlined,
-                      title: 'Direct Sales',
+                      title: loc?.directSales ?? 'Direct Sales',
                       route: AppRoutes.directSales,
                     ),
 
                     _navItem(
                       context,
-                      icon: Icons.lock_outline,
-                      title: 'Reserved Stock',
-                      route: AppRoutes.reservedSales,
-                    ),
-
-                    _navItem(
-                      context,
                       icon: Icons.receipt_long,
-                      title: 'Expenses',
+                      title: loc?.expenses ?? 'Expenses',
                       route: AppRoutes.expenses,
                     ),
                     _navItem(
                       context,
                       icon: Icons.bar_chart,
-                      title: 'Reports',
+                      title: loc?.reports ?? 'Reports',
                       route: AppRoutes.reports,
                     ),
+                    if (SupabaseConfig.enableStaffManagement && UserDao.enableRoleBasedAccess && (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN'))
+                      _navItem(
+                        context,
+                        icon: Icons.people_outline,
+                        title: 'Staff Management',
+                        route: AppRoutes.staff,
+                      ),
                   ],
                 ),
               ),
@@ -292,7 +317,7 @@ class _SidebarState extends State<Sidebar> {
           _navItem(
             context,
             icon: Icons.settings,
-            title: 'Settings',
+            title: loc?.settings ?? 'Settings',
             route: AppRoutes.settings,
           ),
           const Divider(height: 1),

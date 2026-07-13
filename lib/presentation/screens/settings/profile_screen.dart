@@ -48,16 +48,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final user = Supabase.instance.client.auth.currentUser;
       _email = user?.email;
 
-      final db = await DatabaseHelper.instance.database;
-      final localUserRes = await db.query('users', limit: 1);
-      if (localUserRes.isNotEmpty) {
-        _name = localUserRes.first['name'] as String?;
-        _phone = localUserRes.first['phone'] as String?;
+      final activeUser = await UserDao.getActiveUserRow();
+      if (activeUser != null) {
+        _name = activeUser['name'] as String?;
+        _phone = activeUser['phone'] as String?;
       }
 
-      final businesses = await UserDao.getAllBusinesses();
-      _businesses = List<Map<String, dynamic>>.from(businesses);
+      final isSuper = await UserDao.isSuperAdmin();
       _activeBusinessId = await UserDao.getActiveBusinessId();
+
+      final businesses = await UserDao.getAllBusinesses();
+      if (isSuper) {
+        _businesses = List<Map<String, dynamic>>.from(businesses);
+      } else {
+        final assignedId = await UserDao.getAssignedBusinessId() ?? _activeBusinessId;
+        _businesses = List<Map<String, dynamic>>.from(businesses.where((b) => b['id'] == assignedId));
+        _activeBusinessId = assignedId;
+      }
 
       for (var key in _overallSummary.keys) {
         _overallSummary[key] = key.contains('value') || key.contains('sales') || key.contains('purchases') || key.contains('receivable') || key.contains('payable') || key.contains('expenses') || key.contains('balance') ? 0.0 : 0;
@@ -222,11 +229,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         color: AppColors.textLight,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        _email!,
-                        style: const TextStyle(
-                          color: AppColors.textLight,
-                          fontSize: 16,
+                      Flexible(
+                        child: Text(
+                          _email!,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textLight,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                     ],
@@ -504,11 +514,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             ElevatedButton(
               onPressed: () async {
-                final db = await DatabaseHelper.instance.database;
-                final res = await db.query('users', limit: 1);
+                final activeUser = await UserDao.getActiveUserRow();
 
-                if (res.isNotEmpty) {
-                  final id = res.first['id'] as int;
+                if (activeUser != null) {
+                  final id = activeUser['id'] as int;
                   await DatabaseHelper.instance.updateSync(
                     'users',
                     {'name': nameCtrl.text, 'phone': phoneCtrl.text},
@@ -519,6 +528,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   await DatabaseHelper.instance.insertSync('users', {
                     'name': nameCtrl.text,
                     'phone': phoneCtrl.text,
+                    'uuid': Supabase.instance.client.auth.currentUser?.id,
                     'created_at': DateTime.now().toIso8601String(),
                   });
                 }

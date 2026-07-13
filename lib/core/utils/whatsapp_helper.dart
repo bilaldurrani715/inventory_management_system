@@ -73,9 +73,10 @@ class WhatsAppHelper {
     // Try whatsapp:// first (works on mobile if app installed)
     final waAppUrl = Uri.parse('whatsapp://send?${phoneParam}text=$encodedText');
     
-    if (await canLaunchUrl(waAppUrl)) {
-      await launchUrl(waAppUrl, mode: LaunchMode.externalApplication);
-    } else {
+    try {
+      final launched = await launchUrl(waAppUrl, mode: LaunchMode.externalApplication);
+      if (!launched) throw Exception('App launch failed');
+    } catch (e) {
       // Fallback to wa.me (works on desktop and mobile web)
       // Note: wa.me expects the phone number in the path: wa.me/1234567890?text=...
       String webUrl = 'https://wa.me/';
@@ -87,9 +88,12 @@ class WhatsAppHelper {
       }
       
       final waWebUrl = Uri.parse(webUrl);
-      if (await canLaunchUrl(waWebUrl)) {
-        await launchUrl(waWebUrl, mode: LaunchMode.externalApplication);
-      } else {
+      try {
+        final launchedWeb = await launchUrl(waWebUrl, mode: LaunchMode.externalApplication);
+        if (!launchedWeb) {
+          throw Exception('Web launch failed');
+        }
+      } catch (e2) {
         throw Exception('Could not launch WhatsApp. Please make sure it is installed.');
       }
     }

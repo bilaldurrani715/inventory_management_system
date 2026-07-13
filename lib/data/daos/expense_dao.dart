@@ -27,31 +27,41 @@ class ExpenseDao {
     });
   }
 
-  Future<List<DailyExpense>> fetchByDate(DateTime date, int businessId) async {
-    final start = DateTime(date.year, date.month, date.day);
-    final end = start.add(const Duration(days: 1));
+  Future<List<DailyExpense>> fetchByDateRange(DateTime? start, DateTime? end, int businessId) async {
+    String whereClause = 'is_deleted = 0 AND business_id = ?';
+    List<dynamic> args = [businessId];
+
+    if (start != null && end != null) {
+      final s = DateTime(start.year, start.month, start.day);
+      final e = DateTime(end.year, end.month, end.day, 23, 59, 59);
+      whereClause += ' AND expense_date >= ? AND expense_date <= ?';
+      args.addAll([s.toIso8601String(), e.toIso8601String()]);
+    }
 
     final rows = await db.query(
       'expenses',
-      where: 'expense_date >= ? AND expense_date < ? AND is_deleted = 0 AND business_id = ?',
-      whereArgs: [start.toIso8601String(), end.toIso8601String(), businessId],
+      where: whereClause,
+      whereArgs: args,
       orderBy: 'expense_date DESC',
     );
 
     return rows.map(DailyExpense.fromMap).toList();
   }
 
-  Future<double> totalExpenseByDate(DateTime date, int businessId) async {
-    final start = DateTime(date.year, date.month, date.day);
-    final end = start.add(const Duration(days: 1));
+  Future<double> totalExpenseByDateRange(DateTime? start, DateTime? end, int businessId) async {
+    String whereClause = 'is_deleted = 0 AND business_id = ?';
+    List<dynamic> args = [businessId];
+
+    if (start != null && end != null) {
+      final s = DateTime(start.year, start.month, start.day);
+      final e = DateTime(end.year, end.month, end.day, 23, 59, 59);
+      whereClause += ' AND expense_date >= ? AND expense_date <= ?';
+      args.addAll([s.toIso8601String(), e.toIso8601String()]);
+    }
 
     final result = await db.rawQuery(
-      '''
-      SELECT ROUND(SUM(amount), 4) as total
-      FROM expenses
-      WHERE expense_date >= ? AND expense_date < ? AND is_deleted = 0 AND business_id = ?
-      ''',
-      [start.toIso8601String(), end.toIso8601String(), businessId],
+      'SELECT ROUND(SUM(amount), 4) as total FROM expenses WHERE ' + whereClause,
+      args,
     );
 
     return (result.first['total'] as num?)?.toDouble() ?? 0;

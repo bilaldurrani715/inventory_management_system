@@ -4,8 +4,20 @@ class DashboardDao {
   /// ===============================
   /// GET BUSINESS STATS (ALL-IN-ONE)
   /// ===============================
-  static Future<Map<String, dynamic>> getBusinessStats(int businessId) async {
+  static Future<Map<String, dynamic>> getBusinessStats(int businessId, {DateTime? startDate, DateTime? endDate}) async {
     final db = await DatabaseHelper.instance.database;
+
+    String txDateFilter = '';
+    String expDateFilter = '';
+    List<dynamic> dateArgs = [];
+    if (startDate != null && endDate != null) {
+      final end = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
+      final start = DateTime(startDate.year, startDate.month, startDate.day);
+      
+      txDateFilter = ' AND COALESCE(transaction_date, created_at) >= ? AND COALESCE(transaction_date, created_at) <= ?';
+      expDateFilter = ' AND expense_date >= ? AND expense_date <= ?';
+      dateArgs = [start.toIso8601String(), end.toIso8601String()];
+    }
 
     // 1. Products
     final productsRes = await db.rawQuery(
@@ -37,17 +49,17 @@ class DashboardDao {
     ''', [businessId]);
     final inventoryValue = (stockRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-    // 5. Sales (All Time)
+    // 5. Sales (Flow)
     final salesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?",
-      [businessId],
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?$txDateFilter",
+      [businessId, ...dateArgs],
     );
     final sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-    // 6. Purchases (All Time)
+    // 6. Purchases (Flow)
     final purchasesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?",
-      [businessId],
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?$txDateFilter",
+      [businessId, ...dateArgs],
     );
     final purchases = (purchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
@@ -59,7 +71,13 @@ class DashboardDao {
       WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
     ''', [businessId]);
     final cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    final receivable = sales - cashIn;
+    
+    final allSalesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?",
+      [businessId],
+    );
+    final allSales = (allSalesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+    final receivable = allSales - cashIn;
 
     // 8. Payable
     final cashOutRes = await db.rawQuery('''
@@ -69,12 +87,18 @@ class DashboardDao {
       WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
     ''', [businessId]);
     final cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    final payable = purchases - cashOut;
-
-    // 9. Expenses (All Time)
-    final expensesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(amount), 0), 4) as total FROM expenses WHERE is_deleted = 0 AND business_id = ?",
+    
+    final allPurchasesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?",
       [businessId],
+    );
+    final allPurchases = (allPurchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+    final payable = allPurchases - cashOut;
+
+    // 9. Expenses (Flow)
+    final expensesRes = await db.rawQuery(
+      "SELECT ROUND(IFNULL(SUM(amount), 0), 4) as total FROM expenses WHERE is_deleted = 0 AND business_id = ?$expDateFilter",
+      [businessId, ...dateArgs],
     );
     final expenses = (expensesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
@@ -88,6 +112,20 @@ class DashboardDao {
     ''', [businessId]);
     final cashBalance = (cashBalanceRes.first['balance'] as num?)?.toDouble() ?? 0.0;
 
+    // 11. COGS (Flow)
+    String cogsFilter = '';
+    if (startDate != null && endDate != null) {
+      cogsFilter = ' AND COALESCE(t.transaction_date, t.created_at) >= ? AND COALESCE(t.transaction_date, t.created_at) <= ?';
+    }
+    final cogsRes = await db.rawQuery('''
+      SELECT ROUND(IFNULL(SUM(ti.quantity * sb.purchase_rate), 0), 4) as cogs
+      FROM transaction_items ti
+      JOIN transactions t ON t.id = ti.transaction_id
+      LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
+      WHERE t.type = 'sale' AND t.is_deleted = 0 AND t.business_id = ?$cogsFilter
+    ''', [businessId, ...dateArgs]);
+    final cogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
+
     return {
       'products': products,
       'customers': customers,
@@ -99,6 +137,7 @@ class DashboardDao {
       'payable': payable,
       'expenses': expenses,
       'cash_balance': cashBalance,
+      'cogs': cogs,
     };
   }
 
