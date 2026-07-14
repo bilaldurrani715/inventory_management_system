@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 
@@ -112,8 +113,8 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Cash Flow',
+                  title: Text(
+                    AppLocalizations.of(context)?.cashFlow ?? 'Cash Flow',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -140,7 +141,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
                             if (showSidebar)
                               PageHeader(
                                 onBack: () => Navigator.pop(context),
-                                title: 'Cash Flow',
+                                title: AppLocalizations.of(context)?.cashFlow ?? 'Cash Flow',
                                 subtitle: _rangeLabel(),
                               )
                             else
@@ -291,7 +292,7 @@ class _CashFlowReportScreenState extends State<CashFlowReportScreen> {
     ),
     if (range != null)
       AppButton(
-        text: 'Clear',
+        text: AppLocalizations.of(context)?.clearBtn ?? 'Clear',
         variant: AppButtonVariant.text,
         onPressed: _clearRange,
       ),

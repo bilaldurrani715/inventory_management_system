@@ -91,15 +91,15 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     reservedSales = await db.rawQuery('''
       SELECT 
         t.id,
-        t.total,
         t.created_at,
         p.name AS customer_name,
-        (SELECT COUNT(*) FROM transaction_items ti WHERE ti.transaction_id = t.id AND ti.batch_id IS NOT NULL AND ti.is_deleted = 0) as batch_count
+        (SELECT SUM(ti.quantity * ti.price) FROM transaction_items ti WHERE ti.transaction_id = t.id AND ti.batch_id IS NULL AND ti.is_deleted = 0) as unreleased_total
       FROM transactions t
       LEFT JOIN parties p ON p.id = t.party_id
       WHERE t.type = 'sale'
         AND t.sale_status = 'RESERVED'
         AND t.is_deleted = 0
+        AND (SELECT COUNT(*) FROM transaction_items ti WHERE ti.transaction_id = t.id AND ti.batch_id IS NULL AND ti.is_deleted = 0) > 0
       ORDER BY t.created_at DESC
     ''');
 
@@ -119,9 +119,11 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     AppLogger.i('📦 _handleReleaseFlow started for TX: $txId');
     final data = await TransactionDao.getTransactionWithItems(txId);
 
-    // Show all items in the reservation
-    final items = List<Map<String, dynamic>>.from(data['items']);
-    AppLogger.i('🔍 Found ${items.length} total items in reservation');
+    // Show only unreleased items
+    final items = List<Map<String, dynamic>>.from(data['items'])
+        .where((i) => i['batch_id'] == null)
+        .toList();
+    AppLogger.i('🔍 Found ${items.length} unreleased items in reservation');
 
     if (items.isEmpty) {
       _msg('All items are already released');
@@ -155,14 +157,6 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                           Text(
                             'Reserved: ${item['quantity']} ${item['sale_unit']}',
                           ),
-                          if (item['batch_id'] != null)
-                            const Text(
-                              'Status: Old Flow (Batch Assigned)',
-                              style: TextStyle(
-                                color: Colors.orange,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
                         ],
                       ),
                       trailing: const Icon(Icons.chevron_right),
@@ -590,7 +584,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                                           height: 6,
                                                         ),
                                                         Text(
-                                                          'Total: Rs ${sale['total']}',
+                                                          'Unreleased Subtotal: Rs ${sale['unreleased_total'] ?? 0}',
                                                           style:
                                                               Theme.of(context)
                                                                   .textTheme
@@ -627,40 +621,16 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
                                                     AppButton(
                                                       text: 'Edit',
-                                                      variant: AppButtonVariant
-                                                          .outline,
-                                                      onPressed:
-                                                          (sale['batch_count']
-                                                                  as int) >
-                                                              0
-                                                          ? null // 🔥 Disable edit for old flow
-                                                          : () async {
-                                                              await Navigator.pushNamed(
-                                                                context,
-                                                                AppRoutes
-                                                                    .transactionEdit,
-                                                                arguments:
-                                                                    sale['id'],
-                                                              );
-                                                              _loadReservedSales();
-                                                            },
+                                                      variant: AppButtonVariant.outline,
+                                                      onPressed: () async {
+                                                        await Navigator.pushNamed(
+                                                          context,
+                                                          AppRoutes.transactionEdit,
+                                                          arguments: sale['id'],
+                                                        );
+                                                        _loadReservedSales();
+                                                      },
                                                     ),
-                                                    if ((sale['batch_count']
-                                                            as int) >
-                                                        0)
-                                                      const Padding(
-                                                        padding:
-                                                            EdgeInsets.only(
-                                                              top: 4,
-                                                            ),
-                                                        child: Text(
-                                                          'Old Flow: Edit Disabled',
-                                                          style: TextStyle(
-                                                            fontSize: 9,
-                                                            color: Colors.grey,
-                                                          ),
-                                                        ),
-                                                      ),
                                                     const SizedBox(height: 6),
 
                                                     if (_userRole != 'SALESMAN')

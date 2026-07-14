@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 import 'package:inventory_management_system/providers/expense_provider.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
@@ -32,9 +33,9 @@ class ExpenseScreen extends StatelessWidget {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Expenses',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  title: Text(
+                    AppLocalizations.of(context)?.expenses ?? 'Expenses',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
                   elevation: 0,
@@ -60,8 +61,8 @@ class ExpenseScreen extends StatelessWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Overview',
+                            Text(
+                              AppLocalizations.of(context)?.overview ?? 'Overview',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: Colors.grey,
@@ -97,11 +98,29 @@ class ExpenseScreen extends StatelessWidget {
                                   },
                                   items: <String>['All Time', 'Today', 'This Week', 'This Month', 'Custom']
                                       .map<DropdownMenuItem<String>>((String value) {
+                                    String localizedText = value;
+                                    switch (value) {
+                                      case 'All Time':
+                                        localizedText = AppLocalizations.of(context)?.allTime ?? 'All Time';
+                                        break;
+                                      case 'Today':
+                                        localizedText = AppLocalizations.of(context)?.today ?? 'Today';
+                                        break;
+                                      case 'This Week':
+                                        localizedText = AppLocalizations.of(context)?.thisWeek ?? 'This Week';
+                                        break;
+                                      case 'This Month':
+                                        localizedText = AppLocalizations.of(context)?.thisMonth ?? 'This Month';
+                                        break;
+                                      case 'Custom':
+                                        localizedText = AppLocalizations.of(context)?.custom ?? 'Custom';
+                                        break;
+                                    }
                                     return DropdownMenuItem<String>(
                                       value: value,
                                       child: Padding(
                                         padding: const EdgeInsets.only(right: 8.0),
-                                        child: Text(value),
+                                        child: Text(localizedText),
                                       ),
                                     );
                                   }).toList(),
@@ -125,7 +144,7 @@ class ExpenseScreen extends StatelessWidget {
                                     child: vm.expenses.isEmpty
                                         ? Center(
                                             child: Text(
-                                              'No expenses for this period',
+                                              AppLocalizations.of(context)?.noExpensesForThisPeriod ?? 'No expenses for this period',
                                               style: Theme.of(
                                                 context,
                                               ).textTheme.bodyMedium,
@@ -188,7 +207,7 @@ class _Header extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text('Expenses', style: Theme.of(context).textTheme.headlineSmall),
+          Text(AppLocalizations.of(context)?.expenses ?? 'Expenses', style: Theme.of(context).textTheme.headlineSmall),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
@@ -219,11 +238,29 @@ class _Header extends StatelessWidget {
                 },
                 items: <String>['All Time', 'Today', 'This Week', 'This Month', 'Custom']
                     .map<DropdownMenuItem<String>>((String value) {
+                  String localizedText = value;
+                  switch (value) {
+                    case 'All Time':
+                      localizedText = AppLocalizations.of(context)?.allTime ?? 'All Time';
+                      break;
+                    case 'Today':
+                      localizedText = AppLocalizations.of(context)?.today ?? 'Today';
+                      break;
+                    case 'This Week':
+                      localizedText = AppLocalizations.of(context)?.thisWeek ?? 'This Week';
+                      break;
+                    case 'This Month':
+                      localizedText = AppLocalizations.of(context)?.thisMonth ?? 'This Month';
+                      break;
+                    case 'Custom':
+                      localizedText = AppLocalizations.of(context)?.custom ?? 'Custom';
+                      break;
+                  }
                   return DropdownMenuItem<String>(
                     value: value,
                     child: Padding(
                       padding: const EdgeInsets.only(right: 8.0),
-                      child: Text(value),
+                      child: Text(localizedText),
                     ),
                   );
                 }).toList(),
@@ -252,7 +289,7 @@ class _TotalCard extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text('Total Expense', style: Theme.of(context).textTheme.titleMedium),
+          Text(AppLocalizations.of(context)?.totalExpense ?? 'Total Expense', style: Theme.of(context).textTheme.titleMedium),
           Text(
             'Rs ${total.toStringAsFixed(2)}',
             style: Theme.of(context).textTheme.titleLarge!.copyWith(
@@ -364,16 +401,16 @@ class _ExpenseListOrTable extends StatelessWidget {
           Theme.of(context).colorScheme.surfaceContainerHighest,
         ),
         items: expenses,
-        columns: const [
-          DataColumn(label: Text('DATE')),
-          DataColumn(label: Text('TITLE')),
-          DataColumn(label: Text('CATEGORY')),
-          DataColumn(label: Text('NOTE')),
+        columns: [
+          DataColumn(label: Text(AppLocalizations.of(context)?.dateCaps ?? 'DATE')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.titleCaps ?? 'TITLE')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.categoryCaps ?? 'CATEGORY')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.noteCaps ?? 'NOTE')),
           DataColumn(
             numeric: true,
             label: Align(
               alignment: Alignment.centerRight,
-              child: Text('AMOUNT'),
+              child: Text(AppLocalizations.of(context)?.amountCaps ?? 'AMOUNT'),
             ),
           ),
         ],

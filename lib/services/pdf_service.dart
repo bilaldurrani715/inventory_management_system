@@ -24,7 +24,7 @@ class PdfService {
     String fileName, {
     BuildContext? context,
   }) async {
-    if (context != null) {
+    if (context != null && !share) {
       Navigator.push(
         context,
         MaterialPageRoute(

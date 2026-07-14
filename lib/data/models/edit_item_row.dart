@@ -28,6 +28,8 @@ class EditItemRow {
   late TextEditingController qtyCtrl;
   late TextEditingController priceCtrl;
 
+  bool isReleased;
+
   EditItemRow({
     required this.itemId,
     required this.productId,
@@ -44,6 +46,7 @@ class EditItemRow {
     this.conversionMultiply = true,
     this.garderLength = 1.0,
     this.garderRate = 1.0,
+    this.isReleased = false,
   }) {
     qtyCtrl = TextEditingController(text: saleQty.toString());
     priceCtrl = TextEditingController(text: price.toString());

@@ -11,7 +11,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:intl/intl.dart';
-
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 class PartyLedgerScreen extends StatefulWidget {
   const PartyLedgerScreen({super.key});
 
@@ -50,13 +50,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _deleteAllCashEntries() async {
+    final loc = AppLocalizations.of(context);
     final confirm = await AppConfirmDialog.danger(
       context,
-      title: 'Delete ALL Cash Entries',
-      message:
-          'This will permanently delete ALL cash entries.\n\n'
-          'This action CANNOT be undone.\n\n'
-          'Are you sure?',
+      title: loc?.deleteAllCashTitle ?? 'Delete ALL Cash Entries',
+      message: loc?.deleteAllCashMsg ?? 'This will permanently delete ALL cash entries.\n\nThis action CANNOT be undone.\n\nAre you sure?',
     );
 
     if (!confirm) return;
@@ -68,12 +66,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _deleteSingleCashEntry(int transactionId) async {
+    final loc = AppLocalizations.of(context);
     final confirm = await AppConfirmDialog.danger(
       context,
-      title: 'Delete Cash Entry',
-      message:
-          'This will delete this entry.\n'
-          'This action cannot be undone.',
+      title: loc?.deleteCashTitle ?? 'Delete Cash Entry',
+      message: loc?.deleteCashMsg ?? 'This will delete this entry.\nThis action cannot be undone.',
     );
 
     if (!confirm) return;
@@ -85,6 +82,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _showEditPartyDialog() async {
+    final loc = AppLocalizations.of(context);
     final formKey = GlobalKey<FormState>();
 
     final nameCtrl = TextEditingController(text: party!['name']);
@@ -95,7 +93,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: Text(
-          'Edit ${party!['type'] == 'customer' ? 'Customer' : 'Supplier'}',
+          party!['type'] == 'customer' ? (loc?.editCustomer ?? 'Edit Customer') : (loc?.editSupplier ?? 'Edit Supplier'),
         ),
         content: Form(
           key: formKey,
@@ -104,10 +102,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             children: [
               TextFormField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(labelText: loc?.name ?? 'Name'),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
-                    return 'Name is required';
+                    return loc?.nameRequired ?? 'Name is required';
                   }
                   return null;
                 },
@@ -117,9 +115,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
               TextFormField(
                 controller: phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
-                  hintText: 'e.g. 03000000000',
+                decoration: InputDecoration(
+                  labelText: loc?.phoneOptional ?? 'Phone (optional)',
+                  hintText: loc?.phoneHint ?? 'e.g. 03000000000',
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (v) {
@@ -131,7 +129,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   final phoneRegex = RegExp(r'^\+?\d{10,15}$');
 
                   if (!phoneRegex.hasMatch(value)) {
-                    return 'Enter a valid phone number';
+                    return loc?.validPhone ?? 'Enter a valid phone number';
                   }
 
                   return null;
@@ -142,8 +140,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
               TextFormField(
                 controller: addressCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Address (optional)',
+                decoration: InputDecoration(
+                  labelText: loc?.addressOptional ?? 'Address (optional)',
                 ),
                 maxLines: 2,
               ),
@@ -153,10 +151,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Save'),
+            child: Text(loc?.save ?? 'Save'),
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
@@ -193,6 +191,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
+    final loc = AppLocalizations.of(context);
     final ok = await AppSecretPasswordDialog.confirm(context);
     if (!ok) return;
 
@@ -203,8 +202,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Transaction deleted successfully'),
+        SnackBar(
+          content: Text(loc?.transactionDeleted ?? 'Transaction deleted successfully'),
           backgroundColor: Colors.green,
         ),
       );
@@ -284,6 +283,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     if (loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -315,7 +315,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ? const EdgeInsets.all(24)
                   : const EdgeInsets.all(12),
               child: DefaultTabController(
-                length: 2,
+                length: isCustomer ? 2 : 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -324,13 +324,14 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     AppCard(
                       padding: const EdgeInsets.all(16),
-                      child: const TabBar(
+                      child: TabBar(
                         labelColor: Colors.black,
                         unselectedLabelColor: Colors.black54,
                         indicatorColor: Colors.blue,
                         tabs: [
-                          Tab(text: 'Cash Ledger'),
-                          Tab(text: 'Product Ledger'),
+                          Tab(text: loc?.cashEntries ?? 'Cash Entries'),
+                          Tab(text: loc?.productEntries ?? 'Product Entries'),
+                          if (!isCustomer) Tab(text: loc?.stockSummary ?? 'Stock Summary'),
                         ],
                       ),
                     ),
@@ -339,7 +340,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                     Expanded(
                       child: TabBarView(
-                        children: [_cashTable(), _productTable()],
+                        children: [
+                          _cashTable(),
+                          _productEntriesTable(),
+                          if (!isCustomer) _stockSummaryTable(),
+                        ],
                       ),
                     ),
                   ],
@@ -353,6 +358,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Widget _summaryHeader(bool isCustomer) {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
@@ -507,23 +513,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
-                    tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
+                    tooltip: isCustomer ? (loc?.editCustomer ?? 'Edit Customer') : (loc?.editSupplier ?? 'Edit Supplier'),
                     icon: const Icon(Icons.edit, size: 20),
                     onPressed: _showEditPartyDialog,
                   ),
                   Text(
                     isCustomer
-                        ? 'Total Sales: Rs ${totalBusiness.toStringAsFixed(0)}'
-                        : 'Total Purchases: Rs ${totalBusiness.toStringAsFixed(0)}',
+                        ? '${loc?.totalSales ?? 'Total Sales'}: Rs ${totalBusiness.toStringAsFixed(0)}'
+                        : '${loc?.totalPurchases ?? 'Total Purchases'}: Rs ${totalBusiness.toStringAsFixed(0)}',
                   ),
                   Text(
                     isCustomer
-                        ? 'Received: Rs ${totalCash.toStringAsFixed(0)}'
-                        : 'Paid: Rs ${totalCash.toStringAsFixed(0)}',
+                        ? '${loc?.received ?? 'Received'}: Rs ${totalCash.toStringAsFixed(0)}'
+                        : '${loc?.paid ?? 'Paid'}: Rs ${totalCash.toStringAsFixed(0)}',
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Balance: Rs ${balance.abs().toStringAsFixed(0)}',
+                    '${loc?.balance ?? 'Balance'}: Rs ${balance.abs().toStringAsFixed(0)}',
                     style: TextStyle(
                       color: balance == 0
                           ? AppColors.textLight
@@ -560,8 +566,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   Widget _cashTable() {
+    final loc = AppLocalizations.of(context);
     if (cashRows.isEmpty) {
-      return const Center(child: Text('No cash entries'));
+      return Center(child: Text(loc?.noCashEntries ?? 'No cash entries'));
     }
 
     return LayoutBuilder(
@@ -597,9 +604,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Bill: ${r['bill_no'] ?? '-'}'),
+                      Text('${loc?.bill ?? 'Bill'}: ${r['bill_no'] ?? '-'}'),
                       Text(
-                        'Date: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}',
+                        '${loc?.date ?? 'Date'}: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}',
                       ),
                     ],
                   ),
@@ -626,9 +633,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               if (_userRole != 'SALESMAN')
                 TextButton.icon(
                   icon: const Icon(Icons.delete_forever, color: Colors.red),
-                  label: const Text(
-                    'Delete All Cash Entries',
-                    style: TextStyle(color: Colors.red),
+                  label: Text(
+                    loc?.deleteAllCashEntries ?? 'Delete All Cash Entries',
+                    style: const TextStyle(color: Colors.red),
                   ),
                   onPressed: _deleteAllCashEntries,
                 ),
@@ -639,13 +646,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 child: AppPaginatedTable<Map<String, dynamic>>(
                   columnSpacing: 24,
                   items: cashRows,
-                  columns: const [
-                    DataColumn(label: Text('DATE')),
-                    DataColumn(label: Text('MODE')),
-                    DataColumn(label: Text('BILL')),
-                    DataColumn(label: Text('DETAIL')),
-                    DataColumn(label: Text('AMOUNT')),
-                    DataColumn(label: Text('ACTION')),
+                  columns: [
+                    DataColumn(label: Text(loc?.date ?? 'DATE')),
+                    DataColumn(label: Text(loc?.mode ?? 'MODE')),
+                    DataColumn(label: Text(loc?.bill ?? 'BILL')),
+                    DataColumn(label: Text(loc?.detail ?? 'DETAIL')),
+                    DataColumn(label: Text(loc?.amount ?? 'AMOUNT')),
+                    DataColumn(label: Text(loc?.actionUpper ?? 'ACTION')),
                   ],
                   buildRow: (r) {
                     final int transactionId = (r['id'] as int?) ?? 0;
@@ -731,9 +738,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
   }
 
-  Widget _productTable() {
+  Widget _stockSummaryTable() {
     if (isCustomer) {
-      return _customerProductTable();
+      return const Center(child: Text('Stock summary is only available for suppliers.'));
     }
 
     if (productStockSummary.isEmpty) {
@@ -931,7 +938,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     );
   }
 
-  Widget _customerProductTable() {
+  Widget _productEntriesTable() {
     if (productRows.isEmpty) {
       return const Center(child: Text('No product data'));
     }
@@ -995,7 +1002,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             columns: const [
               DataColumn(label: Text('PRODUCT')),
               DataColumn(label: Text('BILL')),
-              DataColumn(label: Text('SOLD QTY')),
+              DataColumn(label: Text('QTY')),
               DataColumn(label: Text('UNIT PRICE')),
               DataColumn(label: Text('ITEM TOTAL')),
               DataColumn(label: Text('LABOUR')),

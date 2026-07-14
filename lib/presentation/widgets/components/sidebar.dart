@@ -10,6 +10,9 @@ import 'dart:async';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 const bool kAllowMultipleBusinesses = true;
+const bool kAllowDirectSale = false;
+const bool kAllowReserveStock = false;
+const bool kAllowUnitConversion = false;
 
 class Sidebar extends StatefulWidget {
   final String activeRoute;
@@ -263,10 +266,19 @@ class _SidebarState extends State<Sidebar> {
                       title: loc?.newTransaction ?? 'New Transaction',
                       route: AppRoutes.transaction,
                     ),
+
+                    _navItem(
+                      context,
+                      icon: Icons.receipt_long,
+                      title: loc?.expenses ?? 'Expenses',
+                      route: AppRoutes.expenses,
+                    ),
+
+
                     _navItem(
                       context,
                       icon: Icons.receipt,
-                      title: 'Custom Quotation',
+                      title: loc?.customQuotation ?? 'Custom Quotation',
                       route: AppRoutes.quotation,
                     ),
 
@@ -279,19 +291,23 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.cashBook,
                     ),
 
-                    _navItem(
-                      context,
-                      icon: Icons.local_shipping_outlined,
-                      title: loc?.directSales ?? 'Direct Sales',
-                      route: AppRoutes.directSales,
-                    ),
+                    if (kAllowDirectSale)
+                      _navItem(
+                        context,
+                        icon: Icons.local_shipping_outlined,
+                        title: loc?.directSales ?? 'Direct Sales',
+                        route: AppRoutes.directSales,
+                      ),
 
-                    _navItem(
-                      context,
-                      icon: Icons.receipt_long,
-                      title: loc?.expenses ?? 'Expenses',
-                      route: AppRoutes.expenses,
-                    ),
+                    if (kAllowReserveStock)
+                      _navItem(
+                        context,
+                        icon: Icons.lock_outline,
+                        title: loc?.reservedStock ?? 'Reserved Stock',
+                        route: AppRoutes.reservedSales,
+                      ),
+
+
                     _navItem(
                       context,
                       icon: Icons.bar_chart,

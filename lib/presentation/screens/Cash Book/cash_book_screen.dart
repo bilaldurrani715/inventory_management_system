@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/data/daos/cash_book_dao.dart';
@@ -122,10 +123,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Cash Book',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
+                  title: Text(AppLocalizations.of(context)?.cashBook ?? 'Cash Book', style: const TextStyle(fontWeight: FontWeight.bold)),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -146,13 +144,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (showSidebar) ...[
-                              Text(
-                                'Cash Book',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
+                              Text(AppLocalizations.of(context)?.cashBook ?? 'Cash Book', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
                               const SizedBox(height: 16),
                             ],
 
@@ -190,13 +182,13 @@ class _CashBookScreenState extends State<CashBookScreen> {
   List<Widget> _filterWidgets() => [
     _typeFilter(),
     AppButton(
-      text: 'Today',
+      text: AppLocalizations.of(context)?.today ?? 'Today',
       onPressed: _setToday,
       variant: AppButtonVariant.outline,
     ),
     if (filterType != 'all' || singleDate != null || range != null)
       AppButton(
-        text: 'Clear',
+        text: AppLocalizations.of(context)?.clearBtn ?? 'Clear',
         icon: Icons.clear,
         variant: AppButtonVariant.text,
         onPressed: _clearAllFilters,
@@ -206,10 +198,10 @@ class _CashBookScreenState extends State<CashBookScreen> {
   Widget _typeFilter() {
     return AppSegmentedButton<String>(
       selected: {filterType},
-      segments: const [
-        ButtonSegment(value: 'all', label: Text('All')),
-        ButtonSegment(value: 'in', label: Text('In')),
-        ButtonSegment(value: 'out', label: Text('Out')),
+      segments: [
+        ButtonSegment(value: 'all', label: Text(AppLocalizations.of(context)?.all ?? 'All')),
+        ButtonSegment(value: 'in', label: Text(AppLocalizations.of(context)?.inWord ?? 'In')),
+        ButtonSegment(value: 'out', label: Text(AppLocalizations.of(context)?.outWord ?? 'Out')),
       ],
       onSelectionChanged: (value) {
         setState(() => filterType = value);
@@ -221,7 +213,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
   Widget _table() {
     final scheme = Theme.of(context).colorScheme;
     if (entries.isEmpty) {
-      return const Center(child: Text('No cash entries'));
+      return Center(child: Text(AppLocalizations.of(context)?.noCashEntries ?? 'No cash entries'));
     }
 
     return AppCard(
@@ -246,7 +238,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                   context,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
-              subtitle: Text(e['transaction_type'] ?? 'Cash'),
+              subtitle: Text(e['transaction_type'] ?? (AppLocalizations.of(context)?.cashWord ?? 'Cash')),
               trailing: Text(
                 e['created_at'].toString().split('T').first,
                 style: const TextStyle(color: Colors.grey, fontSize: 12),
@@ -277,22 +269,22 @@ class _SummaryCards extends StatelessWidget {
     if (isMobile) {
       return Column(
         children: [
-          _stat(context, 'Cash In', cashIn, true),
+          _stat(context, AppLocalizations.of(context)?.cashIn ?? 'Cash In', cashIn, true),
           const SizedBox(height: 12),
-          _stat(context, 'Cash Out', cashOut, false),
+          _stat(context, AppLocalizations.of(context)?.cashOut ?? 'Cash Out', cashOut, false),
           const SizedBox(height: 12),
-          _stat(context, 'Balance', balance, balance >= 0),
+          _stat(context, AppLocalizations.of(context)?.balance ?? 'Balance', balance, balance >= 0),
         ],
       );
     }
 
     return Row(
       children: [
-        Expanded(child: _stat(context, 'Cash In', cashIn, true)),
+        Expanded(child: _stat(context, AppLocalizations.of(context)?.cashIn ?? 'Cash In', cashIn, true)),
         const SizedBox(width: 16),
-        Expanded(child: _stat(context, 'Cash Out', cashOut, false)),
+        Expanded(child: _stat(context, AppLocalizations.of(context)?.cashOut ?? 'Cash Out', cashOut, false)),
         const SizedBox(width: 16),
-        Expanded(child: _stat(context, 'Balance', balance, balance >= 0)),
+        Expanded(child: _stat(context, AppLocalizations.of(context)?.balance ?? 'Balance', balance, balance >= 0)),
       ],
     );
   }

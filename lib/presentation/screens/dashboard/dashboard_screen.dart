@@ -430,7 +430,13 @@ class _Header extends StatelessWidget {
                       value: value,
                       child: Padding(
                         padding: const EdgeInsets.only(right: 8.0),
-                        child: Text(value),
+                        child: Text(
+                          value == 'All Time' ? (loc?.allTime ?? value) :
+                          value == 'Today' ? (loc?.today ?? value) :
+                          value == 'This Week' ? (loc?.thisWeek ?? value) :
+                          value == 'This Month' ? (loc?.thisMonth ?? value) :
+                          (loc?.custom ?? value)
+                        ),
                       ),
                     );
                   }).toList(),
@@ -505,7 +511,7 @@ class _StatsGrid extends StatelessWidget {
           const SizedBox(height: 16),
           _card(
             context,
-            'Gross Profit (Sales - Cost)',
+            loc?.grossProfit ?? 'Gross Profit',
             'Rs ${_currency.format(grossProfit.abs())}',
             grossProfit >= 0 ? Icons.trending_up : Icons.trending_down,
             grossProfit >= 0
@@ -515,7 +521,7 @@ class _StatsGrid extends StatelessWidget {
           const SizedBox(height: 16),
           _card(
             context,
-            'Profit after Expense',
+            loc?.netProfit ?? 'Net Profit',
             'Rs ${_currency.format(netProfit.abs())}',
             netProfit >= 0 ? Icons.trending_up : Icons.trending_down,
             netProfit >= 0
@@ -566,7 +572,7 @@ class _StatsGrid extends StatelessWidget {
         ),
         _card(
           context,
-          'Gross Profit',
+          loc?.grossProfit ?? 'Gross Profit',
           'Rs ${_currency.format(grossProfit.abs())}',
           grossProfit >= 0 ? Icons.trending_up : Icons.trending_down,
           grossProfit >= 0
@@ -575,7 +581,7 @@ class _StatsGrid extends StatelessWidget {
         ),
         _card(
           context,
-          'Profit after Expense',
+          loc?.netProfit ?? 'Net Profit',
           'Rs ${_currency.format(netProfit.abs())}',
           netProfit >= 0 ? Icons.trending_up : Icons.trending_down,
           netProfit >= 0

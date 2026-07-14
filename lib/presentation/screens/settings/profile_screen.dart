@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -99,8 +100,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F6F8),
       appBar: AppBar(
-        title: const Text(
-          'My Profile & Businesses',
+        title: Text(
+          AppLocalizations.of(context)?.myProfileBusinesses ?? 'My Profile & Businesses',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFFF6F6F8),
@@ -131,7 +132,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 16),
                       if (_businesses.isEmpty)
-                        const Text('No businesses found.')
+                        Text(AppLocalizations.of(context)?.noBusinessesFound ?? 'No businesses found.')
                       else
                         ..._businesses.map((b) => _buildBusinessCard(b)),
                     ],
@@ -148,8 +149,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Overall Account Summary',
+          Text(
+            AppLocalizations.of(context)?.overallAccountSummary ?? 'Overall Account Summary',
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -157,8 +158,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Aggregate metrics across all your owned businesses.',
+          Text(
+            AppLocalizations.of(context)?.aggregateMetricsAcrossAllYourOwnedBusinesses ?? 'Aggregate metrics across all your owned businesses.',
             style: TextStyle(color: AppColors.textLight, fontSize: 14),
           ),
           const Padding(
@@ -267,8 +268,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Text(
-                    'Active Account',
+                  child: Text(
+                    AppLocalizations.of(context)?.activeAccount ?? 'Active Account',
                     style: TextStyle(
                       color: Colors.green,
                       fontWeight: FontWeight.bold,
@@ -341,11 +342,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            name,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           if (isActive) ...[
@@ -356,8 +360,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 color: AppColors.primary,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
-                                'CURRENT',
+                              child: Text(
+                                AppLocalizations.of(context)?.current ?? 'CURRENT',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 10,
@@ -393,17 +397,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   },
                   itemBuilder: (context) => [
                     if (!isActive)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'switch',
-                        child: Text('Switch to Business'),
+                        child: Text(AppLocalizations.of(context)?.switchToBusiness ?? 'Switch to Business'),
                       ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'edit',
-                      child: Text('Edit Business'),
+                      child: Text(AppLocalizations.of(context)?.editBusiness ?? 'Edit Business'),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'details',
-                      child: Text('View Details'),
+                      child: Text(AppLocalizations.of(context)?.viewDetails ?? 'View Details'),
                     ),
                   ],
                 ),
@@ -485,7 +489,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Edit Profile'),
+          title: Text(AppLocalizations.of(context)?.editProfile ?? 'Edit Profile'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -510,7 +514,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -540,7 +544,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 });
                 Navigator.pop(context);
               },
-              child: const Text('Save'),
+              child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
             ),
           ],
         );

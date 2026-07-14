@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -70,8 +71,8 @@ class _StaffScreenState extends State<StaffScreen> {
             builder: (context, setDialogState) {
               return AlertDialog(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: const Text(
-                  'Add Staff Member',
+                title: Text(
+                  AppLocalizations.of(context)?.addStaffMember ?? 'Add Staff Member',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 content: SingleChildScrollView(
@@ -82,13 +83,13 @@ class _StaffScreenState extends State<StaffScreen> {
                       children: [
                         AppTextField(
                           controller: nameCtrl,
-                          label: 'Name',
+                          label: AppLocalizations.of(context)?.name ?? 'Name',
                           validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                         ),
                         const SizedBox(height: 12),
                         AppTextField(
                           controller: emailCtrl,
-                          label: 'Email',
+                          label: AppLocalizations.of(context)?.email ?? 'Email',
                           validator: (v) {
                             if (v == null || v.trim().isEmpty) return 'Required';
                             if (!v.contains('@')) return 'Enter a valid email';
@@ -98,7 +99,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         const SizedBox(height: 12),
                         AppTextField(
                           controller: phoneCtrl,
-                          label: 'Phone',
+                          label: AppLocalizations.of(context)?.phone ?? 'Phone',
                           validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                         ),
                         const SizedBox(height: 16),
@@ -106,13 +107,13 @@ class _StaffScreenState extends State<StaffScreen> {
                         // Role selection dropdown
                         DropdownButtonFormField<String>(
                           initialValue: selectedRole,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Role',
                             border: OutlineInputBorder(),
                           ),
-                          items: const [
-                            DropdownMenuItem(value: 'BRANCH_ADMIN', child: Text('Branch Admin')),
-                            DropdownMenuItem(value: 'SALESMAN', child: Text('Salesman')),
+                          items: [
+                            DropdownMenuItem(value: 'BRANCH_ADMIN', child: Text(AppLocalizations.of(context)?.branchAdmin ?? 'Branch Admin')),
+                            DropdownMenuItem(value: 'SALESMAN', child: Text(AppLocalizations.of(context)?.salesman ?? 'Salesman')),
                           ],
                           onChanged: (val) {
                             if (val != null) {
@@ -131,7 +132,7 @@ class _StaffScreenState extends State<StaffScreen> {
                               border: OutlineInputBorder(),
                             ),
                             items: [
-                              const DropdownMenuItem(value: null, child: Text('All Branches (Super Admin)')),
+                              DropdownMenuItem(value: null, child: Text(AppLocalizations.of(context)?.allBranchesSuperAdmin ?? 'All Branches (Super Admin)')),
                               ..._businesses.map((b) {
                                 return DropdownMenuItem(
                                   value: b['id'] as int,
@@ -150,7 +151,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+                    child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
                   ),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -179,7 +180,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       Navigator.pop(context);
                       _loadData();
                     },
-                    child: const Text('Add'),
+                    child: Text(AppLocalizations.of(context)?.add ?? 'Add'),
                   ),
                 ],
               );
@@ -203,17 +204,17 @@ class _StaffScreenState extends State<StaffScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove Staff Member'),
-        content: const Text('Are you sure you want to remove this staff member?'),
+        title: Text(AppLocalizations.of(context)?.removeStaffMember ?? 'Remove Staff Member'),
+        content: Text(AppLocalizations.of(context)?.areYouSureYouWantToRemoveThisStaffMember ?? 'Are you sure you want to remove this staff member?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(AppLocalizations.of(context)?.remove ?? 'Remove'),
           ),
         ],
       ),
@@ -233,8 +234,8 @@ class _StaffScreenState extends State<StaffScreen> {
       appBar: showSidebar
           ? null
           : AppBar(
-              title: const Text(
-                'Staff Management',
+              title: Text(
+                AppLocalizations.of(context)?.staffManagement ?? 'Staff Management',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               backgroundColor: Colors.white,
@@ -258,8 +259,8 @@ class _StaffScreenState extends State<StaffScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Staff Management',
+                            Text(
+                              AppLocalizations.of(context)?.staffManagement ?? 'Staff Management',
                               style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.primary),
                             ),
                             const SizedBox(height: 4),
@@ -273,7 +274,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         ),
                       ),
                       AppButton(
-                        text: 'Add Staff Member',
+                        text: AppLocalizations.of(context)?.addStaffMember ?? 'Add Staff Member',
                         icon: Icons.person_add_alt_1,
                         onPressed: _showAddStaffDialog,
                       ),
@@ -284,8 +285,8 @@ class _StaffScreenState extends State<StaffScreen> {
                     child: _loading
                         ? const Center(child: CircularProgressIndicator())
                         : _staff.isEmpty
-                            ? const Center(
-                                child: Text('No staff members registered yet.', style: TextStyle(fontSize: 16)),
+                            ? Center(
+                                child: Text(AppLocalizations.of(context)?.noStaffMembersRegisteredYet ?? 'No staff members registered yet.', style: TextStyle(fontSize: 16)),
                               )
                             : ListView.builder(
                                 itemCount: _staff.length,

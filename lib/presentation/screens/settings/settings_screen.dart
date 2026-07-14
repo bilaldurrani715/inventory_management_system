@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/screens/settings/profile_screen.dart';
@@ -100,7 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Change Password'),
+        title: Text(AppLocalizations.of(context)?.changePassword ?? 'Change Password'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -114,10 +115,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Update Password'),
+            child: Text(AppLocalizations.of(context)?.updatePassword ?? 'Update Password'),
             onPressed: () async {
               final currentPass = await _getCurrentPassword();
 
@@ -171,8 +172,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Settings',
+                  title: Text(
+                    AppLocalizations.of(context)?.settings ?? 'Settings',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -210,22 +211,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       );
                     }
                   },
-                  items: const [
+                  items: [
                     BottomNavigationBarItem(
                       icon: Icon(Icons.dashboard),
-                      label: 'Home',
+                      label: AppLocalizations.of(context)?.home ?? 'Home',
                     ),
                     BottomNavigationBarItem(
                       icon: Icon(Icons.inventory_2),
-                      label: 'Items',
+                      label: AppLocalizations.of(context)?.items ?? 'Items',
                     ),
                     BottomNavigationBarItem(
                       icon: Icon(Icons.add_box),
-                      label: 'New',
+                      label: AppLocalizations.of(context)?.newTxt ?? 'New',
                     ),
                     BottomNavigationBarItem(
                       icon: Icon(Icons.settings),
-                      label: 'Settings',
+                      label: AppLocalizations.of(context)?.settings ?? 'Settings',
                     ),
                   ],
                 ),
@@ -275,12 +276,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _profileSection() => _Section(
     icon: Icons.person,
-    title: 'My Profile',
+    title: AppLocalizations.of(context)?.myProfile ?? 'My Profile',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'View your user details and a summary of all your businesses.',
+        Text(
+          AppLocalizations.of(context)?.viewYourUserDetailsAndASummaryOfAllYourBusinesses ?? 'View your user details and a summary of all your businesses.',
           style: TextStyle(color: AppColors.textLight),
         ),
         const SizedBox(height: 16),
@@ -288,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           alignment: Alignment.centerRight,
           child: ElevatedButton.icon(
             icon: const Icon(Icons.arrow_forward),
-            label: const Text('View Profile & Businesses'),
+            label: Text(AppLocalizations.of(context)?.viewProfileBusinesses ?? 'View Profile & Businesses'),
             onPressed: () {
               Navigator.push(
                 context,
@@ -303,21 +304,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _languageSection() => _Section(
     icon: Icons.language,
-    title: 'Language',
+    title: AppLocalizations.of(context)?.language ?? 'Language',
     child: Consumer<LocaleProvider>(
       builder: (context, localeProvider, child) {
         return Row(
           children: [
-            const Text(
-              'Select app language:',
+            Text(
+              AppLocalizations.of(context)?.selectAppLanguage ?? 'Select app language:',
               style: TextStyle(color: Colors.black54),
             ),
-            const Spacer(),
+            Spacer(),
             DropdownButton<String>(
               value: localeProvider.locale?.languageCode ?? 'en',
-              items: const [
-                DropdownMenuItem(value: 'en', child: Text('English')),
-                DropdownMenuItem(value: 'ur', child: Text('اردو')),
+              items: [
+                DropdownMenuItem(value: 'en', child: Text(AppLocalizations.of(context)?.english ?? 'English')),
+                DropdownMenuItem(value: 'ur', child: Text(AppLocalizations.of(context)?.unknownKey ?? 'اردو')),
               ],
               onChanged: (String? val) {
                 if (val != null) {
@@ -333,17 +334,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _businessSection() => _Section(
     icon: Icons.storefront,
-    title: 'Business Information',
+    title: AppLocalizations.of(context)?.businessInformation ?? 'Business Information',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _LabeledField(label: 'Store Name', controller: _businessNameCtrl),
+        _LabeledField(label: AppLocalizations.of(context)?.storeName ?? 'Store Name', controller: _businessNameCtrl),
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerRight,
           child: ElevatedButton(
             onPressed: _saveBusiness,
-            child: const Text('Save'),
+            child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
           ),
         ),
       ],
@@ -352,18 +353,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _securitySection() => _Section(
     icon: Icons.lock,
-    title: 'Security',
+    title: AppLocalizations.of(context)?.security ?? 'Security',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Protect access using a secure password.',
+        Text(
+          AppLocalizations.of(context)?.protectAccessUsingASecurePassword ?? 'Protect access using a secure password.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
         ElevatedButton.icon(
           icon: const Icon(Icons.password),
-          label: const Text('Change Password'),
+          label: Text(AppLocalizations.of(context)?.changePassword ?? 'Change Password'),
           onPressed: _changePasswordDialog,
         ),
       ],
@@ -372,12 +373,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _dataSection() => _Section(
     icon: Icons.sync,
-    title: 'Cloud Backup & Sync (Supabase)',
+    title: AppLocalizations.of(context)?.cloudBackupSyncSupabase ?? 'Cloud Backup & Sync (Supabase)',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Synchronize your local data with the cloud. This allows you to backup your inventory and sync across multiple devices.',
+          AppLocalizations.of(context)?.synchronizeYourLocalDataWithTheCloudThisAllowsYouToBackupYourInventoryAndSyncAcrossMultipleDevices ?? 'Synchronize your local data with the cloud. This allows you to backup your inventory and sync across multiple devices.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 8),
@@ -428,8 +429,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.refresh, color: Colors.redAccent),
-              label: const Text(
-                'Force Re-sync All',
+              label: Text(
+                AppLocalizations.of(context)?.forceReSyncAll ?? 'Force Re-sync All',
                 style: TextStyle(color: Colors.redAccent),
               ),
               onPressed: syncing ? null : _forceResync,
@@ -466,18 +467,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Force Re-sync?'),
+        title: Text(AppLocalizations.of(context)?.forceReSync ?? 'Force Re-sync?'),
         content: const Text(
           'This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Proceed', style: TextStyle(color: Colors.red)),
+            child: Text(AppLocalizations.of(context)?.proceed ?? 'Proceed', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -572,18 +573,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _logoutSection() => _Section(
     icon: Icons.logout,
-    title: 'Account',
+    title: AppLocalizations.of(context)?.account ?? 'Account',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Log out of your account. This will remove your local PIN and require you to login with your Email and Password next time.',
+        Text(
+          AppLocalizations.of(context)?.logOutOfYourAccountThisWillRemoveYourLocalPinAndRequireYouToLoginWithYourEmailAndPasswordNextTime ?? 'Log out of your account. This will remove your local PIN and require you to login with your Email and Password next time.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
         ElevatedButton.icon(
           icon: const Icon(Icons.logout),
-          label: const Text('Log Out'),
+          label: Text(AppLocalizations.of(context)?.logOut ?? 'Log Out'),
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.red,
             foregroundColor: Colors.white,
@@ -592,19 +593,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             final confirm = await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
-                title: const Text('Log Out?'),
-                content: const Text(
-                  'Are you sure you want to log out? Your unsynced local data will be lost.',
+                title: Text(AppLocalizations.of(context)?.logOutAlt ?? 'Log Out?'),
+                content: Text(
+                  AppLocalizations.of(context)?.areYouSureYouWantToLogOutYourUnsyncedLocalDataWillBeLost ?? 'Are you sure you want to log out? Your unsynced local data will be lost.',
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Cancel'),
+                    child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text(
-                      'Log Out',
+                    child: Text(
+                      AppLocalizations.of(context)?.logOut ?? 'Log Out',
                       style: TextStyle(color: Colors.red),
                     ),
                   ),
@@ -634,14 +635,14 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
+      children: [
         Text(
-          'Settings',
+          AppLocalizations.of(context)?.settings ?? 'Settings',
           style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
         ),
         SizedBox(height: 6),
         Text(
-          'Business, security & data management',
+          AppLocalizations.of(context)?.businessSecurityDataManagement ?? 'Business, security & data management',
           style: TextStyle(color: Colors.black54),
         ),
       ],
@@ -650,8 +651,8 @@ class _Header extends StatelessWidget {
     final logo = Column(
       children: [
         Image.asset('assets/logo/Web-Black-Logo.png', scale: 20),
-        const Text(
-          'Developed by Jabiru Labs',
+        Text(
+          AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -753,16 +754,16 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      children: const [
+      children: [
         Divider(),
         SizedBox(height: 12),
         Text(
-          'Offline Inventory System',
+          AppLocalizations.of(context)?.offlineInventorySystem ?? 'Offline Inventory System',
           style: TextStyle(fontSize: 12, color: Colors.black54),
         ),
         SizedBox(height: 4),
         Text(
-          'Developed by Jabiru Labs',
+          AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,

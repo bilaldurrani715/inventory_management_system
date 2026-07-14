@@ -189,51 +189,8 @@ class _LoginScreenState extends State<LoginScreen> {
             // Already linked! Bypass prompt and use the linked phone number
             phone = remoteMatches.first['phone'] as String?;
           } else {
-            // Not linked yet (e.g., new employee on first restore). Prompt for phone number to link.
-            setState(() => isSyncing = false); // Hide loader while showing dialog
-            phone = await _showPhonePromptDialog();
-            setState(() => isSyncing = true); // Show loader again
-
-            if (phone == null || phone.isEmpty) return;
-
-            // Verify and link on cloud
-            final phoneMatches = await Supabase.instance.client
-                .from('users')
-                .select()
-                .eq('phone', phone);
-
-            if (phoneMatches.isEmpty) {
-              throw 'No profile found with phone number: $phone';
-            }
-
-            // 🔥 IMPORTANT: Before updating the primary key (uuid), check if another row
-            // already has this auth UUID (e.g., from a previous failed restore attempt).
-            // If so, delete that stale orphan row first to prevent a duplicate key error.
-            final existingWithAuthUuid = await Supabase.instance.client
-                .from('users')
-                .select('uuid, phone')
-                .eq('uuid', user.id);
-
-            if (existingWithAuthUuid.isNotEmpty) {
-              final existingPhone = existingWithAuthUuid.first['phone'] as String?;
-              // Only delete if it's a DIFFERENT record (not the one we want to link)
-              if (existingPhone != phone) {
-                await Supabase.instance.client
-                    .from('users')
-                    .delete()
-                    .eq('uuid', user.id);
-              }
-              // If it's the same phone, the UUID is already correct — skip update.
-            }
-
-            // Only update if the uuid is not already set to the auth user's ID
-            if (existingWithAuthUuid.isEmpty ||
-                existingWithAuthUuid.first['phone'] != phone) {
-              await Supabase.instance.client
-                  .from('users')
-                  .update({'uuid': user.id})
-                  .eq('phone', phone);
-            }
+            // Not linked and staff management is disabled.
+            throw 'No backup found in the cloud for this account. Please go back and select "Create New Database".';
           }
         } catch (e) {
           AppLogger.e('Failed to pre-link user UUID on cloud: $e');
@@ -310,13 +267,16 @@ class _LoginScreenState extends State<LoginScreen> {
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       }
+    } on AuthException catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e.message;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = e
-              .toString()
-              .replaceAll('AuthException(', '')
-              .replaceAll('Exception: ', '');
+          error = e.toString().replaceAll('Exception: ', '');
         });
       }
     } finally {

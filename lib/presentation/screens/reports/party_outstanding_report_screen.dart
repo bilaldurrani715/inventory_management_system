@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
@@ -105,8 +106,8 @@ class _PartyOutstandingReportScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Party Outstanding',
+                  title: Text(
+                    AppLocalizations.of(context)?.partyOutstanding ?? 'Party Outstanding',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -138,7 +139,7 @@ class _PartyOutstandingReportScreenState
                                 children: [
                                   PageHeader(
                                     onBack: () => Navigator.pop(context),
-                                    title: 'Party Outstanding',
+                                    title: AppLocalizations.of(context)?.partyOutstanding ?? 'Party Outstanding',
                                     subtitle: _rangeLabel(),
                                   ),
                                   Row(
@@ -152,7 +153,7 @@ class _PartyOutstandingReportScreenState
                                         const SizedBox(width: 8),
                                         TextButton(
                                           onPressed: _clearRange,
-                                          child: const Text('Clear'),
+                                          child: Text(AppLocalizations.of(context)?.clearBtn ?? 'Clear'),
                                         ),
                                       ],
                                     ],
@@ -176,13 +177,13 @@ class _PartyOutstandingReportScreenState
                                       Icons.date_range,
                                       size: 16,
                                     ),
-                                    label: const Text('Period'),
+                                    label: Text(AppLocalizations.of(context)?.period ?? 'Period'),
                                     onPressed: _pickRange,
                                   ),
                                   if (range != null)
                                     TextButton(
                                       onPressed: _clearRange,
-                                      child: const Text('Clear'),
+                                      child: Text(AppLocalizations.of(context)?.clearBtn ?? 'Clear'),
                                     ),
                                 ],
                               ),
@@ -245,7 +246,7 @@ class _PartyOutstandingReportScreenState
 
   Widget _partyTable(bool isMobile) {
     if (rows.isEmpty) {
-      return const Center(child: Text('No outstanding parties'));
+      return Center(child: Text(AppLocalizations.of(context)?.noOutstandingParties ?? 'No outstanding parties'));
     }
 
     if (isMobile) {
@@ -293,17 +294,17 @@ class _PartyOutstandingReportScreenState
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: Color(0xFFE5E7EB)),
       ),
       child: AppPaginatedTable<Map<String, dynamic>>(
         columnSpacing: 28,
         items: rows,
-        columns: const [
-          DataColumn(label: Text('PARTY')),
-          DataColumn(label: Text('TYPE')),
-          DataColumn(label: Text('TOTAL')),
-          DataColumn(label: Text('CASH')),
-          DataColumn(label: Text('OUTSTANDING')),
+        columns: [
+          DataColumn(label: Text(AppLocalizations.of(context)?.partyAlt ?? 'PARTY')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.type ?? 'TYPE')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.totalUpper ?? 'TOTAL')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.cashAlt ?? 'CASH')),
+          DataColumn(label: Text(AppLocalizations.of(context)?.outstanding ?? 'OUTSTANDING')),
         ],
         buildRow: (r) {
           final total = (r['total_business'] as num).toDouble();

@@ -656,6 +656,75 @@ WHERE t.party_id = ?
     });
   }
 
+  static Future<void> undoReleaseItem({
+    required int transactionId,
+    required int itemId,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    await db.transaction((txn) async {
+      final items = await txn.query(
+        'transaction_items',
+        where: 'id = ?',
+        whereArgs: [itemId],
+      );
+
+      if (items.isEmpty) throw Exception('Item not found');
+      final row = items.first;
+      final batchId = row['batch_id'] as int?;
+      if (batchId == null) throw Exception('Item is not released yet');
+
+      final productId = row['product_id'] as int;
+      final baseQty = (row['base_quantity'] as num).toDouble();
+
+      // Restore physical stock to the batch
+      await txn.rawUpdate(
+        '''
+        UPDATE stock_batches
+        SET remaining_qty = ROUND(remaining_qty + ?, 4),
+            is_synced = 0,
+            updated_at = ?
+        WHERE id = ?
+      ''',
+        [baseQty, DateTime.now().toIso8601String(), batchId],
+      );
+
+      // Restore product stock and reserve it again
+      await txn.rawUpdate(
+        '''
+        UPDATE products
+        SET stock = ROUND(stock + ?, 4),
+            reserved_qty = ROUND(reserved_qty + ?, 4),
+            is_synced = 0,
+            updated_at = ?
+        WHERE id = ?
+      ''',
+        [baseQty, baseQty, DateTime.now().toIso8601String(), productId],
+      );
+
+      // Remove batch_id from the item to mark it as unreleased
+      await txn.rawUpdate(
+        '''
+        UPDATE transaction_items
+        SET batch_id = NULL
+        WHERE id = ?
+      ''',
+        [itemId],
+      );
+
+      // Ensure transaction is marked as RESERVED
+      await txn.update(
+        'transactions',
+        {
+          'sale_status': 'RESERVED',
+          'release_date': null,
+        },
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+    });
+  }
+
   /// ==============================
   /// CASH ENTRY
   /// ==============================

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -59,8 +60,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
 
     if (_basicInfo == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Batch Audit')),
-        body: const Center(child: Text('Batch not found or invalid arguments')),
+        appBar: AppBar(title: Text(AppLocalizations.of(context)?.batchAudit ?? 'Batch Audit')),
+        body: Center(child: Text(AppLocalizations.of(context)?.batchNotFoundOrInvalidArguments ?? 'Batch not found or invalid arguments')),
       );
     }
 
@@ -89,7 +90,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Batch Audit'),
+        title: Text(AppLocalizations.of(context)?.batchAudit ?? 'Batch Audit'),
         centerTitle: true,
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
@@ -187,11 +188,11 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
   Widget _buildSalesList() {
     if (_sales.isEmpty) {
       return AppCard(
-        child: const Center(
+        child: Center(
           child: Padding(
             padding: EdgeInsets.all(32.0),
             child: Text(
-              'No sales recorded from this batch yet.',
+              AppLocalizations.of(context)?.noSalesRecordedFromThisBatchYet ?? 'No sales recorded from this batch yet.',
               style: TextStyle(color: Colors.black54),
             ),
           ),
@@ -212,8 +213,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 top: Radius.circular(12),
               ),
             ),
-            child: const Text(
-              'Sales History',
+            child: Text(
+              AppLocalizations.of(context)?.salesHistory ?? 'Sales History',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),
@@ -302,8 +303,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Qty Sold:',
+              Text(
+                AppLocalizations.of(context)?.totalQtySold ?? 'Total Qty Sold:',
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
@@ -316,8 +317,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Revenue:',
+              Text(
+                AppLocalizations.of(context)?.totalRevenue ?? 'Total Revenue:',
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
@@ -333,8 +334,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Profit/Loss:',
+              Text(
+                AppLocalizations.of(context)?.totalProfitLoss ?? 'Total Profit/Loss:',
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
@@ -350,8 +351,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Stock Value:',
+              Text(
+                AppLocalizations.of(context)?.stockValueAlt ?? 'Stock Value:',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
@@ -364,8 +365,8 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Audit Remaining:',
+              Text(
+                AppLocalizations.of(context)?.auditRemaining ?? 'Audit Remaining:',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
@@ -382,7 +383,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 8.0),
               child: Text(
-                'WARNING: Database remaining differs from audit calculation!',
+                AppLocalizations.of(context)?.warningDatabaseRemainingDiffersFromAuditCalculation ?? 'WARNING: Database remaining differs from audit calculation!',
                 style: TextStyle(
                   color: Colors.red.shade700,
                   fontSize: 12,

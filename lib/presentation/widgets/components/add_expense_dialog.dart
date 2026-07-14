@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 import 'package:inventory_management_system/providers/expense_provider.dart';
 import 'package:inventory_management_system/data/models/daily_expense.dart';
@@ -33,7 +34,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add Expense'),
+      title: Text(AppLocalizations.of(context)?.addExpense ?? 'Add Expense'),
       content: SizedBox(
         width: 420,
         child: Form(
@@ -44,9 +45,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// TITLE
               TextFormField(
                 controller: _titleCtrl,
-                decoration: const InputDecoration(labelText: 'Title'),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.title ?? 'Title'),
                 validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? (AppLocalizations.of(context)?.requiredField ?? 'Required') : null,
               ),
 
               const SizedBox(height: 12),
@@ -55,11 +56,11 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               TextFormField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Amount'),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.amount ?? 'Amount'),
                 validator: (v) {
                   final value = double.tryParse(v ?? '');
                   if (value == null || value <= 0) {
-                    return 'Enter valid amount';
+                    return AppLocalizations.of(context)?.enterValidAmount ?? 'Enter valid amount';
                   }
                   return null;
                 },
@@ -70,16 +71,16 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// CATEGORY
               DropdownButtonFormField<String>(
                 initialValue: _category,
-                decoration: const InputDecoration(labelText: 'Category'),
-                items: const [
-                  DropdownMenuItem(value: 'General', child: Text('General')),
-                  DropdownMenuItem(value: 'Fuel', child: Text('Fuel')),
-                  DropdownMenuItem(value: 'Salary', child: Text('Salary')),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.category ?? 'Category'),
+                items: [
+                  DropdownMenuItem(value: 'General', child: Text(AppLocalizations.of(context)?.general ?? 'General')),
+                  DropdownMenuItem(value: 'Fuel', child: Text(AppLocalizations.of(context)?.fuel ?? 'Fuel')),
+                  DropdownMenuItem(value: 'Salary', child: Text(AppLocalizations.of(context)?.salary ?? 'Salary')),
                   DropdownMenuItem(
                     value: 'Utilities',
-                    child: Text('Utilities'),
+                    child: Text(AppLocalizations.of(context)?.utilities ?? 'Utilities'),
                   ),
-                  DropdownMenuItem(value: 'Office', child: Text('Office')),
+                  DropdownMenuItem(value: 'Office', child: Text(AppLocalizations.of(context)?.office ?? 'Office')),
                 ],
                 onChanged: (v) => _category = v!,
               ),
@@ -89,7 +90,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               /// NOTE (✅ NOW SAVED)
               TextFormField(
                 controller: _noteCtrl,
-                decoration: const InputDecoration(labelText: 'Note (optional)'),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.noteOptional ?? 'Note (optional)'),
                 maxLines: 2,
               ),
             ],
@@ -99,9 +100,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       actions: [
         TextButton(
           onPressed: Navigator.of(context).pop,
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
-        ElevatedButton(onPressed: _saveExpense, child: const Text('Save')),
+        ElevatedButton(onPressed: _saveExpense, child: Text(AppLocalizations.of(context)?.save ?? 'Save')),
       ],
     );
   }

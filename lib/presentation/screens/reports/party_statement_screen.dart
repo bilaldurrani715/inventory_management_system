@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
@@ -187,16 +188,16 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                         padding: const EdgeInsets.all(16),
                         child: PageHeader(
                           onBack: () => Navigator.pop(context),
-                          title: 'Party Statement',
+                          title: AppLocalizations.of(context)?.partyStatement ?? 'Party Statement',
                           actions: [
                             AppButton(
-                              text: 'Customers',
+                              text: AppLocalizations.of(context)?.customers ?? 'Customers',
                               variant: AppButtonVariant.outline,
                               onPressed: () => _filterByType('customer'),
                             ),
                             const SizedBox(width: 8),
                             AppButton(
-                              text: 'Suppliers',
+                              text: AppLocalizations.of(context)?.suppliers ?? 'Suppliers',
                               variant: AppButtonVariant.outline,
                               onPressed: () => _filterByType('supplier'),
                             ),
@@ -213,7 +214,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                           children: [
                             Expanded(
                               child: AppButton(
-                                text: 'Customers',
+                                text: AppLocalizations.of(context)?.customers ?? 'Customers',
                                 variant: AppButtonVariant.outline,
                                 onPressed: () => _filterByType('customer'),
                               ),
@@ -221,7 +222,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             const SizedBox(width: 8),
                             Expanded(
                               child: AppButton(
-                                text: 'Suppliers',
+                                text: AppLocalizations.of(context)?.suppliers ?? 'Suppliers',
                                 variant: AppButtonVariant.outline,
                                 onPressed: () => _filterByType('supplier'),
                               ),
@@ -243,9 +244,9 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                 const VerticalDivider(width: 1),
                                 Expanded(
                                   child: _selectedParty == null
-                                      ? const Center(
+                                      ? Center(
                                           child: Text(
-                                            "Select a party to view statement",
+                                            AppLocalizations.of(context)?.selectAPartyToViewStatement ?? "Select a party to view statement",
                                           ),
                                         )
                                       : _buildStatementView(width - 280),
@@ -334,11 +335,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         TabBar(
           controller: _tabController,
           indicatorColor: const Color(0xFF1152D4),
-          labelColor: const Color(0xFF1152D4),
+          labelColor: Color(0xFF1152D4),
           unselectedLabelColor: Colors.black54,
-          tabs: const [
-            Tab(text: "Invoices"),
-            Tab(text: "Payments"),
+          tabs: [
+            Tab(text: AppLocalizations.of(context)?.invoices ?? "Invoices"),
+            Tab(text: AppLocalizations.of(context)?.payments ?? "Payments"),
           ],
         ),
         Expanded(
@@ -365,7 +366,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Total Amount',
+                      AppLocalizations.of(context)?.totalAmount ?? 'Total Amount',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -386,7 +387,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Text(
-                      'Paid',
+                      AppLocalizations.of(context)?.paid ?? 'Paid',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -408,7 +409,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      'Balance',
+                      AppLocalizations.of(context)?.balance ?? 'Balance',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -434,7 +435,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
             children: [
               Expanded(
                 child: AppButton(
-                  text: "Download PDF",
+                  text: AppLocalizations.of(context)?.downloadPdf ?? "Download PDF",
                   icon: Icons.picture_as_pdf,
                   onPressed: () {
                     PdfService.generateFullStatementPdf(
@@ -450,7 +451,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: AppButton(
-                  text: "Share",
+                  text: AppLocalizations.of(context)?.share ?? "Share",
                   icon: Icons.share,
                   variant: AppButtonVariant.outline,
                   onPressed: () {
@@ -474,7 +475,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
   Widget _buildInvoices(bool isSmall) {
     if (_invoices.isEmpty) {
-      return const Center(child: Text("No invoices found"));
+      return Center(child: Text(AppLocalizations.of(context)?.noInvoicesFound ?? "No invoices found"));
     }
 
     return ListView.builder(
@@ -560,11 +561,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
                         return AppPaginatedTable<Map<String, dynamic>>(
                           items: items,
-                          columns: const [
-                            DataColumn(label: Text("Product")),
-                            DataColumn(label: Text("Qty")),
-                            DataColumn(label: Text("Unit Price")),
-                            DataColumn(label: Text("Total")),
+                          columns: [
+                            DataColumn(label: Text(AppLocalizations.of(context)?.product ?? "Product")),
+                            DataColumn(label: Text(AppLocalizations.of(context)?.qty ?? "Qty")),
+                            DataColumn(label: Text(AppLocalizations.of(context)?.unitPrice ?? "Unit Price")),
+                            DataColumn(label: Text(AppLocalizations.of(context)?.total ?? "Total")),
                           ],
                           buildRow: (item) {
                             final qty = (item['quantity'] as num).toDouble();
@@ -646,7 +647,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             );
                           },
                           icon: const Icon(Icons.picture_as_pdf, size: 16),
-                          label: const Text("Invoice PDF"),
+                          label: Text(AppLocalizations.of(context)?.invoicePdf ?? "Invoice PDF"),
                         ),
                       ],
                     ),
@@ -662,7 +663,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
   Widget _buildPayments(bool isSmall) {
     if (_payments.isEmpty) {
-      return const Center(child: Text("No payments found"));
+      return Center(child: Text(AppLocalizations.of(context)?.noPaymentsFound ?? "No payments found"));
     }
 
     return ListView.builder(

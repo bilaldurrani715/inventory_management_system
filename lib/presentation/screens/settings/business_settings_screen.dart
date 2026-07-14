@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
@@ -74,7 +75,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
       'tax_percentage': _taxPercentage,
       'show_custom_details': _showCustomDetails ? 1 : 0,
     });
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)?.settingsSaved ?? 'Settings saved')));
   }
 
   void _showAddFieldDialog() {
@@ -88,35 +89,35 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Add Custom Field'),
+              title: Text(AppLocalizations.of(context)?.addCustomField ?? 'Add Custom Field'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Field Name (e.g. Brand)'),
+                    decoration: InputDecoration(labelText: 'Field Name (e.g. Brand)'),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: type,
-                    items: const [
-                      DropdownMenuItem(value: 'text', child: Text('Text')),
-                      DropdownMenuItem(value: 'number', child: Text('Number')),
-                      DropdownMenuItem(value: 'date', child: Text('Date')),
+                    items: [
+                      DropdownMenuItem(value: 'text', child: Text(AppLocalizations.of(context)?.text ?? 'Text')),
+                      DropdownMenuItem(value: 'number', child: Text(AppLocalizations.of(context)?.number ?? 'Number')),
+                      DropdownMenuItem(value: 'date', child: Text(AppLocalizations.of(context)?.date ?? 'Date')),
                     ],
                     onChanged: (val) => setDialogState(() => type = val!),
                     decoration: const InputDecoration(labelText: 'Field Type'),
                   ),
                   const SizedBox(height: 16),
                   CheckboxListTile(
-                    title: const Text('Required?'),
+                    title: Text(AppLocalizations.of(context)?.requiredAlt ?? 'Required?'),
                     value: isRequired,
                     onChanged: (val) => setDialogState(() => isRequired = val!),
                   ),
                 ],
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
                 ElevatedButton(
                   onPressed: () async {
                     if (nameCtrl.text.isEmpty) return;
@@ -131,7 +132,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
                     Navigator.pop(context);
                     _loadData();
                   },
-                  child: const Text('Add'),
+                  child: Text(AppLocalizations.of(context)?.add ?? 'Add'),
                 ),
               ],
             );
@@ -150,15 +151,15 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Business Settings'),
+        title: Text(AppLocalizations.of(context)?.businessSettings ?? 'Business Settings'),
         bottom: TabBar(
           controller: _tabController,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           indicatorColor: Colors.white,
-          tabs: const [
-            Tab(text: 'General & Invoice'),
-            Tab(text: 'Product Custom Fields'),
+          tabs: [
+            Tab(text: AppLocalizations.of(context)?.generalInvoice ?? 'General & Invoice'),
+            Tab(text: AppLocalizations.of(context)?.productCustomFields ?? 'Product Custom Fields'),
           ],
         ),
       ),
@@ -178,7 +179,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text('Business Details', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(AppLocalizations.of(context)?.businessDetails ?? 'Business Details', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         TextFormField(
           controller: _phoneCtrl,
@@ -190,7 +191,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
           decoration: const InputDecoration(labelText: 'Business Address', border: OutlineInputBorder()),
         ),
         const SizedBox(height: 32),
-        const Text('Security Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(AppLocalizations.of(context)?.securitySettings ?? 'Security Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         TextFormField(
           controller: _secretPasswordCtrl,
@@ -198,7 +199,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
           decoration: const InputDecoration(labelText: 'Secret Password (for product buy price)', border: OutlineInputBorder()),
         ),
         const SizedBox(height: 32),
-        const Text('Invoice Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(AppLocalizations.of(context)?.invoiceSettings ?? 'Invoice Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         TextField(
           controller: _prefixCtrl,
@@ -207,17 +208,17 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
         const SizedBox(height: 16),
         TextField(
           controller: _footerCtrl,
-          decoration: const InputDecoration(labelText: 'Invoice Footer Message', border: OutlineInputBorder()),
+          decoration: InputDecoration(labelText: 'Invoice Footer Message', border: OutlineInputBorder()),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         DropdownButtonFormField<String>(
           initialValue: _template,
-          items: const [
-            DropdownMenuItem(value: 'Standard', child: Text('Standard (Classic)')),
-            DropdownMenuItem(value: 'Modern', child: Text('Modern (Colored & Stylish)')),
-            DropdownMenuItem(value: 'Minimal', child: Text('Minimal (Clean & Simple)')),
-            DropdownMenuItem(value: 'Thermal 80mm', child: Text('Thermal 80mm (POS)')),
-            DropdownMenuItem(value: 'Najid Urdu', child: Text('Najid Urdu (Custom RTL)')),
+          items: [
+            DropdownMenuItem(value: 'Standard', child: Text(AppLocalizations.of(context)?.standardClassic ?? 'Standard (Classic)')),
+            DropdownMenuItem(value: 'Modern', child: Text(AppLocalizations.of(context)?.modernColoredStylish ?? 'Modern (Colored & Stylish)')),
+            DropdownMenuItem(value: 'Minimal', child: Text(AppLocalizations.of(context)?.minimalCleanSimple ?? 'Minimal (Clean & Simple)')),
+            DropdownMenuItem(value: 'Thermal 80mm', child: Text(AppLocalizations.of(context)?.thermal80mmPos ?? 'Thermal 80mm (POS)')),
+            DropdownMenuItem(value: 'Najid Urdu', child: Text(AppLocalizations.of(context)?.najidUrduCustomRtl ?? 'Najid Urdu (Custom RTL)')),
           ],
           onChanged: (val) => setState(() => _template = val!),
           decoration: const InputDecoration(labelText: 'Invoice Template', border: OutlineInputBorder()),
@@ -228,7 +229,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Standard Template'),
+              label: Text(AppLocalizations.of(context)?.previewStandardTemplate ?? 'Preview Standard Template'),
               onPressed: () {
                 PdfService.generateStandardInvoicePdf(
                   party: {'name': 'John Doe'},
@@ -257,7 +258,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Modern Template'),
+              label: Text(AppLocalizations.of(context)?.previewModernTemplate ?? 'Preview Modern Template'),
               onPressed: () {
                 PdfService.generateModernInvoicePdf(
                   party: {'name': 'John Doe'},
@@ -286,7 +287,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Minimal Template'),
+              label: Text(AppLocalizations.of(context)?.previewMinimalTemplate ?? 'Preview Minimal Template'),
               onPressed: () {
                 PdfService.generateMinimalInvoicePdf(
                   party: {'name': 'John Doe'},
@@ -315,7 +316,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Najid Urdu Template'),
+              label: Text(AppLocalizations.of(context)?.previewNajidUrduTemplate ?? 'Preview Najid Urdu Template'),
               onPressed: () {
                 PdfService.generateNajidInvoicePdf(
                   party: {'name': 'John Doe'},
@@ -339,7 +340,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Thermal 80mm Template'),
+              label: Text(AppLocalizations.of(context)?.previewThermal80mmTemplate ?? 'Preview Thermal 80mm Template'),
               onPressed: () {
                 PdfService.generateThermalInvoicePdf(
                   party: {'name': 'John Doe'},
@@ -359,7 +360,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             ),
           ),
         const SizedBox(height: 32),
-        const Text('Regional & Tax', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(AppLocalizations.of(context)?.regionalTax ?? 'Regional & Tax', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         TextField(
           controller: _currencyCtrl,
@@ -367,7 +368,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
         ),
         const SizedBox(height: 16),
         SwitchListTile(
-          title: const Text('Enable Global Tax?'),
+          title: Text(AppLocalizations.of(context)?.enableGlobalTax ?? 'Enable Global Tax?'),
           value: _taxEnabled,
           onChanged: (val) => setState(() => _taxEnabled = val),
         ),
@@ -381,11 +382,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
             onChanged: (val) => setState(() => _taxPercentage = val),
           ),
         const SizedBox(height: 24),
-        const Text('Product Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(AppLocalizations.of(context)?.productSettings ?? 'Product Settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         SwitchListTile(
-          title: const Text('Show Custom Fields in App Lists?'),
-          subtitle: const Text('If disabled, custom details will only be visible when you view or edit a product.'),
+          title: Text(AppLocalizations.of(context)?.showCustomFieldsInAppLists ?? 'Show Custom Fields in App Lists?'),
+          subtitle: Text(AppLocalizations.of(context)?.ifDisabledCustomDetailsWillOnlyBeVisibleWhenYouViewOrEditAProduct ?? 'If disabled, custom details will only be visible when you view or edit a product.'),
           value: _showCustomDetails,
           onChanged: (val) => setState(() => _showCustomDetails = val),
         ),
@@ -393,7 +394,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
         ElevatedButton(
           onPressed: _saveGeneralSettings,
           style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16)),
-          child: const Text('Save General Settings'),
+          child: Text(AppLocalizations.of(context)?.saveGeneralSettings ?? 'Save General Settings'),
         ),
       ],
     );
@@ -407,11 +408,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Defined Fields', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(AppLocalizations.of(context)?.definedFields ?? 'Defined Fields', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ElevatedButton.icon(
                 onPressed: _showAddFieldDialog,
                 icon: const Icon(Icons.add),
-                label: const Text('Add Field'),
+                label: Text(AppLocalizations.of(context)?.addField ?? 'Add Field'),
               ),
             ],
           ),

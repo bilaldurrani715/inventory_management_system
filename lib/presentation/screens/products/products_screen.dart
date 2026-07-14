@@ -14,6 +14,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* ========================= BREAKPOINTS ========================= */
 
@@ -129,36 +130,38 @@ class _ProductsScreenState extends State<ProductsScreen> {
     await showDialog(
       context: context,
       builder: (_) => StatefulBuilder(
-        builder: (context, setStateDialog) => AlertDialog(
-          title: const Text('Edit Product'),
+        builder: (context, setStateDialog) {
+          final loc = AppLocalizations.of(context);
+          return AlertDialog(
+          title: Text(loc?.editProduct ?? 'Edit Product'),
           content: SingleChildScrollView(
             child: Form(
               key: formKey,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextFormField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Product Name', border: OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
+                  TextFormField(controller: nameCtrl, decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
                   const SizedBox(height: 12),
-                  TextFormField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Unit', border: OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
+                  TextFormField(controller: unitCtrl, decoration: InputDecoration(labelText: loc?.unit ?? 'Unit', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: priceCtrl, 
-                    decoration: const InputDecoration(labelText: 'Sale Price', border: OutlineInputBorder()),
+                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', border: const OutlineInputBorder()),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
+                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
                       return null;
                     },
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: buyPriceCtrl, 
-                    decoration: const InputDecoration(labelText: 'Buy Price', border: OutlineInputBorder()),
+                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', border: const OutlineInputBorder()),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
+                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
                       return null;
                     },
                   ),
@@ -177,7 +180,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           labelText: f['name'] + (isReq ? ' *' : ''),
                           border: const OutlineInputBorder(),
                         ),
-                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? 'Required' : null,
+                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? (loc?.required ?? 'Required') : null,
                       ),
                     );
                   }),
@@ -188,7 +191,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -211,10 +214,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 Navigator.pop(context);
                 _loadProducts();
               },
-              child: const Text('Save'),
+              child: Text(loc?.save ?? 'Save'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
@@ -224,7 +228,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final nameCtrl = TextEditingController();
     final salePriceCtrl = TextEditingController();
     final buyPriceCtrl = TextEditingController();
-    String unit = 'KG';
+    String unit = 'PCS';
 
     final businessId = await UserDao.getActiveBusinessId();
     final fields = await ProductCustomFieldsDao.getFields(businessId);
@@ -237,8 +241,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     await showDialog(
       context: context,
       builder: (_) => StatefulBuilder(
-        builder: (context, setStateDialog) => AlertDialog(
-          title: const Text('Add Product'),
+        builder: (context, setStateDialog) {
+          final loc = AppLocalizations.of(context);
+          return AlertDialog(
+          title: Text(loc?.addProduct ?? 'Add Product'),
           content: SingleChildScrollView(
             child: Form(
               key: formKey,
@@ -247,13 +253,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 children: [
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Product Name'),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+                    decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name'),
+                    validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null,
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: unit,
-                    decoration: const InputDecoration(labelText: 'Unit'),
+                    decoration: InputDecoration(labelText: loc?.unit ?? 'Unit'),
                     items: const [
                       DropdownMenuItem(value: 'KG', child: Text('KG')),
                       DropdownMenuItem(value: 'PCS', child: Text('Piece')),
@@ -266,22 +272,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: salePriceCtrl,
-                    decoration: const InputDecoration(labelText: 'Sale Price', prefixText: 'Rs '),
+                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
+                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
                       return null;
                     },
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: buyPriceCtrl,
-                    decoration: const InputDecoration(labelText: 'Buy Price', prefixText: 'Rs '),
+                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
+                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
                       return null;
                     },
                   ),
@@ -300,7 +306,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           labelText: f['name'] + (isReq ? ' *' : ''),
                           border: const OutlineInputBorder(),
                         ),
-                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? 'Required' : null,
+                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? (loc?.required ?? 'Required') : null,
                       ),
                     );
                   }),
@@ -311,10 +317,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
-              child: const Text('Save'),
+              child: Text(loc?.save ?? 'Save'),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
@@ -335,7 +341,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
               },
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
@@ -347,8 +354,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     if (secretPass.isEmpty) {
       if (!mounted) return;
+      final loc = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please set a secret password in Business Settings first.')),
+        SnackBar(content: Text(loc?.setSecretPassFirst ?? 'Please set a secret password in Business Settings first.')),
       );
       return;
     }
@@ -359,28 +367,31 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (!mounted) return;
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Enter Secret Password'),
+      builder: (context) {
+        final loc = AppLocalizations.of(context);
+        return AlertDialog(
+        title: Text(loc?.enterSecretPass ?? 'Enter Secret Password'),
         content: TextField(
           controller: passCtrl,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+          decoration: InputDecoration(labelText: loc?.password ?? 'Password', border: const OutlineInputBorder()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.cancel ?? 'Cancel')),
           ElevatedButton(
             onPressed: () {
               if (passCtrl.text == secretPass) {
                 authenticated = true;
                 Navigator.pop(context);
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Incorrect password!')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc?.incorrectPass ?? 'Incorrect password!')));
               }
             },
-            child: const Text('Verify'),
+            child: Text(loc?.verify ?? 'Verify'),
           ),
         ],
-      ),
+      );
+      },
     );
 
     if (authenticated && mounted) {
@@ -389,28 +400,30 @@ class _ProductsScreenState extends State<ProductsScreen> {
       if (!mounted) return;
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(p['name'] ?? 'Product Details'),
+        builder: (context) {
+          final loc = AppLocalizations.of(context);
+          return AlertDialog(
+          title: Text(p['name'] ?? (loc?.productDetails ?? 'Product Details')),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Unit: ${p['unit']}', style: const TextStyle(fontSize: 16)),
+                Text('${loc?.unit ?? 'Unit'}: ${p['unit']}', style: const TextStyle(fontSize: 16)),
                 const SizedBox(height: 8),
-                Text('Sale Price: Rs ${p['sale_price']}', style: const TextStyle(fontSize: 16)),
+                Text('${loc?.salePrice ?? 'Sale Price'}: Rs ${p['sale_price']}', style: const TextStyle(fontSize: 16)),
                 const SizedBox(height: 8),
-                Text('Buy Price: Rs ${p['cost_price']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red)),
+                Text('${loc?.buyPrice ?? 'Buy Price'}: Rs ${p['cost_price']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red)),
                 const SizedBox(height: 8),
-                Text('Current Stock: ${p['stock']}', style: const TextStyle(fontSize: 16)),
+                Text('${loc?.currentStock ?? 'Current Stock'}: ${p['stock']}', style: const TextStyle(fontSize: 16)),
                 const SizedBox(height: 8),
-                Text('Reserved Qty: ${p['reserved_qty']}', style: const TextStyle(fontSize: 16)),
+                Text('${loc?.reservedQty ?? 'Reserved Qty'}: ${p['reserved_qty']}', style: const TextStyle(fontSize: 16)),
                 if (customValues.isNotEmpty) ...[
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Divider(),
                   ),
-                  const Text('Custom Details:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(loc?.customDetails ?? 'Custom Details:', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   ...customValues.map((e) => Text('${e['name']}: ${e['value']}')),
                 ]
@@ -418,9 +431,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.close ?? 'Close')),
           ],
-        ),
+        );
+        },
       );
     }
   }
@@ -552,6 +566,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final loc = AppLocalizations.of(context);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
@@ -566,14 +581,14 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Products',
+                  loc?.products ?? 'Products',
                   style: textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Master product list & stock overview',
+                  loc?.productDesc ?? 'Master product list & stock overview',
                   style: textTheme.bodyMedium?.copyWith(
                     color: AppColors.textLight,
                   ),
@@ -584,7 +599,7 @@ class _Header extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: onAddProduct,
             icon: const Icon(Icons.add),
-            label: const Text('Add Product'),
+            label: Text(loc?.addProduct ?? 'Add Product'),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             ),
@@ -610,6 +625,7 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (_, constraints) {
         final isSmall = constraints.maxWidth < 600;
@@ -621,7 +637,7 @@ class _FilterBar extends StatelessWidget {
                     height: 52,
                     child: AppTextField(
                       controller: searchController,
-                      label: 'Search product...',
+                      label: loc?.searchProduct ?? 'Search product...',
                       prefixIcon: const Icon(Icons.search),
                     ),
                   ),
@@ -630,20 +646,20 @@ class _FilterBar extends StatelessWidget {
                     width: double.infinity,
                     child: AppDropdown<String>(
                       value: stockFilter,
-                      label: 'Stock Filter',
-                      items: const [
-                        DropdownMenuItem(value: 'All', child: Text('All')),
+                      label: loc?.stockFilter ?? 'Stock Filter',
+                      items: [
+                        DropdownMenuItem(value: 'All', child: Text(loc?.all ?? 'All')),
                         DropdownMenuItem(
                           value: 'In Stock',
-                          child: Text('In Stock'),
+                          child: Text(loc?.inStock ?? 'In Stock'),
                         ),
                         DropdownMenuItem(
                           value: 'Low Stock',
-                          child: Text('Low Stock'),
+                          child: Text(loc?.lowStock ?? 'Low Stock'),
                         ),
                         DropdownMenuItem(
                           value: 'Out of Stock',
-                          child: Text('Out of Stock'),
+                          child: Text(loc?.outOfStock ?? 'Out of Stock'),
                         ),
                       ],
                       onChanged: (v) => onFilterChanged(v!),
@@ -656,8 +672,8 @@ class _FilterBar extends StatelessWidget {
                   Expanded(
                     child: AppTextField(
                       controller: searchController,
-                      label: 'Search product...',
-                      prefixIcon: Icon(Icons.search),
+                      label: loc?.searchProduct ?? 'Search product...',
+                      prefixIcon: const Icon(Icons.search),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -665,20 +681,20 @@ class _FilterBar extends StatelessWidget {
                     width: 200,
                     child: AppDropdown<String>(
                       value: stockFilter,
-                      label: 'Stock Filter',
-                      items: const [
-                        DropdownMenuItem(value: 'All', child: Text('All')),
+                      label: loc?.stockFilter ?? 'Stock Filter',
+                      items: [
+                        DropdownMenuItem(value: 'All', child: Text(loc?.all ?? 'All')),
                         DropdownMenuItem(
                           value: 'In Stock',
-                          child: Text('In Stock'),
+                          child: Text(loc?.inStock ?? 'In Stock'),
                         ),
                         DropdownMenuItem(
                           value: 'Low Stock',
-                          child: Text('Low Stock'),
+                          child: Text(loc?.lowStock ?? 'Low Stock'),
                         ),
                         DropdownMenuItem(
                           value: 'Out of Stock',
-                          child: Text('Out of Stock'),
+                          child: Text(loc?.outOfStock ?? 'Out of Stock'),
                         ),
                       ],
                       onChanged: (v) => onFilterChanged(v!),
@@ -712,10 +728,11 @@ class _ProductsListOrTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     if (products.isEmpty) {
       return Center(
         child: Text(
-          'No products found',
+          loc?.noProducts ?? 'No products found',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
       );
@@ -763,7 +780,7 @@ class _ProductsListOrTable extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Unit: ${p['unit']}  •  Price: Rs ${price.toStringAsFixed(0)}',
+                        '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}',
                         style: TextStyle(
                           color: AppColors.textLight,
                           fontSize: 13,
@@ -774,13 +791,13 @@ class _ProductsListOrTable extends StatelessWidget {
                         children: [
                           _StatusBadge(
                             text: stock <= 0
-                                ? 'Out of Stock'
-                                : (stock < 20 ? 'Low Stock' : 'In Stock'),
+                                ? (loc?.outOfStock ?? 'Out of Stock')
+                                : (stock < 20 ? (loc?.lowStock ?? 'Low Stock') : (loc?.inStock ?? 'In Stock')),
                             color: statusColor,
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Stock: ${stock.toStringAsFixed(2)}',
+                            '${loc?.stockUpper ?? 'Stock'}: ${stock.toStringAsFixed(2)}',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -814,13 +831,13 @@ class _ProductsListOrTable extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppPaginatedTable<Map<String, dynamic>>(
-        columns: const [
-          DataColumn(label: Text('PRODUCT')),
-          DataColumn(label: Text('UNIT')),
-          DataColumn(label: Text('UNIT PRICE')),
-          DataColumn(label: Text('STOCK')),
-          DataColumn(label: Text('STATUS')),
-          DataColumn(label: Text('ACTION')),
+        columns: [
+          DataColumn(label: Text(loc?.productUpper ?? 'PRODUCT')),
+          DataColumn(label: Text(loc?.unitUpper ?? 'UNIT')),
+          DataColumn(label: Text(loc?.unitPriceUpper ?? 'UNIT PRICE')),
+          DataColumn(label: Text(loc?.stockUpper ?? 'STOCK')),
+          DataColumn(label: Text(loc?.statusUpper ?? 'STATUS')),
+          DataColumn(label: Text(loc?.actionUpper ?? 'ACTION')),
         ],
         items: products,
         buildRow: (p) {
@@ -834,10 +851,10 @@ class _ProductsListOrTable extends StatelessWidget {
               : AppColors.success;
 
           final String statusText = stock <= 0
-              ? 'Out of Stock'
+              ? (loc?.outOfStock ?? 'Out of Stock')
               : stock < 20
-              ? 'Low Stock'
-              : 'In Stock';
+              ? (loc?.lowStock ?? 'Low Stock')
+              : (loc?.inStock ?? 'In Stock');
 
           return DataRow(
             cells: [

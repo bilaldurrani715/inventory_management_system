@@ -8,6 +8,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -87,6 +88,7 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -96,9 +98,9 @@ class _PartyListScreenState extends State<PartyListScreen>
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Parties (Khata)',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  title: Text(
+                    loc?.partiesTitle ?? 'Parties (Khata)',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
                   elevation: 0,
@@ -128,13 +130,14 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   Widget _content({required bool isMobile}) {
     final textTheme = Theme.of(context).textTheme;
+    final loc = AppLocalizations.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!isMobile) ...[
           Text(
-            'Khata (Accounts)',
+            loc?.khataAccounts ?? 'Khata (Accounts)',
             style: textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -146,9 +149,9 @@ class _PartyListScreenState extends State<PartyListScreen>
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
           indicatorColor: AppColors.primary,
-          tabs: const [
-            Tab(text: 'Customers'),
-            Tab(text: 'Suppliers'),
+          tabs: [
+            Tab(text: loc?.customers ?? 'Customers'),
+            Tab(text: loc?.suppliers ?? 'Suppliers'),
           ],
         ),
         const SizedBox(height: 16),
@@ -160,7 +163,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                 children: [
                   AppTextField(
                     controller: _customerSearchCtrl,
-                    label: 'Search Customer',
+                    label: loc?.searchCustomer ?? 'Search Customer',
                     onChanged: _searchCustomers,
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: IconButton(
@@ -189,7 +192,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                 children: [
                   AppTextField(
                     controller: _supplierSearchCtrl,
-                    label: 'Search Supplier',
+                    label: loc?.searchSupplier ?? 'Search Supplier',
                     onChanged: _searchSuppliers,
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: IconButton(
@@ -229,9 +232,10 @@ class _PartyListScreenState extends State<PartyListScreen>
     required bool isCustomer,
     required bool isMobile,
   }) {
+    final loc = AppLocalizations.of(context);
     if (data.isEmpty) {
       return Center(
-        child: Text(isCustomer ? 'No customers found' : 'No suppliers found'),
+        child: Text(isCustomer ? (loc?.noCustomers ?? 'No customers found') : (loc?.noSuppliers ?? 'No suppliers found')),
       );
     }
 
@@ -268,8 +272,8 @@ class _PartyListScreenState extends State<PartyListScreen>
                     ),
                     Text(
                       pending == 0
-                          ? 'Settled'
-                          : (isCustomer ? 'To Receive' : 'To Pay'),
+                          ? (loc?.settled ?? 'Settled')
+                          : (isCustomer ? (loc?.toReceive ?? 'To Receive') : (loc?.toPay ?? 'To Pay')),
                       style: TextStyle(
                         color: pending == 0 ? Colors.grey : color,
                         fontSize: 12,
@@ -286,14 +290,14 @@ class _PartyListScreenState extends State<PartyListScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Total: Rs ${total.toStringAsFixed(0)}',
+                          '${loc?.total ?? 'Total'}: Rs ${total.toStringAsFixed(0)}',
                           style: const TextStyle(
                             fontSize: 13,
                             color: Colors.grey,
                           ),
                         ),
                         Text(
-                          'Paid: Rs ${settled.toStringAsFixed(0)}',
+                          '${loc?.paid ?? 'Paid'}: Rs ${settled.toStringAsFixed(0)}',
                           style: TextStyle(
                             fontSize: 13,
                             color: AppColors.primary.withValues(alpha: 0.7),
@@ -302,7 +306,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                       ],
                     ),
                     Text(
-                      'Pending: Rs ${pending.abs().toStringAsFixed(0)}',
+                      '${loc?.pending ?? 'Pending'}: Rs ${pending.abs().toStringAsFixed(0)}',
                       style: TextStyle(
                         color: pending == 0 ? Colors.grey : color,
                         fontSize: 14,
@@ -324,7 +328,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           arguments: p,
                         );
                       },
-                      label: const Text('Ledger'),
+                      label: Text(loc?.ledger ?? 'Ledger'),
                     ),
                     if (pending > 0) ...[
                       const SizedBox(width: 8),
@@ -337,7 +341,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ),
                           minimumSize: Size.zero,
                         ),
-                        child: Text(isCustomer ? 'Receive' : 'Pay'),
+                        child: Text(isCustomer ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay')),
                       ),
                     ],
                   ],
@@ -357,13 +361,13 @@ class _PartyListScreenState extends State<PartyListScreen>
       padding: EdgeInsets.zero,
       child: AppPaginatedTable<Map<String, dynamic>>(
         items: data,
-        columns: const [
-          DataColumn(label: Text('NAME')),
-          DataColumn(label: Text('TOTAL')),
-          DataColumn(label: Text('PAID / RECEIVED')),
-          DataColumn(label: Text('PENDING')),
-          DataColumn(label: Text('STATUS')),
-          DataColumn(label: Text('ACTION')),
+        columns: [
+          DataColumn(label: Text(loc?.nameUpper ?? 'NAME')),
+          DataColumn(label: Text(loc?.totalUpper ?? 'TOTAL')),
+          DataColumn(label: Text(loc?.paidReceivedUpper ?? 'PAID / RECEIVED')),
+          DataColumn(label: Text(loc?.pendingUpper ?? 'PENDING')),
+          DataColumn(label: Text(loc?.statusUpper ?? 'STATUS')),
+          DataColumn(label: Text(loc?.actionUpper ?? 'ACTION')),
         ],
         buildRow: (p) {
           final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
@@ -392,10 +396,10 @@ class _PartyListScreenState extends State<PartyListScreen>
               DataCell(
                 Text(
                   pending == 0
-                      ? 'Settled'
+                      ? (loc?.settled ?? 'Settled')
                       : isCustomer
-                      ? 'To Receive'
-                      : 'To Pay',
+                      ? (loc?.toReceive ?? 'To Receive')
+                      : (loc?.toPay ?? 'To Pay'),
                   style: TextStyle(
                     color: pending == 0 ? Colors.grey : color,
                     fontWeight: FontWeight.w600,
@@ -414,12 +418,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                           arguments: p,
                         );
                       },
-                      child: const Text('Ledger'),
+                      child: Text(loc?.ledger ?? 'Ledger'),
                     ),
                     if (pending > 0)
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
-                        child: Text(isCustomer ? 'Receive' : 'Pay'),
+                        child: Text(isCustomer ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay')),
                       ),
                   ],
                 ),
@@ -463,14 +467,16 @@ class _PartyListScreenState extends State<PartyListScreen>
       builder: (_) => FocusScope(
         canRequestFocus: true,
         child: StatefulBuilder(
-          builder: (context, setM) => AlertDialog(
-            title: Text(isCustomer ? 'Receive Amount' : 'Pay Amount'),
+          builder: (context, setM) {
+            final loc = AppLocalizations.of(context);
+            return AlertDialog(
+            title: Text(isCustomer ? (loc?.receiveAmount ?? 'Receive Amount') : (loc?.payAmount ?? 'Pay Amount')),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Pending: Rs ${pending.toStringAsFixed(2)}',
+                    '${loc?.pending ?? 'Pending'}: Rs ${pending.toStringAsFixed(2)}',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
 
@@ -481,11 +487,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                     width: 350,
                     child: AppDropdown<String>(
                       value: selectedBillNo,
-                      label: 'Against Bill (Optional)',
+                      label: loc?.againstBillOptional ?? 'Against Bill (Optional)',
                       items: [
-                        const DropdownMenuItem(
+                        DropdownMenuItem(
                           value: null,
-                          child: Text('Lump Sum (No Bill)'),
+                          child: Text(loc?.lumpSumNoBill ?? 'Lump Sum (No Bill)'),
                         ),
 
                         ...pendingBills.map((b) {
@@ -494,8 +500,8 @@ class _PartyListScreenState extends State<PartyListScreen>
                           return DropdownMenuItem<String>(
                             value: b['bill_no'] as String,
                             child: Text(
-                              'Bill #${b['bill_no']} '
-                              '(Pending Rs ${billPending.toStringAsFixed(2)})',
+                              '${loc?.billNumber ?? 'Bill #'} ${b['bill_no']} '
+                              '(${loc?.pending ?? 'Pending'} Rs ${billPending.toStringAsFixed(2)})',
                             ),
                           );
                         }),
@@ -528,7 +534,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Bill Pending: Rs ${selectedBillPending.toStringAsFixed(0)}',
+                        '${loc?.billPending ?? 'Bill Pending'}: Rs ${selectedBillPending.toStringAsFixed(0)}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -541,7 +547,7 @@ class _PartyListScreenState extends State<PartyListScreen>
 
                   AppTextField(
                     controller: amountCtrl,
-                    label: 'Amount',
+                    label: loc?.amount ?? 'Amount',
                     keyboardType: TextInputType.number,
                   ),
 
@@ -551,9 +557,9 @@ class _PartyListScreenState extends State<PartyListScreen>
                   ToggleButtons(
                     isSelected: [mode == _PayMode.cash, mode == _PayMode.bank],
                     onPressed: (i) => setM(() => mode = _PayMode.values[i]),
-                    children: const [
-                      Padding(padding: EdgeInsets.all(10), child: Text('Cash')),
-                      Padding(padding: EdgeInsets.all(10), child: Text('Bank')),
+                    children: [
+                      Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
+                      Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
                     ],
                   ),
 
@@ -574,7 +580,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                       }
                     },
                     child: Text(
-                      'Date: ${date.toIso8601String().split('T').first}',
+                      '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
                     ),
                   ),
 
@@ -582,17 +588,17 @@ class _PartyListScreenState extends State<PartyListScreen>
                   if (mode == _PayMode.bank) ...[
                     TextField(
                       controller: bankCtrl,
-                      decoration: const InputDecoration(labelText: 'Bank Name'),
+                      decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
                     ),
                     TextField(
                       controller: accCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Account No',
+                      decoration: InputDecoration(
+                        labelText: loc?.accountNo ?? 'Account No',
                       ),
                     ),
                     TextField(
                       controller: refCtrl,
-                      decoration: const InputDecoration(labelText: 'Reference'),
+                      decoration: InputDecoration(labelText: loc?.reference ?? 'Reference'),
                     ),
                   ],
                 ],
@@ -602,7 +608,7 @@ class _PartyListScreenState extends State<PartyListScreen>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
+                child: Text(loc?.cancel ?? 'Cancel'),
               ),
 
               ElevatedButton(
@@ -610,7 +616,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   final amt = double.tryParse(amountCtrl.text) ?? 0;
 
                   if (amt <= 0) {
-                    _msg('Amount must be greater than zero');
+                    _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
                     return;
                   }
 
@@ -618,7 +624,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   if (selectedBillNo != null) {
                     if (amt > selectedBillPending) {
                       _msg(
-                        'Amount cannot exceed bill pending '
+                        '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
                         '(Rs ${selectedBillPending.toStringAsFixed(0)})',
                       );
                       return;
@@ -628,7 +634,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   else {
                     if (amt > pending) {
                       _msg(
-                        'Amount cannot exceed total pending '
+                        '${loc?.amountCannotExceedTotalPending ?? 'Amount cannot exceed total pending'} '
                         '(Rs ${pending.toStringAsFixed(0)})',
                       );
                       return;
@@ -637,7 +643,7 @@ class _PartyListScreenState extends State<PartyListScreen>
 
                   /// BANK VALIDATION
                   if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
-                    _msg('Bank name is required');
+                    _msg(loc?.bankNameRequired ?? 'Bank name is required');
                     return;
                   }
 
@@ -658,10 +664,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                   Navigator.pop(context);
                   _load();
                 },
-                child: const Text('Save'),
+                child: Text(loc?.save ?? 'Save'),
               ),
             ],
-          ),
+          );
+          },
         ),
       ),
     );

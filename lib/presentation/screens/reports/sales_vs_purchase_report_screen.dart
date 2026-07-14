@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 
@@ -111,8 +112,8 @@ class _SalesVsPurchaseReportScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Sales vs Purchases',
+                  title: Text(
+                    AppLocalizations.of(context)?.salesVsPurchases ?? 'Sales vs Purchases',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -139,7 +140,7 @@ class _SalesVsPurchaseReportScreenState
                             if (showSidebar)
                               PageHeader(
                                 onBack: () => Navigator.pop(context),
-                                title: 'Sales vs Purchases',
+                                title: AppLocalizations.of(context)?.salesVsPurchases ?? 'Sales vs Purchases',
                                 subtitle: _rangeLabel(),
                               )
                             else
@@ -265,14 +266,14 @@ class _SalesVsPurchaseReportScreenState
 
   List<Widget> _filterWidgets() => [
     AppButton(
-      text: 'Select Period',
+      text: AppLocalizations.of(context)?.selectPeriod ?? 'Select Period',
       icon: Icons.date_range,
       variant: AppButtonVariant.outline,
       onPressed: _pickRange,
     ),
     if (range != null)
       AppButton(
-        text: 'Clear',
+        text: AppLocalizations.of(context)?.clearBtn ?? 'Clear',
         variant: AppButtonVariant.text,
         onPressed: _clearRange,
       ),

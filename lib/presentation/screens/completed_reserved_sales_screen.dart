@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/data/daos/transaction_dao.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -46,6 +48,7 @@ class _CompletedReservedSalesScreenState
     ti.base_quantity,
     ti.sale_unit,
     ti.price,
+    ti.batch_id,
 
     pr.name AS product_name
 
@@ -56,9 +59,9 @@ class _CompletedReservedSalesScreenState
 
   WHERE t.type = 'sale'
     AND t.sale_mode = 'RESERVED'
-    AND t.sale_status = 'COMPLETED'
+    AND ti.batch_id IS NOT NULL
 
-  ORDER BY t.release_date DESC, t.id DESC
+  ORDER BY t.created_at DESC, t.id DESC
 ''');
 
       if (!mounted) return;
@@ -148,6 +151,12 @@ class _CompletedReservedSalesScreenState
                                   }
 
                                   final head = items.first;
+                                  
+                                  // Calculate subtotal of released items
+                                  double subtotal = 0;
+                                  for (var i in items) {
+                                    subtotal += (i['quantity'] as num) * (i['price'] as num);
+                                  }
 
                                   return AppCard(
                                     padding: EdgeInsets.zero,
@@ -162,8 +171,8 @@ class _CompletedReservedSalesScreenState
                                             ),
                                       ),
                                       subtitle: Text(
-                                        'Total: Rs ${head['total']}  •  '
-                                        'Released: ${head['release_date']?.toString().split('T').first ?? '-'}',
+                                        'Released Subtotal: Rs ${subtotal.toStringAsFixed(2)}  •  '
+                                        'Date: ${head['created_at']?.toString().split('T').first ?? '-'}',
                                       ),
                                       children: items.map((i) {
                                         return Padding(
@@ -171,24 +180,63 @@ class _CompletedReservedSalesScreenState
                                             horizontal: 16,
                                             vertical: 8,
                                           ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                          child: Row(
                                             children: [
-                                              Text(
-                                                i['product_name'],
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleSmall!
-                                                    .copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w600,
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      i['product_name'],
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .titleSmall!
+                                                          .copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
                                                     ),
+                                                    Text(
+                                                      'Qty: ${i['quantity']} ${i['sale_unit']}',
+                                                    ),
+                                                    Text('Price: Rs ${i['price']}'),
+                                                  ],
+                                                ),
                                               ),
-                                              Text(
-                                                'Qty: ${i['base_quantity']} ${i['sale_unit']}',
+                                              TextButton.icon(
+                                                onPressed: () async {
+                                                  final ok = await AppConfirmDialog.show(
+                                                    context: context,
+                                                    title: 'Undo Release',
+                                                    message: 'Are you sure you want to undo this release? Stock will be reserved again and physical stock restored to the batch.',
+                                                    confirmText: 'Undo',
+                                                    icon: Icons.undo,
+                                                  );
+                                                  if (ok == true) {
+                                                    try {
+                                                      await TransactionDao.undoReleaseItem(
+                                                        transactionId: txId,
+                                                        itemId: i['item_id'] as int,
+                                                      );
+                                                      _loadSales();
+                                                      if (context.mounted) {
+                                                        ScaffoldMessenger.of(context).showSnackBar(
+                                                          const SnackBar(content: Text('Release undone successfully')),
+                                                        );
+                                                      }
+                                                    } catch (e) {
+                                                      if (context.mounted) {
+                                                        ScaffoldMessenger.of(context).showSnackBar(
+                                                          SnackBar(content: Text('Error: $e')),
+                                                        );
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                icon: const Icon(Icons.undo, color: Colors.orange),
+                                                label: const Text('Undo', style: TextStyle(color: Colors.orange)),
                                               ),
-                                              Text('Price: Rs ${i['price']}'),
                                             ],
                                           ),
                                         );

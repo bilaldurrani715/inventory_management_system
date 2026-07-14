@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
-import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 
 class QuotationItemRow {
@@ -164,34 +164,37 @@ class _QuotationScreenState extends State<QuotationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final showSidebar = width >= 900;
+
     return Scaffold(
+      drawer: showSidebar ? null : const Sidebar(activeRoute: '/quotation'),
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation'),
+        actions: [
+          ElevatedButton.icon(
+            onPressed: _shareWhatsApp,
+            icon: const Icon(Icons.share),
+            label: Text(AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp'),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: _generatePdf,
+            icon: const Icon(Icons.picture_as_pdf),
+            label: Text(AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF'),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
+          ),
+          const SizedBox(width: 16),
+        ],
+      ),
       body: Row(
         children: [
-          const Sidebar(activeRoute: '/quotation'),
+          if (showSidebar) const Sidebar(activeRoute: '/quotation'),
           Expanded(
-            child: Scaffold(
-              appBar: AppBar(
-                title: const Text('Custom Quotation'),
-                actions: [
-                  ElevatedButton.icon(
-                    onPressed: _shareWhatsApp,
-                    icon: const Icon(Icons.share),
-                    label: const Text('WhatsApp'),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: _generatePdf,
-                    icon: const Icon(Icons.picture_as_pdf),
-                    label: const Text('Generate PDF'),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
-                  ),
-                  const SizedBox(width: 16),
-                ],
-              ),
-              body: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
                   children: [
                     // Header
                     Card(
@@ -202,14 +205,14 @@ class _QuotationScreenState extends State<QuotationScreen> {
                             Expanded(
                               child: TextField(
                                 controller: _customerNameCtrl,
-                                decoration: const InputDecoration(labelText: 'Customer Name (Optional)', border: OutlineInputBorder()),
+                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.customerNameOptional ?? 'Customer Name (Optional)', border: const OutlineInputBorder()),
                               ),
                             ),
                             const SizedBox(width: 16),
                             Expanded(
                               child: TextField(
                                 controller: _customerPhoneCtrl,
-                                decoration: const InputDecoration(labelText: 'Customer WhatsApp No. (Optional)', border: OutlineInputBorder(), hintText: 'e.g. +923001234567'),
+                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.customerWhatsappOptional ?? 'Customer WhatsApp No. (Optional)', border: const OutlineInputBorder(), hintText: AppLocalizations.of(context)?.egPhone ?? 'e.g. +923001234567'),
                                 keyboardType: TextInputType.phone,
                               ),
                             ),
@@ -227,62 +230,137 @@ class _QuotationScreenState extends State<QuotationScreen> {
                             margin: const EdgeInsets.only(bottom: 8),
                             child: Padding(
                               padding: const EdgeInsets.all(12.0),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: Row(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  if (constraints.maxWidth < 600) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Expanded(
-                                          child: TextField(
-                                            controller: row.nameCtrl,
-                                            decoration: const InputDecoration(labelText: 'Item Name'),
-                                            onChanged: (_) => _calculateTotals(),
-                                          ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: row.nameCtrl,
+                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name'),
+                                                onChanged: (_) => _calculateTotals(),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.search),
+                                              tooltip: 'Pick from Database',
+                                              onPressed: () => _pickProduct(row),
+                                            ),
+                                          ],
                                         ),
-                                        IconButton(
-                                          icon: const Icon(Icons.search),
-                                          tooltip: 'Pick from Database',
-                                          onPressed: () => _pickProduct(row),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: row.qtyCtrl,
+                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
+                                                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                                keyboardType: TextInputType.number,
+                                                onChanged: (_) => _calculateTotals(),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: TextField(
+                                                controller: row.priceCtrl,
+                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
+                                                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                                keyboardType: TextInputType.number,
+                                                onChanged: (_) => _calculateTotals(),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(
+                                              child: FittedBox(
+                                                alignment: Alignment.centerLeft,
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  '${AppLocalizations.of(context)?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.delete, color: Colors.red),
+                                              onPressed: () => _removeRow(index),
+                                            ),
+                                          ],
                                         ),
                                       ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    flex: 1,
-                                    child: TextField(
-                                      controller: row.qtyCtrl,
-                                      decoration: const InputDecoration(labelText: 'Qty'),
-                                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
-                                      keyboardType: TextInputType.number,
-                                      onChanged: (_) => _calculateTotals(),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    flex: 2,
-                                    child: TextField(
-                                      controller: row.priceCtrl,
-                                      decoration: const InputDecoration(labelText: 'Unit Price'),
-                                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
-                                      keyboardType: TextInputType.number,
-                                      onChanged: (_) => _calculateTotals(),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'Rs ${_currency.format(row.amount)}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete, color: Colors.red),
-                                    onPressed: () => _removeRow(index),
-                                  ),
-                                ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: row.nameCtrl,
+                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name'),
+                                                onChanged: (_) => _calculateTotals(),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.search),
+                                              tooltip: 'Pick from Database',
+                                              onPressed: () => _pickProduct(row),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        flex: 1,
+                                        child: TextField(
+                                          controller: row.qtyCtrl,
+                                          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
+                                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                          keyboardType: TextInputType.number,
+                                          onChanged: (_) => _calculateTotals(),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        flex: 2,
+                                        child: TextField(
+                                          controller: row.priceCtrl,
+                                          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
+                                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                          keyboardType: TextInputType.number,
+                                          onChanged: (_) => _calculateTotals(),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        flex: 2,
+                                        child: FittedBox(
+                                          alignment: Alignment.centerLeft,
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            '${AppLocalizations.of(context)?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete, color: Colors.red),
+                                        onPressed: () => _removeRow(index),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           );
@@ -309,10 +387,10 @@ class _QuotationScreenState extends State<QuotationScreen> {
                           ElevatedButton.icon(
                             onPressed: _addRow,
                             icon: const Icon(Icons.add),
-                            label: const Text('Add Item'),
+                            label: Text(AppLocalizations.of(context)?.addItem ?? 'Add Item'),
                           ),
                           Text(
-                            'Grand Total: Rs ${_currency.format(_grandTotal)}',
+                            '${AppLocalizations.of(context)?.totalPrefix ?? "Total: Rs "}${_currency.format(_grandTotal)}',
                             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                           ),
                         ],
@@ -322,9 +400,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
     );
   }
 }
@@ -362,7 +439,7 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Pick Product'),
+      title: Text(AppLocalizations.of(context)?.pickProduct ?? 'Pick Product'),
       content: SizedBox(
         width: 400,
         height: 400,
@@ -370,7 +447,7 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              decoration: const InputDecoration(hintText: 'Search...', prefixIcon: Icon(Icons.search)),
+              decoration: InputDecoration(hintText: AppLocalizations.of(context)?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
               onChanged: _filter,
             ),
             const SizedBox(height: 10),
@@ -393,7 +470,7 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
       ],
     );
   }

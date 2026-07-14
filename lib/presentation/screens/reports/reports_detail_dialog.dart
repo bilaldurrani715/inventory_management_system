@@ -1,4 +1,5 @@
 // import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 //
 // class ReportsDetailDialog extends StatefulWidget {
 //   final int productId;
@@ -55,7 +56,7 @@
 //               alignment: Alignment.centerRight,
 //               child: TextButton(
 //                 onPressed: () => Navigator.pop(context),
-//                 child: const Text('Close'),
+//                 child: Text(AppLocalizations.of(context)?.close ?? 'Close'),
 //               ),
 //             ),
 //           ],
@@ -66,14 +67,14 @@
 //
 //   Widget _table() {
 //     if (variants.isEmpty) {
-//       return const Center(child: Text('No stock available'));
+//       return const Center(child: Text(AppLocalizations.of(context)?.noStockAvailable ?? 'No stock available'));
 //     }
 //
 //     return SingleChildScrollView(
 //       child: DataTable(
 //         columns: const [
-//           DataColumn(label: Text('Variant')),
-//           DataColumn(label: Text('Stock')),
+//           DataColumn(label: Text(AppLocalizations.of(context)?.variant ?? 'Variant')),
+//           DataColumn(label: Text(AppLocalizations.of(context)?.stock ?? 'Stock')),
 //         ],
 //         rows: variants.map((v) {
 //           return DataRow(cells: [

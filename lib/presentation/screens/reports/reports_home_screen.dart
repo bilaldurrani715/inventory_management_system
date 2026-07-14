@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -23,8 +24,8 @@ class ReportsHomeScreen extends StatelessWidget {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Reports',
+                  title: Text(
+                    AppLocalizations.of(context)?.reports ?? 'Reports',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -48,7 +49,7 @@ class ReportsHomeScreen extends StatelessWidget {
                     children: [
                       if (showSidebar) ...[
                         Text(
-                          'Reports',
+                          AppLocalizations.of(context)?.reports ?? 'Reports',
                           style: Theme.of(context).textTheme.headlineMedium
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
@@ -94,38 +95,38 @@ class ReportsHomeScreen extends StatelessWidget {
     _tile(
       context: context,
       icon: Icons.trending_up,
-      title: 'Sales vs Purchases',
-      subtitle: 'Business growth overview',
+      title: AppLocalizations.of(context)?.salesVsPurchases ?? 'Sales vs Purchases',
+      subtitle: AppLocalizations.of(context)?.businessGrowthOverview ?? 'Business growth overview',
       route: AppRoutes.salesVsPurchaseReport,
     ),
     _tile(
       context: context,
       icon: Icons.swap_vert,
-      title: 'Cash Flow',
-      subtitle: 'Cash movement summary',
+      title: AppLocalizations.of(context)?.cashFlow ?? 'Cash Flow',
+      subtitle: AppLocalizations.of(context)?.cashMovementSummary ?? 'Cash movement summary',
       route: AppRoutes.cashFlowReport,
     ),
 
     _tile(
       context: context,
       icon: Icons.balance,
-      title: 'Trial Balance',
-      subtitle: 'Debit & credit verification',
+      title: AppLocalizations.of(context)?.trialBalance ?? 'Trial Balance',
+      subtitle: AppLocalizations.of(context)?.debitCreditVerification ?? 'Debit & credit verification',
       route: AppRoutes.trialBalanceReport,
     ),
 
     _tile(
       context: context,
       icon: Icons.group,
-      title: 'Party Ledger',
-      subtitle: 'Customer & Supplier full history',
+      title: AppLocalizations.of(context)?.partyLedger ?? 'Party Ledger',
+      subtitle: AppLocalizations.of(context)?.customerSupplierFullHistory ?? 'Customer & Supplier full history',
       route: AppRoutes.partyStatementReport,
     ),
     // _tile(
     //   context: context,
     //   icon: Icons.group,
-    //   title: 'Party Outstanding',
-    //   subtitle: 'Customer & supplier balances',
+    //   title: AppLocalizations.of(context)?.partyOutstanding ?? 'Party Outstanding',
+    //   subtitle: AppLocalizations.of(context)?.customerSupplierBalances ?? 'Customer & supplier balances',
     //   route: AppRoutes.partyOutstandingReport,
     // ),
   ];

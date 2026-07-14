@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/reports_dao.dart';
 
 import 'package:provider/provider.dart';
@@ -82,8 +83,8 @@ class _TrialBalanceReportState extends State<TrialBalanceReport> {
             appBar: showSidebar
                 ? null
                 : AppBar(
-                    title: const Text(
-                      'Trial Balance',
+                    title: Text(
+                      AppLocalizations.of(context)?.trialBalance ?? 'Trial Balance',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     centerTitle: true,
@@ -107,7 +108,7 @@ class _TrialBalanceReportState extends State<TrialBalanceReport> {
                       children: [
                         if (showSidebar)
                           PageHeader(
-                            title: 'Trial Balance',
+                            title: AppLocalizations.of(context)?.trialBalance ?? 'Trial Balance',
                             onBack: () => Navigator.pop(context),
                           ),
                         const SizedBox(height: 20),
@@ -149,11 +150,11 @@ class _TrialBalanceTable extends StatelessWidget {
             ),
             items: vm.rows,
             columns: [
-              DataColumn(label: Text('Ledger', style: textTheme.labelLarge)),
-              DataColumn(label: Text('Gross Debit', style: textTheme.labelLarge)),
-              DataColumn(label: Text('Gross Credit', style: textTheme.labelLarge)),
-              DataColumn(label: Text('Net Debit', style: textTheme.labelLarge)),
-              DataColumn(label: Text('Net Credit', style: textTheme.labelLarge)),
+              DataColumn(label: Text(AppLocalizations.of(context)?.ledger ?? 'Ledger', style: textTheme.labelLarge)),
+              DataColumn(label: Text(AppLocalizations.of(context)?.grossDebit ?? 'Gross Debit', style: textTheme.labelLarge)),
+              DataColumn(label: Text(AppLocalizations.of(context)?.grossCredit ?? 'Gross Credit', style: textTheme.labelLarge)),
+              DataColumn(label: Text(AppLocalizations.of(context)?.netDebit ?? 'Net Debit', style: textTheme.labelLarge)),
+              DataColumn(label: Text(AppLocalizations.of(context)?.netCredit ?? 'Net Credit', style: textTheme.labelLarge)),
             ],
             buildRow: (r) => DataRow(
               cells: [
@@ -204,7 +205,7 @@ class _TrialBalanceTable extends StatelessWidget {
                 cells: [
                   DataCell(
                     Text(
-                      'TOTAL',
+                      AppLocalizations.of(context)?.totalUpper ?? 'TOTAL',
                       style: textTheme.titleSmall!.copyWith(
                         fontWeight: FontWeight.bold,
                       ),

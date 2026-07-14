@@ -1,0 +1,180 @@
+
+$syncStatus (${(syncProgress * 100).toInt()}%) - $syncCount records synced
+${_taxPercentage.toStringAsFixed(1)}%
+${bQty.toStringAsFixed(1)} $bUnit${hasConv ? 
+Account
+Active Account
+Add
+Add Custom Field
+Add Field
+Add Staff Member
+Against Bill #${pay[
+Aggregate metrics across all your owned businesses.
+All Branches (Super Admin)
+Are you sure you want to log out? Your unsynced local data will be lost.
+Are you sure you want to remove this staff member?
+Audit Remaining:
+Balance
+Bank: ${pay[
+Batch Audit
+Batch not found or invalid arguments
+Bill: Rs ${total.toStringAsFixed(0)}
+Branch Admin
+Business Details
+Business Information
+Business Settings
+Business growth overview
+Business, security & data management
+CASH
+CURRENT
+Cancel
+Cash Flow
+Cash movement summary
+Change Password
+Clear
+Close
+Cloud Backup & Sync (Supabase)
+Container: ${_basicInfo![
+Created: $formattedDate
+Customer & Supplier full history
+Customer & supplier balances
+Customers
+Date
+Date: ${formatDateTime((pay[
+Date: ${formatDateTime(tx[
+Debit & credit verification
+Defined Fields
+Developed by Jabiru Labs
+Download PDF
+Edit Business
+Edit Profile
+Email
+Email: ${member[
+Enable Global Tax?
+English
+Force Re-sync All
+Force Re-sync?
+General & Invoice
+Gross Credit
+Gross Debit
+Home
+If disabled, custom details will only be visible when you view or edit a product.
+Invoice #${tx[
+Invoice PDF
+Invoice Settings
+Invoices
+Items
+Language
+Last sync: ${lastSync!.split(
+Ledger
+Log Out
+Log Out?
+Log out of your account. This will remove your local PIN and require you to login with your Email and Password next time.
+Minimal (Clean & Simple)
+Modern (Colored & Stylish)
+My Businesses (${_businesses.length})
+My Profile
+My Profile & Businesses
+Najid Urdu (Custom RTL)
+Name
+Net Credit
+Net Debit
+New
+No businesses found.
+No invoices found
+No outstanding parties
+No payments found
+No sales recorded from this batch yet.
+No staff members registered yet.
+No stock available
+Number
+OUTSTANDING
+Offline Inventory System
+Overall Account Summary
+PARTY
+Paid
+Party Ledger
+Party Outstanding
+Party Statement
+Payable\nRs ${payable.toStringAsFixed(0)}
+Payment: Rs ${pay[
+Payments
+Period
+Phone
+Preview Minimal Template
+Preview Modern Template
+Preview Najid Urdu Template
+Preview Standard Template
+Preview Thermal 80mm Template
+Proceed
+Product
+Product Custom Fields
+Product Settings
+Product: ${_basicInfo![
+Profit/Loss: Rs ${profit.toStringAsFixed(0)}
+Protect access using a secure password.
+Qty
+Qty: ${qty.toStringAsFixed(2)} @ Rs ${price.toStringAsFixed(2)}
+Rate: Rs ${_basicInfo![
+Receivable\nRs ${receivable.toStringAsFixed(0)}
+Regional & Tax
+Remove
+Remove Staff Member
+Reports
+Required?
+Role: ${member[
+Rs ${(qty * price).toStringAsFixed(0)}
+Rs ${(totalDebit - totalCredit).toStringAsFixed(0)}
+Rs ${_currency.format(value)}
+Rs ${cash.toStringAsFixed(0)}
+Rs ${outstanding.toStringAsFixed(0)}
+Rs ${stockValue.toStringAsFixed(0)}
+Rs ${total.toStringAsFixed(0)}
+Rs ${totalCredit.toStringAsFixed(0)}
+Rs ${totalDebit.toStringAsFixed(0)}
+Rs ${totalProfit.toStringAsFixed(0)}
+Rs ${totalRevenue.toStringAsFixed(0)}
+Rs ${value.toStringAsFixed(0)}
+Sales History
+Sales vs Purchases
+Salesman
+Save
+Save General Settings
+Security
+Security Settings
+Select Period
+Select a party to view statement
+Select app language:
+Settings
+Settings saved
+Share
+Show Custom Fields in App Lists?
+Staff Management
+Standard (Classic)
+Stock
+Stock Value:
+Store Name
+Suppliers
+Switch to Business
+Synchronize your local data with the cloud. This allows you to backup your inventory and sync across multiple devices.
+TOTAL
+TYPE
+Text
+Thermal 80mm (POS)
+This will mark all local records as 
+Total
+Total Amount
+Total Profit/Loss:
+Total Qty Sold:
+Total Revenue:
+Total: Rs ${total.toStringAsFixed(0)}
+Trial Balance
+Type: ${field[
+Unit Price
+Update Password
+Variant
+View Details
+View Profile & Businesses
+View your user details and a summary of all your businesses.
+WARNING: Database remaining differs from audit calculation!
+اردو

@@ -23,6 +23,7 @@ class TransactionService {
     required List<TransactionCharge> charges,
     required double paidAmount,
     required DateTime paymentDate,
+    required bool isReservedSale,
     String? bank,
     String? account,
     String? ref,
@@ -32,10 +33,10 @@ class TransactionService {
       await db.transaction((txn) async {
         double itemsTotal = _round(items.fold(0.0, (s, i) => s + i.total));
         double chargesTotal = _round(charges.fold(0.0, (s, c) => s + c.amount));
-        double grandTotal = _round(itemsTotal + chargesTotal);
+        double grandTotal = _round(itemsTotal);
 
-        final saleMode = 'DIRECT';
-        final saleStatus = 'COMPLETED';
+        final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
+        final saleStatus = isReservedSale ? 'RESERVED' : 'COMPLETED';
 
         final txId = await TransactionDao.createTransaction(
           db: txn,
@@ -54,6 +55,27 @@ class TransactionService {
             'transaction_id': txId,
             'charge_type': charge.type,
             'amount': charge.amount,
+            'created_at': DateTime.now().toIso8601String(),
+          }, executor: txn);
+
+          final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
+            'business_id': businessId,
+            'title': '${charge.type.toUpperCase()} for Bill $billNo',
+            'category': 'Transaction Charge',
+            'amount': charge.amount,
+            'expense_date': paymentDate.toIso8601String(),
+            'note': 'tx_charge:$txId',
+            'created_at': DateTime.now().toIso8601String(),
+          }, executor: txn);
+
+          await DatabaseHelper.instance.insertSync('cash_ledger', {
+            'business_id': businessId,
+            'type': 'OUT',
+            'source': 'EXPENSE',
+            'ref_id': expenseId,
+            'amount': charge.amount,
+            'date': paymentDate.toIso8601String(),
+            'note': '${charge.type.toUpperCase()} for Bill $billNo',
             'created_at': DateTime.now().toIso8601String(),
           }, executor: txn);
         }
@@ -80,26 +102,35 @@ class TransactionService {
               [item.baseQty, DateTime.now().toIso8601String(), item.productId],
             );
           } else {
-            if (batchId == null) {
-              throw Exception('Batch ID is required for direct sales');
+            // 🔥 NEW: If reserved, don't deduct stock or update products.stock column yet.
+            if (isReservedSale) {
+              await TransactionDao.reserveProductStock(
+                db: txn,
+                productId: item.productId,
+                quantity: item.baseQty,
+              );
+            } else {
+              if (batchId == null) {
+                throw Exception('Batch ID is required for direct sales');
+              }
+
+              // 🔥 ALWAYS deduct from physical stock (batches)
+              await StockBatchDao.deductFromBatch(
+                db: txn,
+                batchId: batchId,
+                quantityBaseUnit: item.baseQty,
+              );
+
+              // 🔥 PROMPT: Also update products.stock cached column
+              await txn.rawUpdate(
+                'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                [
+                  item.baseQty,
+                  DateTime.now().toIso8601String(),
+                  item.productId,
+                ],
+              );
             }
-
-            // 🔥 ALWAYS deduct from physical stock (batches)
-            await StockBatchDao.deductFromBatch(
-              db: txn,
-              batchId: batchId,
-              quantityBaseUnit: item.baseQty,
-            );
-
-            // 🔥 PROMPT: Also update products.stock cached column
-            await txn.rawUpdate(
-              'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-              [
-                item.baseQty,
-                DateTime.now().toIso8601String(),
-                item.productId,
-              ],
-            );
           }
 
           await TransactionDao.addItem(
@@ -300,22 +331,18 @@ class TransactionService {
             final productId = item['product_id'] as int;
 
             if (oldSaleMode == 'RESERVED' && oldSaleStatus != 'COMPLETED') {
-              if (batchId != null) {
-                // 🔥 OLD FLOW: Stock was deducted from specific batch
+              if (batchId == null) {
+                // 🟢 Unreleased Items have batchId == null.
+                // Just reverse the reserved_qty.
                 await txn.rawUpdate(
-                  'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                  [qty, DateTime.now().toIso8601String(), batchId],
-                );
-                await txn.rawUpdate(
-                  'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                  'UPDATE products SET reserved_qty = ROUND(reserved_qty - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
                   [qty, DateTime.now().toIso8601String(), productId],
                 );
+              } else {
+                // 🔴 Released items have batchId != null.
+                // Do NOT reverse physical stock or reserved_qty because it was settled during release.
+                // The user cannot edit released items, so they will be re-inserted identically.
               }
-              // Always unlock reserved qty for any reserved sale
-              await txn.rawUpdate(
-                'UPDATE products SET reserved_qty = ROUND(reserved_qty - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                [qty, DateTime.now().toIso8601String(), productId],
-              );
             } else {
               // It was a direct sale OR a released reserved sale. Physical stock was affected.
               if (batchId != null) {
@@ -366,6 +393,28 @@ class TransactionService {
           executor: txn,
         );
 
+        // Delete old expenses
+        final oldExpenses = await txn.query(
+          'expenses',
+          where: "note = ?",
+          whereArgs: ['tx_charge:$transactionId'],
+        );
+        for (final exp in oldExpenses) {
+          final expId = exp['id'];
+          await DatabaseHelper.instance.deleteSync(
+            'expenses',
+            where: 'id = ?',
+            whereArgs: [expId],
+            executor: txn,
+          );
+          await DatabaseHelper.instance.deleteSync(
+            'cash_ledger',
+            where: 'source = ? AND ref_id = ?',
+            whereArgs: ['EXPENSE', expId],
+            executor: txn,
+          );
+        }
+
         await DatabaseHelper.instance.updateSync(
           'transactions',
           {
@@ -387,6 +436,27 @@ class TransactionService {
             'amount': charge.amount,
             'created_at': DateTime.now().toIso8601String(),
           }, executor: txn);
+
+          final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
+            'business_id': businessId,
+            'title': '${charge.type.toUpperCase()} for Bill $newBillNo',
+            'category': 'Transaction Charge',
+            'amount': charge.amount,
+            'expense_date': paymentDate.toIso8601String(),
+            'note': 'tx_charge:$transactionId',
+            'created_at': DateTime.now().toIso8601String(),
+          }, executor: txn);
+
+          await DatabaseHelper.instance.insertSync('cash_ledger', {
+            'business_id': businessId,
+            'type': 'OUT',
+            'source': 'EXPENSE',
+            'ref_id': expenseId,
+            'amount': charge.amount,
+            'date': paymentDate.toIso8601String(),
+            'note': '${charge.type.toUpperCase()} for Bill $newBillNo',
+            'created_at': DateTime.now().toIso8601String(),
+          }, executor: txn);
         }
 
         List<int> keptBatchIds = [];
@@ -400,28 +470,45 @@ class TransactionService {
 
           if (oldType == 'sale') {
             if (oldSaleMode == 'RESERVED' && oldSaleStatus != 'COMPLETED') {
-              // New Reservation: No batch deduction, only reserved_qty update
-              await txn.rawUpdate(
-                'UPDATE products SET reserved_qty = ROUND(reserved_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                [baseQty, DateTime.now().toIso8601String(), productId],
-              );
+              if (batchId == null) {
+                // New Reservation item: No batch deduction, only reserved_qty update
+                await txn.rawUpdate(
+                  'UPDATE products SET reserved_qty = ROUND(reserved_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                  [baseQty, DateTime.now().toIso8601String(), productId],
+                );
 
-              // 🔥 CRITICAL: Force batchId to null for new items in a reservation
-              // to prevent incorrect stock restoration on delete.
-              await TransactionDao.addItem(
-                db: txn,
-                transactionId: transactionId,
-                productId: productId,
-                saleQty: saleQty,
-                baseQty: baseQty,
-                price: price,
-                saleUnit: n['sale_unit'] ?? '',
-                baseUnit: n['base_unit'] ?? '',
-                unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
-                weightPerUnit:
-                    (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
-                batchId: null,
-              );
+                await TransactionDao.addItem(
+                  db: txn,
+                  transactionId: transactionId,
+                  productId: productId,
+                  saleQty: saleQty,
+                  baseQty: baseQty,
+                  price: price,
+                  saleUnit: n['sale_unit'] ?? '',
+                  baseUnit: n['base_unit'] ?? '',
+                  unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
+                  weightPerUnit:
+                      (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
+                  batchId: null,
+                );
+              } else {
+                // Released item: Do not increase reserved_qty or deduct stock. 
+                // Just insert it back identically with its batch_id.
+                await TransactionDao.addItem(
+                  db: txn,
+                  transactionId: transactionId,
+                  productId: productId,
+                  saleQty: saleQty,
+                  baseQty: baseQty,
+                  price: price,
+                  saleUnit: n['sale_unit'] ?? '',
+                  baseUnit: n['base_unit'] ?? '',
+                  unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
+                  weightPerUnit:
+                      (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
+                  batchId: batchId,
+                );
+              }
             } else {
               if (batchId == null) {
                 throw Exception('Batch ID required for sale');
