@@ -465,7 +465,13 @@ class _StatsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     if (isMobile) {
-      return Column(
+      return GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 1.1,
         children: [
           _card(
             context,
@@ -474,7 +480,6 @@ class _StatsGrid extends StatelessWidget {
             Icons.inventory_2,
             AppColors.primary,
           ),
-          const SizedBox(height: 16),
           _card(
             context,
             loc?.receivable ?? 'Receivable',
@@ -482,7 +487,6 @@ class _StatsGrid extends StatelessWidget {
             Icons.arrow_downward,
             AppColors.success,
           ),
-          const SizedBox(height: 16),
           _card(
             context,
             loc?.payable ?? 'Payable',
@@ -490,7 +494,6 @@ class _StatsGrid extends StatelessWidget {
             Icons.arrow_upward,
             Theme.of(context).colorScheme.error,
           ),
-          const SizedBox(height: 16),
           _card(
             context,
             loc?.stockValue ?? 'Stock Value',
@@ -498,7 +501,6 @@ class _StatsGrid extends StatelessWidget {
             Icons.store,
             AppColors.textDark,
           ),
-          const SizedBox(height: 16),
           _card(
             context,
             loc?.grossProfit ?? 'Gross Profit',
@@ -508,7 +510,6 @@ class _StatsGrid extends StatelessWidget {
                 ? AppColors.success
                 : Theme.of(context).colorScheme.error,
           ),
-          const SizedBox(height: 16),
           _card(
             context,
             loc?.netProfit ?? 'Net Profit',
@@ -644,20 +645,24 @@ class _DailyStats extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     if (isMobile) {
-      return Column(
+      return Row(
         children: [
-          _miniCard(
-            context,
-            loc?.todaySales ?? 'Today Sales',
-            sales,
-            AppColors.success,
+          Expanded(
+            child: _miniCard(
+              context,
+              loc?.todaySales ?? 'Today Sales',
+              sales,
+              AppColors.success,
+            ),
           ),
-          const SizedBox(height: 12),
-          _miniCard(
-            context,
-            loc?.todayPurchases ?? 'Today Purchases',
-            purchases,
-            Theme.of(context).colorScheme.error,
+          const SizedBox(width: 12),
+          Expanded(
+            child: _miniCard(
+              context,
+              loc?.todayPurchases ?? 'Today Purchases',
+              purchases,
+              Theme.of(context).colorScheme.error,
+            ),
           ),
         ],
       );
