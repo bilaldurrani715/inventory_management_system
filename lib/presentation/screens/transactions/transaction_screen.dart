@@ -320,10 +320,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ],
                     onChanged: (v) => setStateDialog(() => unit = v!),
                   ),
+
                   const SizedBox(height: 12),
                   TextFormField(
-                    controller: salePriceCtrl,
-                    decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.salePrice ?? 'Sale Price'), prefixText: 'Rs '),
+                    controller: buyPriceCtrl,
+                    decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.buyPrice ?? 'Buy Price'), prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
@@ -333,8 +334,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
-                    controller: buyPriceCtrl,
-                    decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.buyPrice ?? 'Buy Price'), prefixText: 'Rs '),
+                    controller: salePriceCtrl,
+                    decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.salePrice ?? 'Sale Price'), prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');

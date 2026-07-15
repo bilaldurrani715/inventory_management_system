@@ -5,11 +5,12 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 enum SupabaseEnvironment {
   defaultEnv,
   clientEnv,
+  greenfieldEnv,
 }
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.clientEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.greenfieldEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
@@ -23,8 +24,31 @@ class SupabaseConfig {
   static const String _clientUrl = 'https://tzjrfmcdgyxwaprydowt.supabase.co';
   static const String _clientAnonKey = 'sb_publishable_s5Xanq10Mzbl7hHNvuaFQg_Kh3NBE8_';
 
-  static String get url => currentEnv == SupabaseEnvironment.defaultEnv ? _defaultUrl : _clientUrl;
-  static String get anonKey => currentEnv == SupabaseEnvironment.defaultEnv ? _defaultAnonKey : _clientAnonKey;
+  // ================= GREENFIELD ENERGY ENV =================
+  static const String _greenfieldUrl = 'https://lysycnaotwyofktluorn.supabase.co';
+  static const String _greenfieldAnonKey = 'sb_publishable_GjrnDn7txBla-zFrWDFvsA_ewxxibgG';
+
+  static String get url {
+    switch (currentEnv) {
+      case SupabaseEnvironment.defaultEnv:
+        return _defaultUrl;
+      case SupabaseEnvironment.clientEnv:
+        return _clientUrl;
+      case SupabaseEnvironment.greenfieldEnv:
+        return _greenfieldUrl;
+    }
+  }
+
+  static String get anonKey {
+    switch (currentEnv) {
+      case SupabaseEnvironment.defaultEnv:
+        return _defaultAnonKey;
+      case SupabaseEnvironment.clientEnv:
+        return _clientAnonKey;
+      case SupabaseEnvironment.greenfieldEnv:
+        return _greenfieldAnonKey;
+    }
+  }
 
   static Future<void> initialize() async {
     try {

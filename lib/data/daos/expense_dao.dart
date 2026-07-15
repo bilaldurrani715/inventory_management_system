@@ -27,6 +27,30 @@ class ExpenseDao {
     });
   }
 
+  Future<void> updateExpenseWithCashCut(DailyExpense expense) async {
+    await db.transaction((txn) async {
+      await DatabaseHelper.instance.updateSync(
+        'expenses',
+        expense.toMap(),
+        where: 'id = ?',
+        whereArgs: [expense.id],
+        executor: txn,
+      );
+
+      await DatabaseHelper.instance.updateSync(
+        'cash_ledger',
+        {
+          'amount': expense.amount,
+          'date': expense.expenseDate.toIso8601String(),
+          'note': expense.title,
+        },
+        where: 'source = ? AND ref_id = ?',
+        whereArgs: ['EXPENSE', expense.id],
+        executor: txn,
+      );
+    });
+  }
+
   Future<List<DailyExpense>> fetchByDateRange(DateTime? start, DateTime? end, int businessId) async {
     String whereClause = 'is_deleted = 0 AND business_id = ?';
     List<dynamic> args = [businessId];

@@ -353,5 +353,7 @@
   "staffManagement": "عملے کا انتظام",
   "noStaffMembersRegisteredYet": "ابھی تک عملے کا کوئی ممبر رجسٹرڈ نہیں ہے۔",
   "email": "ای میل",
-  "phone": "فون"
+  "phone": "فون",
+  "deleteItem": "آئٹم حذف کریں",
+  "actions": "اعمال"
 }

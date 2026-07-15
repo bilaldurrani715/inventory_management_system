@@ -353,5 +353,7 @@
   "staffManagement": "Staff Management",
   "noStaffMembersRegisteredYet": "No staff members registered yet.",
   "email": "Email",
-  "phone": "Phone"
+  "phone": "Phone",
+  "deleteItem": "Delete Item",
+  "actions": "Actions"
 }

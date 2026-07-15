@@ -41,6 +41,16 @@ class ExpenseProvider extends ChangeNotifier {
     await load();
   }
 
+  Future<void> updateExpense(DailyExpense expense) async {
+    await dao.updateExpenseWithCashCut(expense);
+    await load();
+  }
+
+  Future<void> deleteExpense(int id) async {
+    await dao.deleteExpense(id);
+    await load();
+  }
+
   void changeDate(DateTime date) {
     selectedDate = date;
     startDate = DateTime(date.year, date.month, date.day);

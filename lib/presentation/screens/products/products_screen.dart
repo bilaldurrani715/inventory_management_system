@@ -269,10 +269,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     ],
                     onChanged: (v) => setStateDialog(() => unit = v!),
                   ),
+
                   const SizedBox(height: 12),
                   TextFormField(
-                    controller: salePriceCtrl,
-                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', prefixText: 'Rs '),
+                    controller: buyPriceCtrl,
+                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');
@@ -282,8 +283,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
-                    controller: buyPriceCtrl,
-                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', prefixText: 'Rs '),
+                    controller: salePriceCtrl,
+                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', prefixText: 'Rs '),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final val = double.tryParse(v ?? '');

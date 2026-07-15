@@ -346,6 +346,41 @@ class _ExpenseListOrTable extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert, size: 20),
+                      padding: EdgeInsets.zero,
+                      onSelected: (value) async {
+                        final provider = context.read<ExpenseProvider>();
+                        if (value == 'edit') {
+                          showDialog(
+                            context: context,
+                            builder: (_) => AddExpenseDialog(
+                              provider: provider,
+                              expenseToEdit: e,
+                            ),
+                          );
+                        } else if (value == 'delete') {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
+                              content: const Text('Are you sure you want to delete this expense?'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                              ],
+                            ),
+                          );
+                          if (confirm == true && e.id != null) {
+                            provider.deleteExpense(e.id!);
+                          }
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(value: 'edit', child: Row(children: const [Icon(Icons.edit, size: 18), SizedBox(width: 8), Text('Edit')])),
+                        PopupMenuItem(value: 'delete', child: Row(children: const [Icon(Icons.delete, size: 18, color: Colors.red), SizedBox(width: 8), Text('Delete', style: TextStyle(color: Colors.red))])),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -413,6 +448,7 @@ class _ExpenseListOrTable extends StatelessWidget {
               child: Text(AppLocalizations.of(context)?.amountCaps ?? 'AMOUNT'),
             ),
           ),
+          DataColumn(label: Text(AppLocalizations.of(context)?.actions ?? 'ACTIONS')),
         ],
         buildRow: (e) {
           return DataRow(
@@ -441,6 +477,44 @@ class _ExpenseListOrTable extends StatelessWidget {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+                ),
+              ),
+              DataCell(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => AddExpenseDialog(
+                            provider: context.read<ExpenseProvider>(),
+                            expenseToEdit: e,
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
+                            content: const Text('Are you sure you want to delete this expense?'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                            ],
+                          ),
+                        );
+                        if (confirm == true && e.id != null) {
+                          context.read<ExpenseProvider>().deleteExpense(e.id!);
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],

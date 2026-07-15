@@ -7,8 +7,9 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 class AddExpenseDialog extends StatefulWidget {
   final ExpenseProvider provider;
+  final DailyExpense? expenseToEdit;
 
-  const AddExpenseDialog({super.key, required this.provider});
+  const AddExpenseDialog({super.key, required this.provider, this.expenseToEdit});
 
   @override
   State<AddExpenseDialog> createState() => _AddExpenseDialogState();
@@ -24,6 +25,18 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   String _category = 'General';
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.expenseToEdit != null) {
+      final e = widget.expenseToEdit!;
+      _titleCtrl.text = e.title;
+      _amountCtrl.text = e.amount.toString();
+      _noteCtrl.text = e.note ?? '';
+      _category = e.category;
+    }
+  }
+
+  @override
   void dispose() {
     _titleCtrl.dispose();
     _amountCtrl.dispose();
@@ -34,7 +47,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(AppLocalizations.of(context)?.addExpense ?? 'Add Expense'),
+      title: Text(widget.expenseToEdit == null ? (AppLocalizations.of(context)?.addExpense ?? 'Add Expense') : 'Edit Expense'),
       content: SizedBox(
         width: 420,
         child: Form(
@@ -114,19 +127,22 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
 
     if (!mounted) return;
 
-    widget.provider.addExpense(
-      DailyExpense(
-        businessId: businessId,
-        title: _titleCtrl.text.trim(),
-        category: _category,
-        amount: double.parse(_amountCtrl.text),
-        note: _noteCtrl.text.trim().isEmpty
-            ? null
-            : _noteCtrl.text.trim(), // ✅ FIX
-        expenseDate: DateTime.now(),
-        createdAt: DateTime.now(),
-      ),
+    final expenseData = DailyExpense(
+      id: widget.expenseToEdit?.id,
+      businessId: businessId,
+      title: _titleCtrl.text.trim(),
+      category: _category,
+      amount: double.parse(_amountCtrl.text),
+      note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+      expenseDate: widget.expenseToEdit?.expenseDate ?? DateTime.now(),
+      createdAt: widget.expenseToEdit?.createdAt ?? DateTime.now(),
     );
+
+    if (widget.expenseToEdit == null) {
+      widget.provider.addExpense(expenseData);
+    } else {
+      widget.provider.updateExpense(expenseData);
+    }
 
     Navigator.of(context).pop();
   }

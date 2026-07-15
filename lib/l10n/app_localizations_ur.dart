@@ -1095,4 +1095,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get phone => 'فون';
+
+  @override
+  String get deleteItem => 'آئٹم حذف کریں';
+
+  @override
+  String get actions => 'اعمال';
 }
