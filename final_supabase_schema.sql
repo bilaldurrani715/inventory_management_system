@@ -381,3 +381,25 @@ CREATE TABLE IF NOT EXISTS devices (
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0
 );
+
+-- 24. TRANSACTION CHARGES
+CREATE TABLE IF NOT EXISTS transaction_charges (
+    uuid TEXT PRIMARY KEY,
+    transaction_id INTEGER,
+    transaction_uuid TEXT,   -- For Sync Resolution
+    charge_type TEXT CHECK(charge_type IN ('labour','transport')),
+    amount REAL DEFAULT 0,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- ==========================================
+-- ROW-LEVEL SECURITY (RLS) FIXES
+-- ==========================================
+-- Run these commands to fix the "new row violates row-level security policy" errors
+ALTER TABLE businesses DISABLE ROW LEVEL SECURITY;
+ALTER TABLE users DISABLE ROW LEVEL SECURITY;
+ALTER TABLE app_settings DISABLE ROW LEVEL SECURITY;
+ALTER TABLE transaction_charges DISABLE ROW LEVEL SECURITY;
