@@ -197,24 +197,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 1) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.products,
-                      );
-                    }
-                    if (idx == 2) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.transaction,
-                      );
-                    }
-                    if (idx == 3) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.settings,
-                      );
-                    }
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.expenses);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 4) Navigator.pushReplacementNamed(context, AppRoutes.settings);
                   },
                   items: [
                     BottomNavigationBarItem(
@@ -224,6 +210,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     BottomNavigationBarItem(
                       icon: const Icon(Icons.inventory_2),
                       label: loc?.items ?? 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.account_balance_wallet),
+                      label: loc?.expenses ?? 'Expenses',
                     ),
                     BottomNavigationBarItem(
                       icon: const Icon(Icons.add_box),

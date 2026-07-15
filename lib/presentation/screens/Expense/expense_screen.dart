@@ -45,6 +45,43 @@ class ExpenseScreen extends StatelessWidget {
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.expenses),
+          bottomNavigationBar: showSidebar
+              ? null
+              : BottomNavigationBar(
+                  currentIndex: 2,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: const Color(0xFF1152D4),
+                  unselectedItemColor: Colors.grey,
+                  onTap: (idx) {
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.expenses);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 4) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                  },
+                  items: [
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.dashboard),
+                      label: AppLocalizations.of(context)?.home ?? 'Home',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.inventory_2),
+                      label: AppLocalizations.of(context)?.items ?? 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.account_balance_wallet),
+                      label: AppLocalizations.of(context)?.expenses ?? 'Expenses',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.add_box),
+                      label: AppLocalizations.of(context)?.newTxt ?? 'New',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.settings),
+                      label: AppLocalizations.of(context)?.settings ?? 'Settings',
+                    ),
+                  ],
+                ),
           body: Row(
             children: [
               if (showSidebar) const Sidebar(activeRoute: AppRoutes.expenses),

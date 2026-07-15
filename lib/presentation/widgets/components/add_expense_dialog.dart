@@ -4,6 +4,7 @@ import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/providers/expense_provider.dart';
 import 'package:inventory_management_system/data/models/daily_expense.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:intl/intl.dart';
 
 class AddExpenseDialog extends StatefulWidget {
   final ExpenseProvider provider;
@@ -23,6 +24,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   final TextEditingController _noteCtrl = TextEditingController();
 
   String _category = 'General';
+  late DateTime _selectedDate;
 
   @override
   void initState() {
@@ -33,6 +35,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       _amountCtrl.text = e.amount.toString();
       _noteCtrl.text = e.note ?? '';
       _category = e.category;
+      _selectedDate = e.expenseDate;
+    } else {
+      _selectedDate = DateTime.now();
     }
   }
 
@@ -100,6 +105,38 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
 
               const SizedBox(height: 12),
 
+              /// DATE PICKER
+              InkWell(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _selectedDate,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null) {
+                    setState(() {
+                      _selectedDate = picked;
+                    });
+                  }
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Date',
+                    border: OutlineInputBorder(),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(DateFormat('dd MMM yyyy').format(_selectedDate)),
+                      const Icon(Icons.calendar_today, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
               /// NOTE (✅ NOW SAVED)
               TextFormField(
                 controller: _noteCtrl,
@@ -134,7 +171,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       category: _category,
       amount: double.parse(_amountCtrl.text),
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-      expenseDate: widget.expenseToEdit?.expenseDate ?? DateTime.now(),
+      expenseDate: _selectedDate,
       createdAt: widget.expenseToEdit?.createdAt ?? DateTime.now(),
     );
 

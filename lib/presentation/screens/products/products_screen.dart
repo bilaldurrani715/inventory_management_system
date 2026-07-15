@@ -471,24 +471,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.dashboard,
-                      );
-                    }
-                    if (idx == 2) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.transaction,
-                      );
-                    }
-                    if (idx == 3) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.settings,
-                      );
-                    }
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.expenses);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 4) Navigator.pushReplacementNamed(context, AppRoutes.settings);
                   },
                   items: const [
                     BottomNavigationBarItem(
@@ -498,6 +484,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     BottomNavigationBarItem(
                       icon: Icon(Icons.inventory_2),
                       label: 'Items',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.account_balance_wallet),
+                      label: 'Expenses',
                     ),
                     BottomNavigationBarItem(
                       icon: Icon(Icons.add_box),

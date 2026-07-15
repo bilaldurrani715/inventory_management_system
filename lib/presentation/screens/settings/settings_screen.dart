@@ -10,6 +10,7 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:provider/provider.dart';
 import 'package:inventory_management_system/providers/locale_provider.dart';
 import '../../../core/theme/app_colors.dart';
+import 'package:url_launcher/url_launcher.dart';
 /* ========================= SETTINGS SCREEN ========================= */
 
 class SettingsScreen extends StatefulWidget {
@@ -187,45 +188,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           bottomNavigationBar: showSidebar
               ? null
               : BottomNavigationBar(
-                  currentIndex: 3,
+                  currentIndex: 4,
                   type: BottomNavigationBarType.fixed,
                   selectedItemColor: const Color(0xFF1152D4),
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.dashboard,
-                      );
-                    }
-                    if (idx == 1) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.products,
-                      );
-                    }
-                    if (idx == 2) {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.transaction,
-                      );
-                    }
+                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+                    if (idx == 1) Navigator.pushReplacementNamed(context, AppRoutes.products);
+                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.expenses);
+                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
+                    if (idx == 4) Navigator.pushReplacementNamed(context, AppRoutes.settings);
                   },
                   items: [
                     BottomNavigationBarItem(
-                      icon: Icon(Icons.dashboard),
+                      icon: const Icon(Icons.dashboard),
                       label: AppLocalizations.of(context)?.home ?? 'Home',
                     ),
                     BottomNavigationBarItem(
-                      icon: Icon(Icons.inventory_2),
+                      icon: const Icon(Icons.inventory_2),
                       label: AppLocalizations.of(context)?.items ?? 'Items',
                     ),
                     BottomNavigationBarItem(
-                      icon: Icon(Icons.add_box),
+                      icon: const Icon(Icons.account_balance_wallet),
+                      label: AppLocalizations.of(context)?.expenses ?? 'Expenses',
+                    ),
+                    BottomNavigationBarItem(
+                      icon: const Icon(Icons.add_box),
                       label: AppLocalizations.of(context)?.newTxt ?? 'New',
                     ),
                     BottomNavigationBarItem(
-                      icon: Icon(Icons.settings),
+                      icon: const Icon(Icons.settings),
                       label: AppLocalizations.of(context)?.settings ?? 'Settings',
                     ),
                   ],
@@ -648,18 +640,26 @@ class _Header extends StatelessWidget {
       ],
     );
 
-    final logo = Column(
-      children: [
-        Image.asset('assets/logo/Web-Black-Logo.png', scale: 20),
-        Text(
-          AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF1152D4),
+    final logo = InkWell(
+      onTap: () async {
+        final url = Uri.parse('https://www.jabirulabs.com');
+        if (await canLaunchUrl(url)) {
+          await launchUrl(url, mode: LaunchMode.externalApplication);
+        }
+      },
+      child: Column(
+        children: [
+          Image.asset('assets/logo/Web-Black-Logo.png', scale: 20),
+          Text(
+            AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1152D4),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     if (isMobile) {
@@ -762,12 +762,20 @@ class _Footer extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: Colors.black54),
         ),
         SizedBox(height: 4),
-        Text(
-          AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF1152D4),
+        InkWell(
+          onTap: () async {
+            final url = Uri.parse('https://www.jabirulabs.com');
+            if (await canLaunchUrl(url)) {
+              await launchUrl(url, mode: LaunchMode.externalApplication);
+            }
+          },
+          child: Text(
+            AppLocalizations.of(context)?.developedByJabiruLabs ?? 'Developed by Jabiru Labs',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1152D4),
+            ),
           ),
         ),
       ],
