@@ -122,7 +122,7 @@ class DashboardDao {
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
       LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
-      WHERE t.type = 'sale' AND t.is_deleted = 0 AND t.business_id = ?$cogsFilter
+      WHERE t.type = 'sale' AND t.is_deleted = 0 AND ti.is_deleted = 0 AND t.business_id = ?$cogsFilter
     ''', [businessId, ...dateArgs]);
     final cogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
 
@@ -332,6 +332,8 @@ class DashboardDao {
       t.sale_status           AS sale_status,
 
       pr.name                 AS party_name,
+      pr.phone                AS party_phone,
+      pr.address              AS party_address,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -393,6 +395,8 @@ class DashboardDao {
       t.created_at            AS created_at,
 
       pr.name                 AS party_name,
+      pr.phone                AS party_phone,
+      pr.address              AS party_address,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -600,6 +604,8 @@ class DashboardDao {
       t.total,
       COALESCE(pd.payment_date, t.created_at) AS display_date,
       pa.name             AS party_name,
+      pa.phone            AS party_phone,
+      pa.address          AS party_address,
 
       ti.id               AS item_id,
       p.name              AS product_name,

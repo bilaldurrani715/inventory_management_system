@@ -1,5 +1,5 @@
 #define MyAppName "Inventory Management System"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.0"
 #define MyAppPublisher "JabiruLabs"
 #define MyAppURL "www.jabirulabs.com"
 #define MyAppExeName "inventory_management_system.exe"
@@ -18,8 +18,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
-OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers
-OutputBaseFilename=setupNajid
+OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\greenfeild
+OutputBaseFilename=setupgreenfeildV1
 SolidCompression=yes
 WizardStyle=modern dynamic
 SetupMutex=InventoryManagementSystemSetup

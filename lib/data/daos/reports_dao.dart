@@ -12,7 +12,7 @@ class ReportDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>['t.business_id = ?'];
+    final where = <String>['t.business_id = ?', 't.is_deleted = 0', 'ti.is_deleted = 0'];
     final args = <Object?>[businessId];
 
     if (from != null) {
@@ -61,7 +61,7 @@ class ReportDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>['t.business_id = ?'];
+    final where = <String>['t.business_id = ?', 't.is_deleted = 0', 'ce.is_deleted = 0'];
     final args = <Object?>[businessId];
 
     if (from != null) {
@@ -100,17 +100,20 @@ class ReportDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final where = <String>['t.business_id = ?'];
+    final whereTx = <String>['t.business_id = ?', 't.is_deleted = 0', 'ti.is_deleted = 0'];
+    final whereCash = <String>['t.business_id = ?', 't.is_deleted = 0', 'ce.is_deleted = 0'];
     final args = <Object?>[businessId];
 
     if (from != null) {
-      where.add('t.created_at >= ?');
+      whereTx.add('t.created_at >= ?');
+      whereCash.add('ce.created_at >= ?');
       args.add(from.toIso8601String());
     }
 
     if (to != null) {
       final end = DateTime(to.year, to.month, to.day, 23, 59, 59);
-      where.add('t.created_at <= ?');
+      whereTx.add('t.created_at <= ?');
+      whereCash.add('ce.created_at <= ?');
       args.add(end.toIso8601String());
     }
 
@@ -121,7 +124,7 @@ class ReportDao {
         ROUND(SUM(ti.quantity * ti.price), 4) AS amount
       FROM transactions t
       JOIN transaction_items ti ON ti.transaction_id = t.id
-      ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
+      ${whereTx.isNotEmpty ? 'WHERE ${whereTx.join(' AND ')}' : ''}
       GROUP BY t.type
     ''', args);
 
@@ -143,7 +146,7 @@ class ReportDao {
         ROUND(IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0), 4) AS cash_out
       FROM cash_entries ce
       JOIN transactions t ON t.id = ce.transaction_id
-      ${where.isNotEmpty ? 'WHERE ${where.join(' AND ')}' : ''}
+      ${whereCash.isNotEmpty ? 'WHERE ${whereCash.join(' AND ')}' : ''}
     ''', args);
 
     final cashIn = (cash.first['cash_in'] as num).toDouble();
@@ -162,8 +165,8 @@ class ReportDao {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    final whereTx = <String>['t.business_id = ?'];
-    final whereCash = <String>['t.business_id = ?'];
+    final whereTx = <String>['t.business_id = ?', 't.is_deleted = 0', 'ti.is_deleted = 0'];
+    final whereCash = <String>['t.business_id = ?', 't.is_deleted = 0', 'ce.is_deleted = 0'];
     final argsTx = <Object?>[businessId];
     final argsCash = <Object?>[businessId];
 

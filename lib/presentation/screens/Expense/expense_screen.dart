@@ -383,7 +383,8 @@ class _ExpenseListOrTable extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
-                    PopupMenuButton<String>(
+                    if (!(e.note?.startsWith('tx_charge:') ?? false))
+                      PopupMenuButton<String>(
                       icon: const Icon(Icons.more_vert, size: 20),
                       padding: EdgeInsets.zero,
                       onSelected: (value) async {
@@ -450,7 +451,7 @@ class _ExpenseListOrTable extends StatelessWidget {
                 if (e.note != null && e.note!.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    e.note!,
+                    e.note!.startsWith('tx_charge:') ? 'Linked to Transaction' : e.note!,
                     style: const TextStyle(
                       fontSize: 12,
                       color: Colors.grey,
@@ -501,7 +502,7 @@ class _ExpenseListOrTable extends StatelessWidget {
               DataCell(
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(e.note ?? '-', overflow: TextOverflow.ellipsis),
+                  child: Text(e.note != null && e.note!.startsWith('tx_charge:') ? 'Linked to Transaction' : (e.note ?? '-'), overflow: TextOverflow.ellipsis),
                 ),
               ),
               DataCell(
@@ -520,37 +521,39 @@ class _ExpenseListOrTable extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (_) => AddExpenseDialog(
-                            provider: context.read<ExpenseProvider>(),
-                            expenseToEdit: e,
-                          ),
-                        );
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
-                            content: const Text('Are you sure you want to delete this expense?'),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
-                            ],
-                          ),
-                        );
-                        if (confirm == true && e.id != null) {
-                          context.read<ExpenseProvider>().deleteExpense(e.id!);
-                        }
-                      },
-                    ),
+                    if (!(e.note?.startsWith('tx_charge:') ?? false)) ...[
+                      IconButton(
+                        icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) => AddExpenseDialog(
+                              provider: context.read<ExpenseProvider>(),
+                              expenseToEdit: e,
+                            ),
+                          );
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
+                              content: const Text('Are you sure you want to delete this expense?'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                              ],
+                            ),
+                          );
+                          if (confirm == true && e.id != null) {
+                            context.read<ExpenseProvider>().deleteExpense(e.id!);
+                          }
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -166,6 +166,7 @@ class UserDao {
   /// =========================
   static Future<bool> login(String password) async {
     final savedPass = await getPassword();
+    print(savedPass);
     return savedPass != null && savedPass == password;
   }
 
