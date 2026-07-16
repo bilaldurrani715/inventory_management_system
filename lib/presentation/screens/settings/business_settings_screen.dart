@@ -232,7 +232,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
               label: Text(AppLocalizations.of(context)?.previewStandardTemplate ?? 'Preview Standard Template'),
               onPressed: () {
                 PdfService.generateStandardInvoicePdf(
-                  party: {'name': 'John Doe'},
+                  party: {'name': 'John Doe', 'phone': '123-456-7890', 'address': '123 Sample St'},
                   invoice: {
                     'bill_no': 'TEST-001',
                     'total': 1500,
@@ -261,7 +261,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
               label: Text(AppLocalizations.of(context)?.previewModernTemplate ?? 'Preview Modern Template'),
               onPressed: () {
                 PdfService.generateModernInvoicePdf(
-                  party: {'name': 'John Doe'},
+                  party: {'name': 'John Doe', 'phone': '123-456-7890', 'address': '123 Sample St'},
                   invoice: {
                     'bill_no': 'TEST-001',
                     'total': 1500,
@@ -290,7 +290,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
               label: Text(AppLocalizations.of(context)?.previewMinimalTemplate ?? 'Preview Minimal Template'),
               onPressed: () {
                 PdfService.generateMinimalInvoicePdf(
-                  party: {'name': 'John Doe'},
+                  party: {'name': 'John Doe', 'phone': '123-456-7890', 'address': '123 Sample St'},
                   invoice: {
                     'bill_no': 'TEST-001',
                     'total': 1500,
@@ -319,7 +319,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
               label: Text(AppLocalizations.of(context)?.previewNajidUrduTemplate ?? 'Preview Najid Urdu Template'),
               onPressed: () {
                 PdfService.generateNajidInvoicePdf(
-                  party: {'name': 'John Doe'},
+                  party: {'name': 'John Doe', 'phone': '123-456-7890', 'address': '123 Sample St'},
                   invoice: {
                     'bill_no': 'TEST-001',
                     'total': 1500,
@@ -343,7 +343,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen> with Si
               label: Text(AppLocalizations.of(context)?.previewThermal80mmTemplate ?? 'Preview Thermal 80mm Template'),
               onPressed: () {
                 PdfService.generateThermalInvoicePdf(
-                  party: {'name': 'John Doe'},
+                  party: {'name': 'John Doe', 'phone': '123-456-7890', 'address': '123 Sample St'},
                   invoice: {
                     'bill_no': 'TEST-001',
                     'total': 1500,

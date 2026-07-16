@@ -192,7 +192,9 @@ class PdfService {
           ),
           pw.Text(party['name'] ?? ''),
           if (party['phone'] != null && party['phone'].toString().isNotEmpty)
-            pw.Text(party['phone'].toString()),
+            pw.Text('Phone: ${party['phone']}'),
+          if (party['address'] != null && party['address'].toString().isNotEmpty)
+            pw.Text('Address: ${party['address']}'),
 
           pw.SizedBox(height: 20),
 
@@ -358,6 +360,11 @@ class PdfService {
                 if (party['phone'] != null && party['phone'].toString().isNotEmpty)
                   pw.Text(
                     "Phone: ${party['phone']}",
+                    style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                  ),
+                if (party['address'] != null && party['address'].toString().isNotEmpty)
+                  pw.Text(
+                    "Address: ${party['address']}",
                     style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
                   ),
               ],
@@ -554,7 +561,12 @@ class PdfService {
                   ),
                   if (party['phone'] != null && party['phone'].toString().isNotEmpty)
                     pw.Text(
-                      party['phone'].toString(),
+                      "Phone: ${party['phone']}",
+                      style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                    ),
+                  if (party['address'] != null && party['address'].toString().isNotEmpty)
+                    pw.Text(
+                      "Address: ${party['address']}",
                       style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
                     ),
                 ],
@@ -994,15 +1006,36 @@ class PdfService {
                           style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                         ),
                         pw.Expanded(
-                          child: pw.Container(
-                            padding: const pw.EdgeInsets.only(bottom: 2),
-                            decoration: const pw.BoxDecoration(
-                              border: pw.Border(bottom: pw.BorderSide(width: 1)),
-                            ),
-                            child: pw.Text(
-                              "${party['name'] ?? ''}",
-                              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                            ),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Container(
+                                padding: const pw.EdgeInsets.only(bottom: 2),
+                                decoration: const pw.BoxDecoration(
+                                  border: pw.Border(bottom: pw.BorderSide(width: 1)),
+                                ),
+                                child: pw.Text(
+                                  "${party['name'] ?? ''}",
+                                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                                ),
+                              ),
+                              if (party['phone'] != null && party['phone'].toString().isNotEmpty)
+                                pw.Padding(
+                                  padding: const pw.EdgeInsets.only(top: 4),
+                                  child: pw.Text(
+                                    "Phone: ${party['phone']}",
+                                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+                                  ),
+                                ),
+                              if (party['address'] != null && party['address'].toString().isNotEmpty)
+                                pw.Padding(
+                                  padding: const pw.EdgeInsets.only(top: 4),
+                                  child: pw.Text(
+                                    "Address: ${party['address']}",
+                                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ],
@@ -1332,6 +1365,10 @@ class PdfService {
               pw.Text("Invoice #: $invoiceNumber", style: const pw.TextStyle(fontSize: 8)),
               pw.Text("Date: $date", style: const pw.TextStyle(fontSize: 8)),
               pw.Text("Customer: ${party['name'] ?? ''}", style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+              if (party['phone'] != null && party['phone'].toString().isNotEmpty)
+                pw.Text("Phone: ${party['phone']}", style: const pw.TextStyle(fontSize: 8)),
+              if (party['address'] != null && party['address'].toString().isNotEmpty)
+                pw.Text("Address: ${party['address']}", style: const pw.TextStyle(fontSize: 8)),
               pw.SizedBox(height: 8),
 
               // Divider

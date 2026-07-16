@@ -925,6 +925,8 @@ class _ExpandableTxList extends StatelessWidget {
                     final party = {
                       'id': head['party_id'],
                       'name': head['party_name'],
+                      'phone': head['party_phone'],
+                      'address': head['party_address'],
                     };
                     final invoice = head;
                     final itemsForPdf = await TransactionDao.fetchBillItems(

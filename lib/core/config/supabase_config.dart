@@ -10,7 +10,7 @@ enum SupabaseEnvironment {
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.greenfieldEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.defaultEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
