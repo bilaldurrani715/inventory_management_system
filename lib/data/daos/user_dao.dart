@@ -27,7 +27,7 @@ class UserDao {
 
     // Fallback if not set
     final db = await DatabaseHelper.instance.database;
-    final res = await db.query('businesses', limit: 1);
+    final res = await db.query('businesses', where: 'is_deleted = 0', limit: 1);
     if (res.isNotEmpty) {
       final id = res.first['id'] as int;
       await setActiveBusinessId(id);
@@ -42,7 +42,7 @@ class UserDao {
 
   static Future<List<Map<String, dynamic>>> getAllBusinesses() async {
     final db = await DatabaseHelper.instance.database;
-    return db.query('businesses', orderBy: 'name ASC');
+    return db.query('businesses', where: 'is_deleted = 0', orderBy: 'name ASC');
   }
 
   // ---------------------------------------------------------

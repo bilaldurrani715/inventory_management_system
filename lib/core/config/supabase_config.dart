@@ -4,13 +4,13 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SupabaseEnvironment {
   defaultEnv,
-  clientEnv,
+  najidEnv,
   greenfieldEnv,
 }
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.defaultEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.najidEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
@@ -20,9 +20,9 @@ class SupabaseConfig {
   static const String _defaultAnonKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNzdnVydGp2Zm9seXVnZG56bm13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQzNjYzODEsImV4cCI6MjA4OTk0MjM4MX0.mPOn14PjvdJxTEDKiEQIToLJxCp1kn68AH4afZPc88I';
 
-  // ================= CLIENT ENV =================
-  static const String _clientUrl = 'https://tzjrfmcdgyxwaprydowt.supabase.co';
-  static const String _clientAnonKey = 'sb_publishable_s5Xanq10Mzbl7hHNvuaFQg_Kh3NBE8_';
+  // ================= Nijad ENV =================
+  static const String _nijadUrl = 'https://tzjrfmcdgyxwaprydowt.supabase.co';
+  static const String _nijadAnonKey = 'sb_publishable_s5Xanq10Mzbl7hHNvuaFQg_Kh3NBE8_';
 
   // ================= GREENFIELD ENERGY ENV =================
   static const String _greenfieldUrl = 'https://lysycnaotwyofktluorn.supabase.co';
@@ -32,8 +32,8 @@ class SupabaseConfig {
     switch (currentEnv) {
       case SupabaseEnvironment.defaultEnv:
         return _defaultUrl;
-      case SupabaseEnvironment.clientEnv:
-        return _clientUrl;
+      case SupabaseEnvironment.najidEnv:
+        return _nijadUrl;
       case SupabaseEnvironment.greenfieldEnv:
         return _greenfieldUrl;
     }
@@ -43,8 +43,8 @@ class SupabaseConfig {
     switch (currentEnv) {
       case SupabaseEnvironment.defaultEnv:
         return _defaultAnonKey;
-      case SupabaseEnvironment.clientEnv:
-        return _clientAnonKey;
+      case SupabaseEnvironment.najidEnv:
+        return _nijadAnonKey;
       case SupabaseEnvironment.greenfieldEnv:
         return _greenfieldAnonKey;
     }

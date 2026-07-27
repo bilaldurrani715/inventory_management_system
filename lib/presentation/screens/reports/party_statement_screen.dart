@@ -640,10 +640,12 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             final items = await TransactionDao.fetchBillItems(
                               tx['id'],
                             );
+                            if (!context.mounted) return;
                             await PdfService.generateInvoicePdf(
                               party: _selectedParty!,
                               invoice: tx,
                               items: items,
+                              context: context,
                             );
                           },
                           icon: const Icon(Icons.picture_as_pdf, size: 16),

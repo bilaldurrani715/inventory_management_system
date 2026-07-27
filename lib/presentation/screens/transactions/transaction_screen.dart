@@ -37,6 +37,7 @@ class TransactionScreen extends StatefulWidget {
 
 class _TransactionScreenState extends State<TransactionScreen> {
   int currentBusinessId = 1;
+  bool simpleSalesMode = false;
 
   CashFlow flow = CashFlow.cashIn;
   PaymentType payment = PaymentType.cash;
@@ -84,6 +85,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
     
     final settings = await BusinessSettingsDao.getSettings(currentBusinessId);
     final showCustomDetails = (settings?['show_custom_details'] ?? 1) == 1;
+
+    final features = await BusinessSettingsDao.getFeatures(currentBusinessId);
+    final simpleModeFeature = features.firstWhere(
+      (f) => f['feature_name'] == 'simple_sales_mode',
+      orElse: () => {'enabled': 0},
+    );
+    simpleSalesMode = simpleModeFeature['enabled'] == 1;
 
     // Fetch custom values and build display name
     final List<Map<String, dynamic>> enrichedProducts = [];
@@ -922,7 +930,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// SUPPLIER SELECT (SALE ONLY)
           /// =========================
-          if (flow == CashFlow.cashIn &&
+          if (!simpleSalesMode && flow == CashFlow.cashIn &&
               row.suppliers.isNotEmpty &&
               !isReservedSale)
             AppDropdown<int>(
@@ -956,7 +964,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// BATCH SELECT
           /// =========================
-          if (flow == CashFlow.cashIn &&
+          if (!simpleSalesMode && flow == CashFlow.cashIn &&
               row.batches.isNotEmpty &&
               !isReservedSale)
             AppDropdown<int>(

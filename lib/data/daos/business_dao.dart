@@ -33,8 +33,15 @@ class BusinessDao {
   /// ==============================
   static Future<Map<String, dynamic>?> getById(int id) async {
     final db = await DatabaseHelper.instance.database;
-    final res = await db.query('businesses', where: 'id = ?', whereArgs: [id], limit: 1);
+    final res = await db.query('businesses', where: 'id = ? AND is_deleted = 0', whereArgs: [id], limit: 1);
     if (res.isNotEmpty) return res.first;
     return null;
+  }
+
+  /// ==============================
+  /// DELETE BUSINESS
+  /// ==============================
+  static Future<void> deleteBusiness(int id) async {
+    await DatabaseHelper.instance.deleteSync('businesses', where: 'id = ?', whereArgs: [id]);
   }
 }

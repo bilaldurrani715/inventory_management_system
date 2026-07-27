@@ -110,16 +110,40 @@ class TransactionService {
                 quantity: item.baseQty,
               );
             } else {
-              if (batchId == null) {
-                throw Exception('Batch ID is required for direct sales');
-              }
+              if (batchId != null) {
+                // 🔥 ALWAYS deduct from physical stock (batches)
+                await StockBatchDao.deductFromBatch(
+                  db: txn,
+                  batchId: batchId,
+                  quantityBaseUnit: item.baseQty,
+                );
+              } else {
+                // FIFO Auto-deduct
+                double remainingToDeduct = item.baseQty;
+                final batches = await txn.query(
+                  'stock_batches',
+                  where: 'product_id = ? AND remaining_qty > 0 AND is_deleted = 0',
+                  whereArgs: [item.productId],
+                  orderBy: 'received_at ASC',
+                );
 
-              // 🔥 ALWAYS deduct from physical stock (batches)
-              await StockBatchDao.deductFromBatch(
-                db: txn,
-                batchId: batchId,
-                quantityBaseUnit: item.baseQty,
-              );
+                for (final batch in batches) {
+                  if (remainingToDeduct <= 0) break;
+                  final bId = batch['id'] as int;
+                  final available = (batch['remaining_qty'] as num).toDouble();
+                  final deductQty = available >= remainingToDeduct ? remainingToDeduct : available;
+
+                  await StockBatchDao.deductFromBatch(
+                    db: txn,
+                    batchId: bId,
+                    quantityBaseUnit: deductQty,
+                  );
+                  remainingToDeduct -= deductQty;
+                }
+                if (remainingToDeduct > 0) {
+                  throw Exception('Insufficient stock for product ${item.productId}');
+                }
+              }
 
               // 🔥 PROMPT: Also update products.stock cached column
               await txn.rawUpdate(
@@ -510,15 +534,39 @@ class TransactionService {
                 );
               }
             } else {
-              if (batchId == null) {
-                throw Exception('Batch ID required for sale');
-              }
+              if (batchId != null) {
+                await StockBatchDao.deductFromBatch(
+                  db: txn,
+                  batchId: batchId,
+                  quantityBaseUnit: baseQty,
+                );
+              } else {
+                // FIFO Auto-deduct
+                double remainingToDeduct = baseQty;
+                final batches = await txn.query(
+                  'stock_batches',
+                  where: 'product_id = ? AND remaining_qty > 0 AND is_deleted = 0',
+                  whereArgs: [productId],
+                  orderBy: 'received_at ASC',
+                );
 
-              await StockBatchDao.deductFromBatch(
-                db: txn,
-                batchId: batchId,
-                quantityBaseUnit: baseQty,
-              );
+                for (final batch in batches) {
+                  if (remainingToDeduct <= 0) break;
+                  final bId = batch['id'] as int;
+                  final available = (batch['remaining_qty'] as num).toDouble();
+                  final deductQty = available >= remainingToDeduct ? remainingToDeduct : available;
+
+                  await StockBatchDao.deductFromBatch(
+                    db: txn,
+                    batchId: bId,
+                    quantityBaseUnit: deductQty,
+                  );
+                  remainingToDeduct -= deductQty;
+                }
+                if (remainingToDeduct > 0) {
+                  throw Exception('Insufficient stock for product $productId');
+                }
+              }
               await txn.rawUpdate(
                 'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
                 [baseQty, DateTime.now().toIso8601String(), productId],

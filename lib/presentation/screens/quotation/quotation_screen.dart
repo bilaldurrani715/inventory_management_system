@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
@@ -23,8 +24,17 @@ class QuotationScreen extends StatefulWidget {
 }
 
 class _QuotationScreenState extends State<QuotationScreen> {
-  final _customerNameCtrl = TextEditingController();
-  final _customerPhoneCtrl = TextEditingController();
+  
+  int? _selectedPartyId;
+  String _selectedPartyName = '';
+  String _selectedPartyPhone = '';
+  double _selectedPartyBalance = 0.0;
+  String _selectedPartyType = 'customer';
+  double _selectedPartyTotalBusiness = 0.0;
+  double _selectedPartyTotalCash = 0.0;
+  final _paidAmountCtrl = TextEditingController(text: '0');
+  List<Map<String, dynamic>> _parties = [];
+
   final List<QuotationItemRow> _items = [];
   
   List<Map<String, dynamic>> _dbProducts = [];
@@ -41,6 +51,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
   Future<void> _loadBaseData() async {
     _businessId = await UserDao.getActiveBusinessId();
     _dbProducts = await ProductDao.getAll(businessId: _businessId);
+    _parties = await PartyDao.getAll(_businessId);
     setState(() {});
   }
 
@@ -88,10 +99,136 @@ class _QuotationScreenState extends State<QuotationScreen> {
     }
   }
 
+
+  Future<void> _updatePartyBalance(int partyId) async {
+    final summary = await PartyDao.partySummaryByItems(partyId);
+    setState(() {
+      _selectedPartyTotalBusiness = summary['total'] ?? 0;
+      _selectedPartyTotalCash = summary['cash'] ?? 0;
+      _selectedPartyBalance = summary['balance'] ?? 0;
+    });
+  }
+
+  Future<void> _pickParty() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) {
+        return _PartySearchDialog(parties: _parties);
+      },
+    );
+
+    if (result != null) {
+      setState(() {
+        _selectedPartyId = result['id'];
+        _selectedPartyName = result['name'] ?? '';
+        _selectedPartyPhone = result['phone'] ?? '';
+        _selectedPartyType = result['type'] ?? 'customer';
+      });
+      await _updatePartyBalance(result['id']);
+    }
+  }
+
+  Future<void> _showAddPartyDialog() async {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    String type = 'customer';
+
+    await showDialog(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Add Party'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: type,
+                    items: const [
+                      DropdownMenuItem(value: 'customer', child: Text('Customer')),
+                      DropdownMenuItem(value: 'supplier', child: Text('Supplier')),
+                    ],
+                    onChanged: (v) => setDialog(() => type = v!),
+                    decoration: const InputDecoration(labelText: 'Party Type'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                    validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: phoneCtrl,
+                    decoration: const InputDecoration(labelText: 'Phone'),
+                    keyboardType: TextInputType.phone,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: addressCtrl,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+            ),
+            ElevatedButton(
+              child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+                
+                final id = await PartyDao.insertParty(
+                  businessId: _businessId,
+                  name: nameCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                  address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
+                  type: type,
+                );
+                
+                await _loadBaseData();
+                setState(() {
+                  _selectedPartyId = id;
+                  _selectedPartyName = nameCtrl.text.trim();
+                  _selectedPartyPhone = phoneCtrl.text.trim();
+                  _selectedPartyBalance = 0.0;
+                });
+                
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _shareWhatsApp() async {
     if (_items.isEmpty) return;
 
+    
+    double previousBalance = 0;
+    double currentBalance = 0;
+    if (_selectedPartyId != null) {
+      final summary = await PartyDao.partySummaryByItems(_selectedPartyId!);
+      previousBalance = summary['balance'] ?? 0;
+      double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
+      if (_selectedPartyType == 'customer') {
+        currentBalance = previousBalance + _grandTotal - paid;
+      } else {
+        currentBalance = previousBalance - _grandTotal + paid;
+      }
+    }
     final invoiceData = {
+
       'id': 'Quotation',
       'business_id': _businessId,
       'bill_no': 'Quotation',
@@ -101,6 +238,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
       'amount': _grandTotal,
       'total': _grandTotal,
       'grand_total': _grandTotal,
+      'received': double.tryParse(_paidAmountCtrl.text) ?? 0,
+      'previous_balance': previousBalance,
+      'current_balance': currentBalance,
     };
 
     final itemsData = _items.map((row) {
@@ -114,8 +254,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
     }).toList();
 
     final partyData = {
-      'name': _customerNameCtrl.text.trim().isEmpty ? 'Customer' : _customerNameCtrl.text.trim(),
-      'phone': _customerPhoneCtrl.text.trim(),
+      'id': _selectedPartyId,
+      'name': _selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName,
+      'phone': _selectedPartyPhone,
     };
 
     await PdfService.generateInvoicePdf(
@@ -128,7 +269,21 @@ class _QuotationScreenState extends State<QuotationScreen> {
   }
 
   Future<void> _generatePdf() async {
+    
+    double previousBalance = 0;
+    double currentBalance = 0;
+    if (_selectedPartyId != null) {
+      final summary = await PartyDao.partySummaryByItems(_selectedPartyId!);
+      previousBalance = summary['balance'] ?? 0;
+      double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
+      if (_selectedPartyType == 'customer') {
+        currentBalance = previousBalance + _grandTotal - paid;
+      } else {
+        currentBalance = previousBalance - _grandTotal + paid;
+      }
+    }
     final invoiceData = {
+
       'id': 'Quotation',
       'bill_no': 'Quotation',
       'invoice_no': 'Quotation',
@@ -136,6 +291,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
       'amount': _grandTotal,
       'total': _grandTotal,
       'grand_total': _grandTotal,
+      'received': double.tryParse(_paidAmountCtrl.text) ?? 0,
+      'previous_balance': previousBalance,
+      'current_balance': currentBalance,
     };
 
     final itemsData = _items.map((row) {
@@ -149,8 +307,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
     }).toList();
 
     final partyData = {
-      'name': _customerNameCtrl.text.trim().isEmpty ? 'Customer' : _customerNameCtrl.text.trim(),
-      'phone': _customerPhoneCtrl.text.trim(),
+      'id': _selectedPartyId,
+      'name': _selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName,
+      'phone': _selectedPartyPhone,
     };
 
     await PdfService.generateInvoicePdf(
@@ -200,21 +359,49 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
-                        child: Row(
+                        child: Column(
                           children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _customerNameCtrl,
-                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.customerNameOptional ?? 'Customer Name (Optional)', border: const OutlineInputBorder()),
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: _pickParty,
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: AppLocalizations.of(context)?.party ?? 'Party (Customer/Supplier)',
+                                        border: const OutlineInputBorder(),
+                                        suffixIcon: const Icon(Icons.search),
+                                      ),
+                                      child: Text(_selectedPartyName.isEmpty ? 'Select Party...' : _selectedPartyName),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle, color: Colors.blue, size: 32),
+                                  onPressed: _showAddPartyDialog,
+                                  tooltip: 'Add New Party',
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: TextField(
-                                controller: _customerPhoneCtrl,
-                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.customerWhatsappOptional ?? 'Customer WhatsApp No. (Optional)', border: const OutlineInputBorder(), hintText: AppLocalizations.of(context)?.egPhone ?? 'e.g. +923001234567'),
-                                keyboardType: TextInputType.phone,
+                            if (_selectedPartyId != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8.0, left: 4.0),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    _selectedPartyType == 'customer' 
+                                        ? 'Total Sales: ${_currency.format(_selectedPartyTotalBusiness)} | Received: ${_currency.format(_selectedPartyTotalCash)} | Receivable: ${_currency.format(_selectedPartyBalance.abs())}'
+                                        : 'Total Purchases: ${_currency.format(_selectedPartyTotalBusiness)} | Paid: ${_currency.format(_selectedPartyTotalCash)} | Payable: ${_currency.format(_selectedPartyBalance.abs())}',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
+                                  ),
+                                ),
                               ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _paidAmountCtrl,
+                              decoration: const InputDecoration(labelText: 'Received / Advance Amount', border: OutlineInputBorder()),
+                              keyboardType: TextInputType.number,
                             ),
                           ],
                         ),
@@ -461,6 +648,74 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
                   return ListTile(
                     title: Text(n),
                     subtitle: Text('Price: $sp'),
+                    onTap: () => Navigator.pop(context, p),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
+      ],
+    );
+  }
+}
+
+class _PartySearchDialog extends StatefulWidget {
+  final List<Map<String, dynamic>> parties;
+  const _PartySearchDialog({required this.parties});
+
+  @override
+  State<_PartySearchDialog> createState() => _PartySearchDialogState();
+}
+
+class _PartySearchDialogState extends State<_PartySearchDialog> {
+  late List<Map<String, dynamic>> _filtered;
+
+  @override
+  void initState() {
+    super.initState();
+    _filtered = widget.parties;
+  }
+
+  void _filter(String query) {
+    setState(() {
+      if (query.isEmpty) {
+        _filtered = widget.parties;
+      } else {
+        _filtered = widget.parties.where((p) {
+          final n = (p['name'] ?? '').toString().toLowerCase();
+          return n.contains(query.toLowerCase());
+        }).toList();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(AppLocalizations.of(context)?.search ?? 'Search Party'),
+      content: SizedBox(
+        width: 400,
+        height: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              decoration: InputDecoration(hintText: AppLocalizations.of(context)?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
+              onChanged: _filter,
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _filtered.length,
+                itemBuilder: (context, index) {
+                  final p = _filtered[index];
+                  return ListTile(
+                    title: Text(p['name'] ?? ''),
+                    subtitle: Text(p['type']?.toString().toUpperCase() ?? ''),
                     onTap: () => Navigator.pop(context, p),
                   );
                 },

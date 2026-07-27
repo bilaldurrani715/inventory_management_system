@@ -10,6 +10,7 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:provider/provider.dart';
 import 'package:inventory_management_system/providers/locale_provider.dart';
 import '../../../core/theme/app_colors.dart';
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:url_launcher/url_launcher.dart';
 /* ========================= SETTINGS SCREEN ========================= */
 
@@ -28,6 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String syncStatus = '';
   int syncCount = 0;
   String? lastSync;
+  bool simpleSalesMode = false;
 
   @override
   void initState() {
@@ -59,7 +61,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
       lastSync = res.first['last_sync_time'] as String?;
     }
 
+    if (_businessId != null) {
+      final features = await BusinessSettingsDao.getFeatures(_businessId!);
+      final salesModeFeature = features.firstWhere(
+        (f) => f['feature_name'] == 'simple_sales_mode',
+        orElse: () => {'enabled': 0},
+      );
+      simpleSalesMode = salesModeFeature['enabled'] == 1;
+    }
+
     setState(() => loading = false);
+  }
+
+  Future<void> _toggleSimpleSalesMode(bool val) async {
+    if (_businessId == null) return;
+    await BusinessSettingsDao.toggleFeature(_businessId!, 'simple_sales_mode', val);
+    setState(() {
+      simpleSalesMode = val;
+    });
   }
 
   Future<void> _saveBusiness() async {
@@ -242,6 +261,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 const SizedBox(height: 24),
                                 _businessSection(),
                                 const SizedBox(height: 24),
+                                _salesPreferencesSection(),
+                                const SizedBox(height: 24),
                                 _languageSection(),
                                 const SizedBox(height: 24),
                                 _securitySection(),
@@ -338,6 +359,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: _saveBusiness,
             child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
           ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _salesPreferencesSection() => _Section(
+    icon: Icons.point_of_sale,
+    title: 'Sales Preferences',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Simple Sales Mode'),
+          subtitle: const Text('Disable Supplier and Batch selection during sales.'),
+          value: simpleSalesMode,
+          onChanged: _toggleSimpleSalesMode,
+          activeColor: const Color(0xFF1152D4),
         ),
       ],
     ),

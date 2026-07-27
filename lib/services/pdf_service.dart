@@ -8,6 +8,10 @@ import 'package:printing/printing.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+
+// NOTE: To show or hide custom templates ('Najid Fancy Showroom' and 'Khanbaz Traders'),
+// edit lib/core/config/invoice_template_config.dart
 
 class PdfService {
   PdfService._();
@@ -63,7 +67,18 @@ class PdfService {
     final settings = await BusinessSettingsDao.getSettings(businessId);
     final template = settings?['invoice_template'] ?? 'Default';
 
-    if (template == 'Najid Urdu') {
+    if (template == 'Khanbaz' && InvoiceTemplateConfig.showKhanbazTemplate) {
+      return generateKhanbazInvoicePdf(
+        party: party,
+        invoice: invoice,
+        items: items,
+        share: share,
+        businessId: businessId,
+        settings: settings,
+        context: context,
+      );
+    } else if ((template == 'Najid Fancy Showroom' || template == 'Najid Urdu') &&
+        InvoiceTemplateConfig.showNajidTemplate) {
       return generateNajidInvoicePdf(
         party: party,
         invoice: invoice,
@@ -131,7 +146,8 @@ class PdfService {
       DateTime.parse(
         invoice['payment_date'] ??
             invoice['display_date'] ??
-            invoice['created_at'],
+            invoice['created_at'] ??
+            DateTime.now().toIso8601String(),
       ),
     );
 
@@ -269,7 +285,8 @@ class PdfService {
       DateTime.parse(
         invoice['payment_date'] ??
             invoice['display_date'] ??
-            invoice['created_at'],
+            invoice['created_at'] ??
+            DateTime.now().toIso8601String(),
       ),
     );
 
@@ -477,7 +494,8 @@ class PdfService {
       DateTime.parse(
         invoice['payment_date'] ??
             invoice['display_date'] ??
-            invoice['created_at'],
+            invoice['created_at'] ??
+            DateTime.now().toIso8601String(),
       ),
     );
 
@@ -949,9 +967,9 @@ class PdfService {
 
     final businessId = invoice['business_id'] ?? await UserDao.getActiveBusinessId();
     final business = await BusinessDao.getById(businessId);
-    final businessName = business?['name'] ?? 'NAJID Fancy Show Room';
-
-    pdf.addPage(
+    final businessName = 'Najid Fancy Showroom ';
+    // business?['name'] ??
+        pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         theme: pw.ThemeData.withFont(
@@ -1047,7 +1065,7 @@ class PdfService {
                     pw.SizedBox(height: 8),
                     // Subtitle centered below
                     pw.Text(
-                      "Computer Chair, Computer Trolley, Plastic Chair, Office Table, Baby Walker, Handicapped Equipment, and all kinds of Plastic Varieties are available.",
+                      "Office chairs, Office table, parlor chairs , wheelchairs, baby walker, Electric cars and All kind of plastic varieties available",
                       textAlign: pw.TextAlign.center,
                       style: const pw.TextStyle(fontSize: 12),
                     ),
@@ -1239,13 +1257,28 @@ class PdfService {
                       ],
                     ),
                   // Total Section
+                  if (invoice.containsKey('previous_balance'))
+                    pw.TableRow(
+                      children: [
+                        pw.Container(),
+                        pw.Container(),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text("Previous Balance:", textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                        ),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text("${invoice['previous_balance']}", textAlign: pw.TextAlign.center),
+                        ),
+                      ],
+                    ),
                   pw.TableRow(
                     children: [
                       pw.Container(),
                       pw.Container(),
                       pw.Container(
                         padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text("Total:", textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                        child: pw.Text(invoice.containsKey('previous_balance') ? "Current Bill:" : "Total:", textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                       ),
                       pw.Container(
                         padding: const pw.EdgeInsets.all(8),
@@ -1273,11 +1306,11 @@ class PdfService {
                       pw.Container(),
                       pw.Container(
                         padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text("Balance:", textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                        child: pw.Text(invoice.containsKey('current_balance') ? "Total Balance:" : "Balance:", textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                       ),
                       pw.Container(
                         padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text("${invoice['balance'] ?? '0.00'}", textAlign: pw.TextAlign.center),
+                        child: pw.Text("${invoice['current_balance'] ?? invoice['balance'] ?? '0.00'}", textAlign: pw.TextAlign.center),
                       ),
                     ],
                   ),
@@ -1288,7 +1321,7 @@ class PdfService {
       ),
     );
 
-    await _handleOutput(pdf, share, "Najid_Test_Invoice", context: context);
+    await _handleOutput(pdf, share, "Najid_Fancy_Invoice", context: context);
   }
 
   static Future<void> generateThermalInvoicePdf({
@@ -1473,5 +1506,406 @@ class PdfService {
     );
 
     await _handleOutput(pdf, share, "Receipt_$invoiceNumber");
+  }
+
+  static Future<void> generateKhanbazInvoicePdf({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    bool share = false,
+    required dynamic businessId,
+    required dynamic settings,
+    BuildContext? context,
+  }) async {
+    final pdf = pw.Document();
+
+    final font = pw.Font.ttf(await rootBundle.load("assets/fonts/Roboto-Regular.ttf"));
+    final boldFont = pw.Font.ttf(await rootBundle.load("assets/fonts/Roboto-Regular.ttf"));
+
+    final date = DateFormat('dd-MM-yyyy').format(
+      DateTime.parse(
+        invoice['payment_date'] ?? invoice['display_date'] ?? invoice['created_at'] ?? DateTime.now().toIso8601String(),
+      ),
+    );
+
+    final business = await BusinessDao.getById(businessId);
+    final businessName = business?['name'] ?? 'KHANBAZ TRADERS';
+    final businessAddress = business?['address'] ?? 'Miranshah Road Near Brage Petrol Pump';
+    final businessPhone = business?['phone'] ?? '03340560088';
+    final invoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    // 'salesman' might not exist in invoice directly unless passed, default to User or empty.
+    final salesman = invoice['salesman'] ?? 'Faheem k'; // Or fetch from User.
+
+    final partyName = party['name'] ?? '';
+    final partyPhone = party['phone'] ?? '';
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        theme: pw.ThemeData.withFont(base: font, bold: boldFont),
+        footer: (pw.Context context) {
+          if (context.pageNumber != context.pagesCount) {
+            return pw.SizedBox.shrink();
+          }
+          return pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              // Detachable Cut-Line Separator
+              pw.Row(
+                children: [
+                  pw.Expanded(
+                    child: pw.Divider(
+                      borderStyle: pw.BorderStyle.dashed,
+                      thickness: 1,
+                      color: PdfColors.grey600,
+                    ),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 8),
+                    child: pw.Text(
+                      "CUT HERE FOR RECEIPT / BILL VERIFICATION",
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey600,
+                      ),
+                    ),
+                  ),
+                  pw.Expanded(
+                    child: pw.Divider(
+                      borderStyle: pw.BorderStyle.dashed,
+                      thickness: 1,
+                      color: PdfColors.grey600,
+                    ),
+                  ),
+                ],
+              ),
+
+              pw.SizedBox(height: 12),
+
+              // Detachable Receipt & Bill Verification Section
+              pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(width: 0.5, color: PdfColors.black),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    // Receipt Header
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: const pw.BoxDecoration(
+                        color: PdfColors.grey200,
+                        border: pw.Border(
+                          bottom: pw.BorderSide(width: 0.5),
+                        ),
+                      ),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text(
+                            "RECEIPT & BILL VERIFICATION",
+                            style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 10,
+                            ),
+                          ),
+                          pw.Text(
+                            "Invoice No: $invoiceNo   |   Date: $date",
+                            style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 9,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Acknowledgment Statement
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.fromLTRB(8, 8, 8, 12),
+                      child: pw.Text(
+                        "I / We acknowledge receipt of the above-mentioned items in good condition and confirm that the bill amount is correct.",
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey800,
+                        ),
+                      ),
+                    ),
+
+                    // Signature Lines Row
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.fromLTRB(16, 24, 16, 12),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          // Customer / Supplier Signature
+                          pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
+                            children: [
+                              pw.Container(
+                                width: 170,
+                                decoration: const pw.BoxDecoration(
+                                  border: pw.Border(
+                                    top: pw.BorderSide(width: 0.5),
+                                  ),
+                                ),
+                              ),
+                              pw.SizedBox(height: 4),
+                              pw.Text(
+                                partyName.isNotEmpty
+                                    ? partyName.toUpperCase()
+                                    : "CUSTOMER / SUPPLIER",
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 9,
+                                ),
+                              ),
+                              pw.Text(
+                                "Customer / Supplier Signature (Bill Verified)",
+                                style: const pw.TextStyle(
+                                  fontSize: 8,
+                                  color: PdfColors.grey600,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          // Authorized Signature
+                          pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
+                            children: [
+                              pw.Container(
+                                width: 170,
+                                decoration: const pw.BoxDecoration(
+                                  border: pw.Border(
+                                    top: pw.BorderSide(width: 0.5),
+                                  ),
+                                ),
+                              ),
+                              pw.SizedBox(height: 4),
+                              pw.Text(
+                                "AUTHORIZED SIGNATURE",
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 9,
+                                ),
+                              ),
+                              pw.Text(
+                                "For $businessName",
+                                style: const pw.TextStyle(
+                                  fontSize: 8,
+                                  color: PdfColors.grey600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+        build: (pw.Context ctx) {
+          final khanbazColumnWidths = <int, pw.TableColumnWidth>{
+            0: const pw.FlexColumnWidth(1),
+            1: const pw.FlexColumnWidth(4),
+            2: const pw.FlexColumnWidth(1.5),
+            3: const pw.FlexColumnWidth(1.5),
+            4: const pw.FlexColumnWidth(2),
+            5: const pw.FlexColumnWidth(2.5),
+          };
+          return [
+            pw.Center(child: pw.Text("Invoice", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16))),
+            pw.SizedBox(height: 10),
+            // Header Top
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(businessName.toUpperCase(), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                    pw.Text(businessAddress, style: const pw.TextStyle(fontSize: 10)),
+                    pw.Text("Phone no.: $businessPhone", style: const pw.TextStyle(fontSize: 10)),
+                  ]
+                ),
+                pw.Container(
+                  width: 250,
+                  decoration: pw.BoxDecoration(border: pw.Border.all()),
+                  child: pw.Column(
+                    children: [
+                      pw.Row(
+                        children: [
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              decoration: const pw.BoxDecoration(border: pw.Border(right: pw.BorderSide(), bottom: pw.BorderSide())),
+                              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text("Invoice No.", style: const pw.TextStyle(fontSize: 9)), pw.Text(invoiceNo.toString(), style: const pw.TextStyle(fontSize: 11))])
+                            )
+                          ),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide())),
+                              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text("Date", style: const pw.TextStyle(fontSize: 9)), pw.Text(date, style: const pw.TextStyle(fontSize: 11))])
+                            )
+                          ),
+                        ]
+                      ),
+                      pw.Row(
+                        children: [
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              decoration: const pw.BoxDecoration(border: pw.Border(right: pw.BorderSide())),
+                              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text("Salesman", style: const pw.TextStyle(fontSize: 9)), pw.Text(salesman, style: const pw.TextStyle(fontSize: 11))])
+                            )
+                          ),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              child: pw.Text("")
+                            )
+                          ),
+                        ]
+                      ),
+                    ]
+                  )
+                )
+              ]
+            ),
+            pw.Divider(),
+            // Bill To
+            pw.Text("Bill To", style: const pw.TextStyle(fontSize: 10)),
+            pw.SizedBox(height: 4),
+            pw.Text(partyName.toUpperCase(), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
+            pw.Text("Contact No. : $partyPhone", style: const pw.TextStyle(fontSize: 10)),
+            pw.SizedBox(height: 10),
+            
+            // Items Table
+            pw.TableHelper.fromTextArray(
+              border: pw.TableBorder.all(width: 0.5),
+              columnWidths: khanbazColumnWidths,
+              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+              cellStyle: const pw.TextStyle(fontSize: 10),
+              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+              cellAlignment: pw.Alignment.centerRight,
+              headers: ['#', 'Item name', 'Quantity', 'Unit', 'Price/ Unit', 'Amount'],
+              data: items.asMap().entries.map((e) {
+                final idx = e.key + 1;
+                final item = e.value;
+                final qty = double.tryParse(item['quantity']?.toString() ?? '1') ?? 1;
+                final price = double.tryParse(item['price']?.toString() ?? '0') ?? 0;
+                final amount = qty * price;
+                return [
+                  idx.toString(),
+                  item['product_name'] ?? 'Item',
+                  qty.toStringAsFixed(0),
+                  item['base_unit'] ?? 'Ctn',
+                  "Rs ${price.toStringAsFixed(2)}",
+                  "Rs ${amount.toStringAsFixed(2)}"
+                ];
+              }).toList(),
+            ),
+            
+            // Totals Row inside Table (hack: draw a custom table for totals)
+            pw.Table(
+              border: const pw.TableBorder(
+                left: pw.BorderSide(width: 0.5),
+                right: pw.BorderSide(width: 0.5),
+                bottom: pw.BorderSide(width: 0.5),
+                verticalInside: pw.BorderSide(width: 0.5),
+              ),
+              columnWidths: khanbazColumnWidths,
+              children: [
+                pw.TableRow(
+                  children: [
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text("-", textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 10))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text("Total", textAlign: pw.TextAlign.left, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(
+                      items.fold<double>(0, (p, e) => p + (double.tryParse(e['quantity']?.toString() ?? '0') ?? 0)).toStringAsFixed(0),
+                      textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)
+                    )),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text("", style: const pw.TextStyle(fontSize: 10))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text("", style: const pw.TextStyle(fontSize: 10))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(
+                      "Rs ${(double.tryParse(invoice['total']?.toString() ?? '0') ?? 0).toStringAsFixed(2)}",
+                      textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)
+                    )),
+                  ]
+                )
+              ]
+            ),
+            
+            pw.SizedBox(height: 10),
+            
+            // Footer Section
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text("Invoice Amount in Words", style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 4),
+                      // Hardcoded placeholder or simple text, since amount-to-words dart library is likely missing
+                      pw.Text("Amount: Rs ${(double.tryParse(invoice['total']?.toString() ?? '0') ?? 0).toStringAsFixed(2)} only", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
+                    ]
+                  )
+                ),
+                pw.Expanded(
+                  flex: 2,
+                  child: pw.Container(
+                    decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.5)),
+                    child: pw.Column(
+                      children: [
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(4),
+                          decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.5)), color: PdfColors.grey200),
+                          width: double.infinity,
+                          child: pw.Text("Amounts", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
+                        ),
+                        _buildKhanbazSummaryRow("Sub Total", invoice['total']),
+                        _buildKhanbazSummaryRow("Total", invoice['total']),
+                        _buildKhanbazSummaryRow("Received", invoice['received'] ?? 0),
+                        _buildKhanbazSummaryRow("Balance", invoice.containsKey('current_balance') ? invoice['current_balance'] : ((double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) - (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0))),
+                      ]
+                    )
+                  )
+                )
+              ]
+            ),
+          ];
+        }
+      )
+    );
+
+    await _handleOutput(pdf, share, "Invoice_${invoiceNo.toString().replaceAll('/', '-')}", context: context);
+  }
+
+  static pw.Widget _buildKhanbazSummaryRow(String label, dynamic amount) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.2))),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(label, style: const pw.TextStyle(fontSize: 10)),
+          pw.Text("Rs ${(double.tryParse(amount?.toString() ?? '0') ?? 0).toStringAsFixed(2)}", style: const pw.TextStyle(fontSize: 10)),
+        ]
+      )
+    );
   }
 }
