@@ -65,6 +65,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         'Thermal 80mm',
         if (InvoiceTemplateConfig.showNajidTemplate) 'Najid Fancy Showroom',
         if (InvoiceTemplateConfig.showKhanbazTemplate) 'Khanbaz',
+        if (InvoiceTemplateConfig.showHassanTemplate) 'Hassan Enterprises',
       ];
       if (!validTemplates.contains(_template)) {
         _template = 'Standard';
@@ -427,6 +428,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                 value: 'Khanbaz',
                 child: Text('Khanbaz Traders (Classic Grid)'),
               ),
+            if (InvoiceTemplateConfig.showHassanTemplate)
+              const DropdownMenuItem(
+                value: 'Hassan Enterprises',
+                child: Text('Hassan Enterprises (Pharma Distributor)'),
+              ),
           ],
           onChanged: (val) => setState(() => _template = val!),
           decoration: const InputDecoration(
@@ -671,6 +677,113 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                     'invoice_footer': _footerCtrl.text,
                     'phone': _phoneCtrl.text,
                     'address': _addressCtrl.text,
+                  },
+                );
+              },
+            ),
+          ),
+        if (_template == 'Hassan Enterprises' && InvoiceTemplateConfig.showHassanTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Hassan Enterprises (Pharma) Template'),
+              onPressed: () {
+                PdfService.generateHassanInvoicePdf(
+                  party: {
+                    'code': '2139',
+                    'name': 'AL-HAFIZ MS',
+                    'phone': '0300-1234567',
+                    'address': 'Near muryali bilal abad',
+                  },
+                  invoice: {
+                    'invoice_no': '6920',
+                    'salesman': '0',
+                    'summary_no': '0',
+                    'gross_amount': 7968.75,
+                    'discount': 2390.63,
+                    'sales_tax': 0.0,
+                    'further_tax': 0.0,
+                    'total': 5578.00,
+                    'advance_tax': 199.22,
+                    'net_total': 5777.00,
+                  },
+                  items: [
+                    {
+                      'quantity': 4,
+                      'product_name': 'PRU-RIM 120ML SYP',
+                      'batch_number': '0',
+                      'bonus': 0,
+                      'price': 246.50,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                    {
+                      'quantity': 1,
+                      'product_name': 'PRU-RIM 120ML SYP',
+                      'batch_number': '324',
+                      'bonus': 0,
+                      'price': 246.50,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                    {
+                      'quantity': 5,
+                      'product_name': 'IROBAT SYP',
+                      'batch_number': '1178',
+                      'bonus': 0,
+                      'price': 246.50,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                    {
+                      'quantity': 5,
+                      'product_name': 'ISOMER SYP',
+                      'batch_number': 'NS-638',
+                      'bonus': 0,
+                      'price': 505.75,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                    {
+                      'quantity': 3,
+                      'product_name': 'CIDONIL 120ML SYP',
+                      'batch_number': 'NB-839',
+                      'bonus': 0,
+                      'price': 212.50,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                    {
+                      'quantity': 5,
+                      'product_name': 'SOMYARA CAP',
+                      'batch_number': '26E057',
+                      'bonus': 0,
+                      'price': 467.50,
+                      'discount_percent': 30.0,
+                      'gst_percent': 0.0,
+                      'further_tax': 0.0,
+                      'company': 'NUTRABIOTIC PHARMA',
+                    },
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                    'owner_name': 'Mrs. Sumrah Mahmood',
                   },
                 );
               },

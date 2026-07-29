@@ -112,11 +112,13 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         );
 
         entry['items'] = items;
+        entry['previous_balance'] = runningBalance;
 
         invoices.add(entry);
         totalInvoiceAmount += amount;
 
         runningBalance += amount;
+        entry['current_balance'] = runningBalance;
       } else {
         payments.add(entry);
         totalPaidAmount += amount;

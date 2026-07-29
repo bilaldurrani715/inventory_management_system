@@ -325,6 +325,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       DropdownMenuItem(value: 'FT', child: Text('Feet')),
                       DropdownMenuItem(value: 'M', child: Text('Meter')),
                       DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                      DropdownMenuItem(value: 'SET', child: Text('Set')),
+                      DropdownMenuItem(value: 'SETS', child: Text('Sets')),
                     ],
                     onChanged: (v) => setStateDialog(() => unit = v!),
                   ),

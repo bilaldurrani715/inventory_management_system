@@ -33,6 +33,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
   double _selectedPartyTotalBusiness = 0.0;
   double _selectedPartyTotalCash = 0.0;
   final _paidAmountCtrl = TextEditingController(text: '0');
+  final _previousAmountCtrl = TextEditingController(text: '0');
+  final _partyNameCtrl = TextEditingController();
+  final _partyPhoneCtrl = TextEditingController();
   List<Map<String, dynamic>> _parties = [];
 
   final List<QuotationItemRow> _items = [];
@@ -40,6 +43,16 @@ class _QuotationScreenState extends State<QuotationScreen> {
   List<Map<String, dynamic>> _dbProducts = [];
   int _businessId = -1;
   final _currency = NumberFormat('#,##0.00');
+  DateTime _selectedDate = DateTime.now();
+
+  @override
+  void dispose() {
+    _paidAmountCtrl.dispose();
+    _previousAmountCtrl.dispose();
+    _partyNameCtrl.dispose();
+    _partyPhoneCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -106,6 +119,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
       _selectedPartyTotalBusiness = summary['total'] ?? 0;
       _selectedPartyTotalCash = summary['cash'] ?? 0;
       _selectedPartyBalance = summary['balance'] ?? 0;
+      _previousAmountCtrl.text = _selectedPartyBalance.abs().toStringAsFixed(2);
     });
   }
 
@@ -121,7 +135,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
       setState(() {
         _selectedPartyId = result['id'];
         _selectedPartyName = result['name'] ?? '';
+        _partyNameCtrl.text = _selectedPartyName;
         _selectedPartyPhone = result['phone'] ?? '';
+        _partyPhoneCtrl.text = _selectedPartyPhone;
         _selectedPartyType = result['type'] ?? 'customer';
       });
       await _updatePartyBalance(result['id']);
@@ -198,7 +214,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 setState(() {
                   _selectedPartyId = id;
                   _selectedPartyName = nameCtrl.text.trim();
+                  _partyNameCtrl.text = _selectedPartyName;
                   _selectedPartyPhone = phoneCtrl.text.trim();
+                  _partyPhoneCtrl.text = _selectedPartyPhone;
                   _selectedPartyBalance = 0.0;
                 });
                 
@@ -214,18 +232,13 @@ class _QuotationScreenState extends State<QuotationScreen> {
   Future<void> _shareWhatsApp() async {
     if (_items.isEmpty) return;
 
-    
-    double previousBalance = 0;
+    double previousBalance = double.tryParse(_previousAmountCtrl.text) ?? 0;
+    double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
     double currentBalance = 0;
-    if (_selectedPartyId != null) {
-      final summary = await PartyDao.partySummaryByItems(_selectedPartyId!);
-      previousBalance = summary['balance'] ?? 0;
-      double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
-      if (_selectedPartyType == 'customer') {
-        currentBalance = previousBalance + _grandTotal - paid;
-      } else {
-        currentBalance = previousBalance - _grandTotal + paid;
-      }
+    if (_selectedPartyType == 'customer') {
+      currentBalance = previousBalance + _grandTotal - paid;
+    } else {
+      currentBalance = previousBalance - _grandTotal + paid;
     }
     final invoiceData = {
 
@@ -233,12 +246,14 @@ class _QuotationScreenState extends State<QuotationScreen> {
       'business_id': _businessId,
       'bill_no': 'Quotation',
       'invoice_no': 'Quotation',
-      'created_at': DateTime.now().toIso8601String(),
-      'display_date': DateTime.now().toIso8601String(),
+      'created_at': _selectedDate.toIso8601String(),
+      'display_date': _selectedDate.toIso8601String(),
+      'payment_date': _selectedDate.toIso8601String(),
+      'date': _selectedDate.toIso8601String(),
       'amount': _grandTotal,
       'total': _grandTotal,
       'grand_total': _grandTotal,
-      'received': double.tryParse(_paidAmountCtrl.text) ?? 0,
+      'received': paid,
       'previous_balance': previousBalance,
       'current_balance': currentBalance,
     };
@@ -249,14 +264,19 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_unit': row.unit,
+        'sale_unit': row.unit,
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
 
     final partyData = {
       'id': _selectedPartyId,
-      'name': _selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName,
-      'phone': _selectedPartyPhone,
+      'name': _partyNameCtrl.text.trim().isEmpty
+          ? (_selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName)
+          : _partyNameCtrl.text.trim(),
+      'phone': _partyPhoneCtrl.text.trim().isEmpty
+          ? _selectedPartyPhone
+          : _partyPhoneCtrl.text.trim(),
     };
 
     await PdfService.generateInvoicePdf(
@@ -269,29 +289,28 @@ class _QuotationScreenState extends State<QuotationScreen> {
   }
 
   Future<void> _generatePdf() async {
-    
-    double previousBalance = 0;
+    double previousBalance = double.tryParse(_previousAmountCtrl.text) ?? 0;
+    double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
     double currentBalance = 0;
-    if (_selectedPartyId != null) {
-      final summary = await PartyDao.partySummaryByItems(_selectedPartyId!);
-      previousBalance = summary['balance'] ?? 0;
-      double paid = double.tryParse(_paidAmountCtrl.text) ?? 0;
-      if (_selectedPartyType == 'customer') {
-        currentBalance = previousBalance + _grandTotal - paid;
-      } else {
-        currentBalance = previousBalance - _grandTotal + paid;
-      }
+    if (_selectedPartyType == 'customer') {
+      currentBalance = previousBalance + _grandTotal - paid;
+    } else {
+      currentBalance = previousBalance - _grandTotal + paid;
     }
     final invoiceData = {
 
       'id': 'Quotation',
+      'business_id': _businessId,
       'bill_no': 'Quotation',
       'invoice_no': 'Quotation',
-      'created_at': DateTime.now().toIso8601String(),
+      'created_at': _selectedDate.toIso8601String(),
+      'display_date': _selectedDate.toIso8601String(),
+      'payment_date': _selectedDate.toIso8601String(),
+      'date': _selectedDate.toIso8601String(),
       'amount': _grandTotal,
       'total': _grandTotal,
       'grand_total': _grandTotal,
-      'received': double.tryParse(_paidAmountCtrl.text) ?? 0,
+      'received': paid,
       'previous_balance': previousBalance,
       'current_balance': currentBalance,
     };
@@ -302,14 +321,19 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_unit': row.unit,
+        'sale_unit': row.unit,
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
 
     final partyData = {
       'id': _selectedPartyId,
-      'name': _selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName,
-      'phone': _selectedPartyPhone,
+      'name': _partyNameCtrl.text.trim().isEmpty
+          ? (_selectedPartyName.isEmpty ? 'Customer' : _selectedPartyName)
+          : _partyNameCtrl.text.trim(),
+      'phone': _partyPhoneCtrl.text.trim().isEmpty
+          ? _selectedPartyPhone
+          : _partyPhoneCtrl.text.trim(),
     };
 
     await PdfService.generateInvoicePdf(
@@ -361,26 +385,85 @@ class _QuotationScreenState extends State<QuotationScreen> {
                         padding: const EdgeInsets.all(16.0),
                         child: Column(
                           children: [
-                            Row(
+                            Column(
                               children: [
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: _pickParty,
-                                    child: InputDecorator(
-                                      decoration: InputDecoration(
-                                        labelText: AppLocalizations.of(context)?.party ?? 'Party (Customer/Supplier)',
-                                        border: const OutlineInputBorder(),
-                                        suffixIcon: const Icon(Icons.search),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _partyNameCtrl,
+                                        decoration: InputDecoration(
+                                          labelText: AppLocalizations.of(context)?.party ?? 'Customer / Supplier Name (Custom or Select)',
+                                          hintText: 'Type temporary name or tap search to select saved...',
+                                          border: const OutlineInputBorder(),
+                                          suffixIcon: IconButton(
+                                            icon: const Icon(Icons.search, color: Colors.blue),
+                                            tooltip: 'Select from Saved List',
+                                            onPressed: _pickParty,
+                                          ),
+                                        ),
+                                        onChanged: (val) {
+                                          setState(() {
+                                            if (_selectedPartyId != null) {
+                                              _selectedPartyId = null;
+                                              _selectedPartyTotalBusiness = 0;
+                                              _selectedPartyTotalCash = 0;
+                                              _selectedPartyBalance = 0;
+                                            }
+                                            _selectedPartyName = val;
+                                          });
+                                        },
                                       ),
-                                      child: Text(_selectedPartyName.isEmpty ? 'Select Party...' : _selectedPartyName),
                                     ),
-                                  ),
+                                    const SizedBox(width: 8),
+                                    IconButton(
+                                      icon: const Icon(Icons.person_add_alt_1, color: Colors.green, size: 30),
+                                      onPressed: _showAddPartyDialog,
+                                      tooltip: 'Save New Party to Database (Permanent)',
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  icon: const Icon(Icons.add_circle, color: Colors.blue, size: 32),
-                                  onPressed: _showAddPartyDialog,
-                                  tooltip: 'Add New Party',
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _partyPhoneCtrl,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Phone Number (Optional for Temporary Quotation)',
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        keyboardType: TextInputType.phone,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () async {
+                                          final d = await showDatePicker(
+                                            context: context,
+                                            initialDate: _selectedDate,
+                                            firstDate: DateTime(2000),
+                                            lastDate: DateTime(2100),
+                                          );
+                                          if (d != null) {
+                                            setState(() => _selectedDate = d);
+                                          }
+                                        },
+                                        child: InputDecorator(
+                                          decoration: InputDecoration(
+                                            labelText: AppLocalizations.of(context)?.date ?? 'Bill / Quotation Date',
+                                            prefixIcon: const Icon(Icons.calendar_today, color: Colors.blue),
+                                            border: const OutlineInputBorder(),
+                                          ),
+                                          child: Text(
+                                            DateFormat('dd MMM yyyy').format(_selectedDate),
+                                            style: const TextStyle(fontSize: 16),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -398,10 +481,32 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                 ),
                               ),
                             const SizedBox(height: 16),
-                            TextField(
-                              controller: _paidAmountCtrl,
-                              decoration: const InputDecoration(labelText: 'Received / Advance Amount', border: OutlineInputBorder()),
-                              keyboardType: TextInputType.number,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _previousAmountCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Previous Amount / Balance',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _paidAmountCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Received / Advance Amount',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -428,13 +533,16 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                             Expanded(
                                               child: TextField(
                                                 controller: row.nameCtrl,
-                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name'),
+                                                decoration: InputDecoration(
+                                                  labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name (Custom or Select)',
+                                                  hintText: 'Type temporary name or search...',
+                                                ),
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
                                             IconButton(
-                                              icon: const Icon(Icons.search),
-                                              tooltip: 'Pick from Database',
+                                              icon: const Icon(Icons.search, color: Colors.blue),
+                                              tooltip: 'Select from Saved Products',
                                               onPressed: () => _pickProduct(row),
                                             ),
                                           ],
@@ -443,6 +551,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                         Row(
                                           children: [
                                             Expanded(
+                                              flex: 2,
                                               child: TextField(
                                                 controller: row.qtyCtrl,
                                                 decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
@@ -453,6 +562,29 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                             ),
                                             const SizedBox(width: 8),
                                             Expanded(
+                                              flex: 2,
+                                              child: DropdownButtonFormField<String>(
+                                                value: row.unit,
+                                                isExpanded: true,
+                                                decoration: const InputDecoration(
+                                                  labelText: 'Unit',
+                                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                                ),
+                                                items: const [
+                                                  DropdownMenuItem(value: 'PCS', child: Text('PCS')),
+                                                  DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                                  DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                                  DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                                  DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                                  DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                                  DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                                ],
+                                                onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              flex: 3,
                                               child: TextField(
                                                 controller: row.priceCtrl,
                                                 decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
@@ -489,27 +621,30 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                   return Row(
                                     children: [
                                       Expanded(
-                                        flex: 3,
+                                        flex: 6,
                                         child: Row(
                                           children: [
                                             Expanded(
                                               child: TextField(
                                                 controller: row.nameCtrl,
-                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name'),
+                                                decoration: InputDecoration(
+                                                  labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name (Custom or Select)',
+                                                  hintText: 'Type temporary name or search...',
+                                                ),
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
                                             IconButton(
-                                              icon: const Icon(Icons.search),
-                                              tooltip: 'Pick from Database',
+                                              icon: const Icon(Icons.search, color: Colors.blue),
+                                              tooltip: 'Select from Saved Products',
                                               onPressed: () => _pickProduct(row),
                                             ),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 16),
+                                      const SizedBox(width: 8),
                                       Expanded(
-                                        flex: 1,
+                                        flex: 2,
                                         child: TextField(
                                           controller: row.qtyCtrl,
                                           decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
@@ -518,9 +653,31 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           onChanged: (_) => _calculateTotals(),
                                         ),
                                       ),
-                                      const SizedBox(width: 16),
+                                      const SizedBox(width: 8),
                                       Expanded(
-                                        flex: 2,
+                                        flex: 3,
+                                        child: DropdownButtonFormField<String>(
+                                          value: row.unit,
+                                          isExpanded: true,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Unit',
+                                            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                          ),
+                                          items: const [
+                                            DropdownMenuItem(value: 'PCS', child: Text('PCS')),
+                                            DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                            DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                            DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                            DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                            DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                            DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                          ],
+                                          onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        flex: 4,
                                         child: TextField(
                                           controller: row.priceCtrl,
                                           decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
@@ -529,9 +686,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           onChanged: (_) => _calculateTotals(),
                                         ),
                                       ),
-                                      const SizedBox(width: 16),
+                                      const SizedBox(width: 8),
                                       Expanded(
-                                        flex: 2,
+                                        flex: 4,
                                         child: FittedBox(
                                           alignment: Alignment.centerLeft,
                                           fit: BoxFit.scaleDown,

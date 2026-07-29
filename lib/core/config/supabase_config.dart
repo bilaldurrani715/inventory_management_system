@@ -6,6 +6,7 @@ enum SupabaseEnvironment {
   defaultEnv,
   najidEnv,
   greenfieldEnv,
+  masterAutosBannuEnv,
 }
 
 class SupabaseConfig {
@@ -28,6 +29,12 @@ class SupabaseConfig {
   static const String _greenfieldUrl = 'https://lysycnaotwyofktluorn.supabase.co';
   static const String _greenfieldAnonKey = 'sb_publishable_GjrnDn7txBla-zFrWDFvsA_ewxxibgG';
 
+  // ================= MASTER AUTOS BANNU ENV =================
+  static const String _masterAutosBannuUrl =
+      'https://joqnmdqevqwbzhdokppk.supabase.co';
+  static const String _masterAutosBannuAnonKey =
+      'sb_publishable__X7BLlCyeDtvzRviCelTYA_VAKBqC3-';
+
   static String get url {
     switch (currentEnv) {
       case SupabaseEnvironment.defaultEnv:
@@ -36,6 +43,8 @@ class SupabaseConfig {
         return _nijadUrl;
       case SupabaseEnvironment.greenfieldEnv:
         return _greenfieldUrl;
+      case SupabaseEnvironment.masterAutosBannuEnv:
+        return _masterAutosBannuUrl;
     }
   }
 
@@ -47,6 +56,8 @@ class SupabaseConfig {
         return _nijadAnonKey;
       case SupabaseEnvironment.greenfieldEnv:
         return _greenfieldAnonKey;
+      case SupabaseEnvironment.masterAutosBannuEnv:
+        return _masterAutosBannuAnonKey;
     }
   }
 
@@ -59,3 +70,4 @@ class SupabaseConfig {
     }
   }
 }
+

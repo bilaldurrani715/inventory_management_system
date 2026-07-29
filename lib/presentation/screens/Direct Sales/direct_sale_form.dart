@@ -209,6 +209,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                     DropdownMenuItem(value: 'PCS', child: Text('Piece')),
                     DropdownMenuItem(value: 'KG', child: Text('KG')),
                     DropdownMenuItem(value: 'M', child: Text('Meter')),
+                    DropdownMenuItem(value: 'SET', child: Text('Set')),
+                    DropdownMenuItem(value: 'SETS', child: Text('Sets')),
                   ],
                   onChanged: (v) => setDialog(() => unit = v!),
                   decoration: const InputDecoration(labelText: 'Unit'),
