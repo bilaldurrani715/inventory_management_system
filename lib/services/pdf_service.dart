@@ -1039,14 +1039,14 @@ class PdfService {
     );
     final englishTtf = pw.Font.ttf(englishFontData);
 
-    final date = DateFormat('dd MMM yyyy hh:mm a').format(
+    final date = DateFormat('dd MMM yyyy').format(
       DateTime.parse(
         invoice['payment_date'] ?? invoice['display_date'] ?? invoice['created_at'] ?? DateTime.now().toIso8601String(),
       ),
     );
 
-    final businessId = invoice['business_id'] ?? await UserDao.getActiveBusinessId();
-    final business = await BusinessDao.getById(businessId);
+    // final businessId = invoice['business_id'] ?? await UserDao.getActiveBusinessId();
+    // final business = await BusinessDao.getById(businessId);
     final businessName = 'Najid Fancy Showroom ';
     // business?['name'] ??
         pdf.addPage(
@@ -1062,63 +1062,38 @@ class PdfService {
         footer: (context) {
           return pw.Column(
             mainAxisSize: pw.MainAxisSize.min,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.SizedBox(height: 32),
+              pw.SizedBox(height: 24),
+              pw.Text(
+                "Address shop 1: Regal cinema chok Bannu city",
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+              pw.SizedBox(height: 4),
               pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        "Address shop 1: Regal cinema chok Bannu city",
-                        style: const pw.TextStyle(fontSize: 10),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Row(
-                        children: [
-                          pw.Text(
-                            "Proprietor:  Zuhaib zaman: 0332-2424471",
-                            style: const pw.TextStyle(fontSize: 10),
-                          ),
-                          pw.SizedBox(width: 4),
-                          pw.SvgImage(svg: _whatsappSvg, height: 10, width: 10),
-                        ],
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "Bahmal mama: 0332-9605147",
-                        style: const pw.TextStyle(fontSize: 10),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "Shop No 2. Nezam bazar nazd New CNG Pump Buzakhel",
-                        style: const pw.TextStyle(fontSize: 10),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "Farahzad:  0332-9784843",
-                        style: const pw.TextStyle(fontSize: 10),
-                      ),
-                    ],
+                  pw.Text(
+                    "Proprietor:  Zuhaib zaman: 0332-2424471",
+                    style: const pw.TextStyle(fontSize: 10),
                   ),
-                  pw.Row(
-                    children: [
-                      pw.Text(
-                        "Sig:",
-                        textDirection: pw.TextDirection.ltr,
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                      pw.SizedBox(width: 8),
-                      pw.Container(
-                        width: 150,
-                        height: 1,
-                        color: PdfColors.black,
-                      ),
-                    ],
-                  ),
+                  pw.SizedBox(width: 4),
+                  pw.SvgImage(svg: _whatsappSvg, height: 10, width: 10),
                 ],
+              ),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                "Bahmal mama: 0332-9605147",
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                "Shop No 2. Nezam bazar nazd New CNG Pump Buzakhel",
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                "Farahzad:  0332-9784843",
+                style: const pw.TextStyle(fontSize: 10),
               ),
             ],
           );
@@ -1299,28 +1274,28 @@ class PdfService {
                     pw.TableRow(
                       children: [
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(6),
+                          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                           child: pw.Text(
                             item['quantity'].toString(),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(6),
+                          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                           child: pw.Text(
                             item['product_name'].toString(),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(6),
+                          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                           child: pw.Text(
                             item['price'].toString(),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(6),
+                          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                           child: pw.Text(
                             ((item['quantity'] as num) * (item['price'] as num)).toStringAsFixed(2),
                             textAlign: pw.TextAlign.center,
@@ -1328,13 +1303,13 @@ class PdfService {
                         ),
                       ],
                     ),
-                  for (var i = 0; i < (8 - items.length).clamp(0, 8); i++)
+                  for (var i = 0; i < (13 - items.length).clamp(0, 13); i++)
                     pw.TableRow(
                       children: [
-                        pw.Container(height: 18),
-                        pw.Container(height: 18),
-                        pw.Container(height: 18),
-                        pw.Container(height: 18),
+                        pw.Container(height: 25),
+                        pw.Container(height: 25),
+                        pw.Container(height: 25),
+                        pw.Container(height: 25),
                       ],
                     ),
                   // Total Section

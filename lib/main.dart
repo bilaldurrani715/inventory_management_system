@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/theme/app_theme.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:window_manager/window_manager.dart';
@@ -74,6 +76,19 @@ void main() async {
       ),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
+
+    // Configure system UI overlays for mobile so status bar and navigation bar icons remain visible
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+    );
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.edgeToEdge,
+    );
   }
 
   // ☁️ INITIALIZE SUPABASE
@@ -105,11 +120,25 @@ class InventoryApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Inventory Management System',
       theme: AppTheme.lightTheme,
+      color: AppColors.primary,
       locale: localeProvider.locale,
       builder: (context, child) {
+        Widget content = child!;
+        if (Platform.isAndroid || Platform.isIOS) {
+          content = ColoredBox(
+            color: AppColors.background,
+            child: SafeArea(
+              top: true,
+              bottom: true,
+              left: true,
+              right: true,
+              child: content,
+            ),
+          );
+        }
         return Directionality(
           textDirection: TextDirection.ltr,
-          child: child!,
+          child: content,
         );
       },
       localizationsDelegates: const [
