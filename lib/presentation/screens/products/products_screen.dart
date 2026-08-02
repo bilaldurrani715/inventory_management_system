@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -141,8 +142,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextFormField(controller: nameCtrl, decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
-                  const SizedBox(height: 12),
-                  TextFormField(controller: unitCtrl, decoration: InputDecoration(labelText: loc?.unit ?? 'Unit', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
+                  if (InvoiceTemplateConfig.showProductUnit) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(controller: unitCtrl, decoration: InputDecoration(labelText: loc?.unit ?? 'Unit', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
+                  ],
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: priceCtrl, 
@@ -256,21 +259,23 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name'),
                     validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null,
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: unit,
-                    decoration: InputDecoration(labelText: loc?.unit ?? 'Unit'),
-                    items: const [
-                      DropdownMenuItem(value: 'KG', child: Text('KG')),
-                      DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                      DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                      DropdownMenuItem(value: 'M', child: Text('Meter')),
-                      DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                      DropdownMenuItem(value: 'SET', child: Text('Set')),
-                      DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                    ],
-                    onChanged: (v) => setStateDialog(() => unit = v!),
-                  ),
+                  if (InvoiceTemplateConfig.showProductUnit) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: unit,
+                      decoration: InputDecoration(labelText: loc?.unit ?? 'Unit'),
+                      items: const [
+                        DropdownMenuItem(value: 'KG', child: Text('KG')),
+                        DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                        DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                        DropdownMenuItem(value: 'M', child: Text('Meter')),
+                        DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                        DropdownMenuItem(value: 'SET', child: Text('Set')),
+                        DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                      ],
+                      onChanged: (v) => setStateDialog(() => unit = v!),
+                    ),
+                  ],
 
                   const SizedBox(height: 12),
                   TextFormField(
@@ -412,8 +417,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${loc?.unit ?? 'Unit'}: ${p['unit']}', style: const TextStyle(fontSize: 16)),
-                const SizedBox(height: 8),
+                if (InvoiceTemplateConfig.showProductUnit) ...[
+                  Text('${loc?.unit ?? 'Unit'}: ${p['unit']}', style: const TextStyle(fontSize: 16)),
+                  const SizedBox(height: 8),
+                ],
                 Text('${loc?.salePrice ?? 'Sale Price'}: Rs ${p['sale_price']}', style: const TextStyle(fontSize: 16)),
                 const SizedBox(height: 8),
                 Text('${loc?.buyPrice ?? 'Buy Price'}: Rs ${p['cost_price']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red)),
@@ -773,7 +780,9 @@ class _ProductsListOrTable extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}',
+                        InvoiceTemplateConfig.showProductUnit
+                            ? '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}'
+                            : '${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}',
                         style: TextStyle(
                           color: AppColors.textLight,
                           fontSize: 13,
@@ -826,7 +835,8 @@ class _ProductsListOrTable extends StatelessWidget {
       child: AppPaginatedTable<Map<String, dynamic>>(
         columns: [
           DataColumn(label: Text(loc?.productUpper ?? 'PRODUCT')),
-          DataColumn(label: Text(loc?.unitUpper ?? 'UNIT')),
+          if (InvoiceTemplateConfig.showProductUnit)
+            DataColumn(label: Text(loc?.unitUpper ?? 'UNIT')),
           DataColumn(label: Text(loc?.unitPriceUpper ?? 'UNIT PRICE')),
           DataColumn(label: Text(loc?.stockUpper ?? 'STOCK')),
           DataColumn(label: Text(loc?.statusUpper ?? 'STATUS')),
@@ -865,7 +875,8 @@ class _ProductsListOrTable extends StatelessWidget {
                   ],
                 ),
               ),
-              DataCell(Text(p['unit'])),
+              if (InvoiceTemplateConfig.showProductUnit)
+                DataCell(Text(p['unit'])),
               DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
               DataCell(Text(stock.toStringAsFixed(2))),
               DataCell(_StatusBadge(text: statusText, color: statusColor)),

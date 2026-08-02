@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
+import 'package:inventory_management_system/services/pdf_service.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -161,18 +162,45 @@ class _PartyListScreenState extends State<PartyListScreen>
             children: [
               Column(
                 children: [
-                  AppTextField(
-                    controller: _customerSearchCtrl,
-                    label: loc?.searchCustomer ?? 'Search Customer',
-                    onChanged: _searchCustomers,
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () {
-                        _customerSearchCtrl.clear();
-                        _searchCustomers('');
-                      },
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppTextField(
+                          controller: _customerSearchCtrl,
+                          label: loc?.searchCustomer ?? 'Search Customer',
+                          onChanged: _searchCustomers,
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _customerSearchCtrl.clear();
+                              _searchCustomers('');
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                        ),
+                        icon: const Icon(Icons.print, size: 20),
+                        label: Text(
+                          isMobile ? 'Recovery PDF' : 'Print Recovery Sheet',
+                        ),
+                        onPressed: () async {
+                          await PdfService.generateCustomerRecoverySheet(
+                            context: context,
+                            customers: customers,
+                          );
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   Expanded(

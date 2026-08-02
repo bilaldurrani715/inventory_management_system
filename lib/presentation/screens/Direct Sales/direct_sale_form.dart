@@ -5,6 +5,7 @@ import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 
 class DirectSalesForm extends StatefulWidget {
   /// null = ADD, not null = EDIT
@@ -202,19 +203,21 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Required' : null,
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: unit,
-                  items: const [
-                    DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                    DropdownMenuItem(value: 'KG', child: Text('KG')),
-                    DropdownMenuItem(value: 'M', child: Text('Meter')),
-                    DropdownMenuItem(value: 'SET', child: Text('Set')),
-                    DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                  ],
-                  onChanged: (v) => setDialog(() => unit = v!),
-                  decoration: const InputDecoration(labelText: 'Unit'),
-                ),
+                if (InvoiceTemplateConfig.showProductUnit) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: unit,
+                    items: const [
+                      DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                      DropdownMenuItem(value: 'KG', child: Text('KG')),
+                      DropdownMenuItem(value: 'M', child: Text('Meter')),
+                      DropdownMenuItem(value: 'SET', child: Text('Set')),
+                      DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                    ],
+                    onChanged: (v) => setDialog(() => unit = v!),
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: priceCtrl,

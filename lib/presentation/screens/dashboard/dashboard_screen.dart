@@ -440,7 +440,7 @@ class _Header extends StatelessWidget {
 
 /* ========================= STATS GRID ========================= */
 
-class _StatsGrid extends StatelessWidget {
+class _StatsGrid extends StatefulWidget {
   final int totalProducts;
   final double receivable;
   final double payable;
@@ -462,9 +462,27 @@ class _StatsGrid extends StatelessWidget {
   });
 
   @override
+  State<_StatsGrid> createState() => _StatsGridState();
+}
+
+class _StatsGridState extends State<_StatsGrid> {
+  bool _showProfit = false;
+
+  Future<void> _toggleProfitVisibility() async {
+    if (_showProfit) {
+      setState(() => _showProfit = false);
+    } else {
+      final ok = await AppSecretPasswordDialog.confirm(context);
+      if (ok && mounted) {
+        setState(() => _showProfit = true);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    if (isMobile) {
+    if (widget.isMobile) {
       return GridView.count(
         crossAxisCount: 2,
         shrinkWrap: true,
@@ -476,46 +494,44 @@ class _StatsGrid extends StatelessWidget {
           _card(
             context,
             loc?.totalProducts ?? 'Total Products',
-            '$totalProducts',
+            '${widget.totalProducts}',
             Icons.inventory_2,
             AppColors.primary,
           ),
           _card(
             context,
             loc?.receivable ?? 'Receivable',
-            'Rs ${_currency.format(receivable)}',
+            'Rs ${_currency.format(widget.receivable)}',
             Icons.arrow_downward,
             AppColors.success,
           ),
           _card(
             context,
             loc?.payable ?? 'Payable',
-            'Rs ${_currency.format(payable)}',
+            'Rs ${_currency.format(widget.payable)}',
             Icons.arrow_upward,
             Theme.of(context).colorScheme.error,
           ),
           _card(
             context,
             loc?.stockValue ?? 'Stock Value',
-            'Rs ${_currency.format(stockValue)}',
+            'Rs ${_currency.format(widget.stockValue)}',
             Icons.store,
             AppColors.textDark,
           ),
-          _card(
+          _profitCard(
             context,
             loc?.grossProfit ?? 'Gross Profit',
-            'Rs ${_currency.format(grossProfit.abs())}',
-            grossProfit >= 0 ? Icons.trending_up : Icons.trending_down,
-            grossProfit >= 0
+            widget.grossProfit,
+            widget.grossProfit >= 0
                 ? AppColors.success
                 : Theme.of(context).colorScheme.error,
           ),
-          _card(
+          _profitCard(
             context,
             loc?.netProfit ?? 'Net Profit',
-            'Rs ${_currency.format(netProfit.abs())}',
-            netProfit >= 0 ? Icons.trending_up : Icons.trending_down,
-            netProfit >= 0
+            widget.netProfit,
+            widget.netProfit >= 0
                 ? AppColors.success
                 : Theme.of(context).colorScheme.error,
           ),
@@ -536,46 +552,44 @@ class _StatsGrid extends StatelessWidget {
         _card(
           context,
           loc?.totalProducts ?? 'Total Products',
-          '$totalProducts',
+          '${widget.totalProducts}',
           Icons.inventory_2,
           AppColors.primary,
         ),
         _card(
           context,
           loc?.receivable ?? 'Receivable',
-          'Rs ${_currency.format(receivable)}',
+          'Rs ${_currency.format(widget.receivable)}',
           Icons.arrow_downward,
           AppColors.success,
         ),
         _card(
           context,
           loc?.payable ?? 'Payable',
-          'Rs ${_currency.format(payable)}',
+          'Rs ${_currency.format(widget.payable)}',
           Icons.arrow_upward,
           Theme.of(context).colorScheme.error,
         ),
         _card(
           context,
           loc?.stockValue ?? 'Stock Value',
-          'Rs ${_currency.format(stockValue)}',
+          'Rs ${_currency.format(widget.stockValue)}',
           Icons.store,
           AppColors.textDark,
         ),
-        _card(
+        _profitCard(
           context,
           loc?.grossProfit ?? 'Gross Profit',
-          'Rs ${_currency.format(grossProfit.abs())}',
-          grossProfit >= 0 ? Icons.trending_up : Icons.trending_down,
-          grossProfit >= 0
+          widget.grossProfit,
+          widget.grossProfit >= 0
               ? AppColors.success
               : Theme.of(context).colorScheme.error,
         ),
-        _card(
+        _profitCard(
           context,
           loc?.netProfit ?? 'Net Profit',
-          'Rs ${_currency.format(netProfit.abs())}',
-          netProfit >= 0 ? Icons.trending_up : Icons.trending_down,
-          netProfit >= 0
+          widget.netProfit,
+          widget.netProfit >= 0
               ? AppColors.success
               : Theme.of(context).colorScheme.error,
         ),
@@ -623,6 +637,69 @@ class _StatsGrid extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _profitCard(
+    BuildContext context,
+    String title,
+    double value,
+    Color accentColor,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final displayValue = _showProfit
+        ? 'Rs ${_currency.format(value.abs())}'
+        : 'Rs ****';
+    final icon = _showProfit ? Icons.visibility : Icons.visibility_off;
+
+    return AppCard(
+      padding: const EdgeInsets.all(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _toggleProfitVisibility,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textLight,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: Icon(
+                    icon,
+                    color: accentColor,
+                    size: 20,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: _toggleProfitVisibility,
+                  tooltip: _showProfit
+                      ? 'Hide Profit'
+                      : 'Show Profit (Secret Password required)',
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              displayValue,
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: accentColor,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

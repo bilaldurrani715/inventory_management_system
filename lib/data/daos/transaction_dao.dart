@@ -14,6 +14,7 @@ class TransactionDao {
     required String type,
     required double total,
     String? billNo,
+    String? salesman,
     String saleMode = 'DIRECT',
     String saleStatus = 'COMPLETED',
     DateTime? transactionDate,
@@ -26,6 +27,7 @@ class TransactionDao {
       'type': type,
       'total': total,
       'bill_no': billNo,
+      'salesman': salesman,
       'sale_mode': saleMode,
       'sale_status': saleStatus,
       'transaction_date': transactionDate?.toIso8601String(),
@@ -84,6 +86,7 @@ class TransactionDao {
       bill_no,
       type,
       total,
+      salesman,
       COALESCE(transaction_date, created_at) as created_at
     FROM transactions
     WHERE $where AND is_deleted = 0
@@ -157,6 +160,7 @@ class TransactionDao {
       t.bill_no,
       t.type,
       t.total,
+      t.salesman,
       COALESCE(t.transaction_date, pd.payment_date, t.created_at) as created_at,
       'transaction' as entry_type
     FROM transactions t
@@ -241,6 +245,7 @@ WHERE t.party_id = ?
       t.type,
       t.total,
       t.bill_no,
+      t.salesman,
       COALESCE(t.transaction_date, t.created_at) as created_at,
       t.sale_mode,
       t.sale_status,
@@ -862,6 +867,7 @@ WHERE t.party_id = ?
     required int transactionId,
     int? partyId,
     String? billNo,
+    String? salesman,
     required double total,
     DateTime? transactionDate,
   }) async {
@@ -872,6 +878,7 @@ WHERE t.party_id = ?
       {
         'party_id': partyId,
         'bill_no': billNo,
+        'salesman': salesman,
         'total': total,
         'transaction_date': transactionDate?.toIso8601String(),
       },

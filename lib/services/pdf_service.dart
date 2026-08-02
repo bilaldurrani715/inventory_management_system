@@ -9,6 +9,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
 
 // NOTE: To show or hide custom templates ('Najid Fancy Showroom' and 'Khanbaz Traders'),
 // edit lib/core/config/invoice_template_config.dart
@@ -1597,8 +1598,24 @@ class PdfService {
     final businessAddress = business?['address'] ?? 'Miranshah Road Near Brage Petrol Pump';
     final businessPhone = business?['phone'] ?? '03340560088';
     final invoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
-    // 'salesman' might not exist in invoice directly unless passed, default to User or empty.
-    final salesman = invoice['salesman'] ?? 'Faheem k'; // Or fetch from User.
+    String salesmanVal = invoice['salesman']?.toString().trim() ?? '';
+    if (salesmanVal.isEmpty) {
+      final txId = invoice['id'] ?? invoice['transaction_id'];
+      if (txId != null && txId is int) {
+        final db = await DatabaseHelper.instance.database;
+        final res = await db.query(
+          'transactions',
+          columns: ['salesman'],
+          where: 'id = ?',
+          whereArgs: [txId],
+          limit: 1,
+        );
+        if (res.isNotEmpty) {
+          salesmanVal = res.first['salesman']?.toString().trim() ?? '';
+        }
+      }
+    }
+    final salesman = salesmanVal.isNotEmpty ? salesmanVal : '-';
 
     final partyName = party['name'] ?? '';
     final partyPhone = party['phone'] ?? '';
@@ -1608,176 +1625,6 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         theme: pw.ThemeData.withFont(base: font, bold: boldFont),
-        footer: (pw.Context context) {
-          if (context.pageNumber != context.pagesCount) {
-            return pw.SizedBox.shrink();
-          }
-          return pw.Column(
-            mainAxisSize: pw.MainAxisSize.min,
-            children: [
-              // Detachable Cut-Line Separator
-              pw.Row(
-                children: [
-                  pw.Expanded(
-                    child: pw.Divider(
-                      borderStyle: pw.BorderStyle.dashed,
-                      thickness: 1,
-                      color: PdfColors.grey600,
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(horizontal: 8),
-                    child: pw.Text(
-                      "CUT HERE FOR RECEIPT / BILL VERIFICATION",
-                      style: pw.TextStyle(
-                        fontSize: 8,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.grey600,
-                      ),
-                    ),
-                  ),
-                  pw.Expanded(
-                    child: pw.Divider(
-                      borderStyle: pw.BorderStyle.dashed,
-                      thickness: 1,
-                      color: PdfColors.grey600,
-                    ),
-                  ),
-                ],
-              ),
-
-              pw.SizedBox(height: 12),
-
-              // Detachable Receipt & Bill Verification Section
-              pw.Container(
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(width: 0.5, color: PdfColors.black),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    // Receipt Header
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      decoration: const pw.BoxDecoration(
-                        color: PdfColors.grey200,
-                        border: pw.Border(
-                          bottom: pw.BorderSide(width: 0.5),
-                        ),
-                      ),
-                      child: pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        children: [
-                          pw.Text(
-                            "RECEIPT & BILL VERIFICATION",
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                              fontSize: 10,
-                            ),
-                          ),
-                          pw.Text(
-                            "Invoice No: $invoiceNo   |   Date: $date",
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                              fontSize: 9,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Acknowledgment Statement
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.fromLTRB(8, 8, 8, 12),
-                      child: pw.Text(
-                        "I / We acknowledge receipt of the above-mentioned items in good condition and confirm that the bill amount is correct.",
-                        style: const pw.TextStyle(
-                          fontSize: 9,
-                          color: PdfColors.grey800,
-                        ),
-                      ),
-                    ),
-
-                    // Signature Lines Row
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.fromLTRB(16, 24, 16, 12),
-                      child: pw.Row(
-                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: pw.CrossAxisAlignment.end,
-                        children: [
-                          // Customer / Supplier Signature
-                          pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.center,
-                            children: [
-                              pw.Container(
-                                width: 170,
-                                decoration: const pw.BoxDecoration(
-                                  border: pw.Border(
-                                    top: pw.BorderSide(width: 0.5),
-                                  ),
-                                ),
-                              ),
-                              pw.SizedBox(height: 4),
-                              pw.Text(
-                                partyName.isNotEmpty
-                                    ? partyName.toUpperCase()
-                                    : "CUSTOMER / SUPPLIER",
-                                style: pw.TextStyle(
-                                  fontWeight: pw.FontWeight.bold,
-                                  fontSize: 9,
-                                ),
-                              ),
-                              pw.Text(
-                                "Customer / Supplier Signature (Bill Verified)",
-                                style: const pw.TextStyle(
-                                  fontSize: 8,
-                                  color: PdfColors.grey600,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          // Authorized Signature
-                          pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.center,
-                            children: [
-                              pw.Container(
-                                width: 170,
-                                decoration: const pw.BoxDecoration(
-                                  border: pw.Border(
-                                    top: pw.BorderSide(width: 0.5),
-                                  ),
-                                ),
-                              ),
-                              pw.SizedBox(height: 4),
-                              pw.Text(
-                                "AUTHORIZED SIGNATURE",
-                                style: pw.TextStyle(
-                                  fontWeight: pw.FontWeight.bold,
-                                  fontSize: 9,
-                                ),
-                              ),
-                              pw.Text(
-                                "For $businessName",
-                                style: const pw.TextStyle(
-                                  fontSize: 8,
-                                  color: PdfColors.grey600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
         build: (pw.Context ctx) {
           final khanbazColumnWidths = <int, pw.TableColumnWidth>{
             0: const pw.FlexColumnWidth(1),
@@ -1813,19 +1660,33 @@ class PdfService {
                           pw.Expanded(
                             child: pw.Container(
                               padding: const pw.EdgeInsets.all(4),
-                              decoration: const pw.BoxDecoration(border: pw.Border(right: pw.BorderSide(), bottom: pw.BorderSide())),
+                              decoration: pw.BoxDecoration(
+                                border: pw.Border(
+                                  right: const pw.BorderSide(),
+                                  bottom: InvoiceTemplateConfig.showSalesmanInInvoice
+                                      ? const pw.BorderSide()
+                                      : pw.BorderSide.none,
+                                ),
+                              ),
                               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text("Invoice No.", style: const pw.TextStyle(fontSize: 9)), pw.Text(invoiceNo.toString(), style: const pw.TextStyle(fontSize: 11))])
                             )
                           ),
                           pw.Expanded(
                             child: pw.Container(
                               padding: const pw.EdgeInsets.all(4),
-                              decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide())),
+                              decoration: pw.BoxDecoration(
+                                border: pw.Border(
+                                  bottom: InvoiceTemplateConfig.showSalesmanInInvoice
+                                      ? const pw.BorderSide()
+                                      : pw.BorderSide.none,
+                                ),
+                              ),
                               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text("Date", style: const pw.TextStyle(fontSize: 9)), pw.Text(date, style: const pw.TextStyle(fontSize: 11))])
                             )
                           ),
                         ]
                       ),
+                      if (InvoiceTemplateConfig.showSalesmanInInvoice)
                       pw.Row(
                         children: [
                           pw.Expanded(
@@ -1941,17 +1802,52 @@ class PdfService {
                           width: double.infinity,
                           child: pw.Text("Amounts", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
                         ),
-                        if (invoice.containsKey('previous_balance'))
+                        if (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+                            invoice.containsKey('previous_balance') &&
+                            invoice['previous_balance'] != null)
                           _buildKhanbazSummaryRow("Previous Balance", invoice['previous_balance']),
-                        _buildKhanbazSummaryRow("Sub Total", invoice['total']),
-                        _buildKhanbazSummaryRow("Total", invoice['total']),
+                        if (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+                            invoice.containsKey('previous_balance') &&
+                            invoice['previous_balance'] != null)
+                          _buildKhanbazSummaryRow("Sub Total", invoice['total']),
+                        _buildKhanbazSummaryRow(
+                          "Total",
+                          (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+                                  invoice.containsKey('previous_balance') &&
+                                  invoice['previous_balance'] != null)
+                              ? ((double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0) +
+                                  (double.tryParse(invoice['total']?.toString() ?? '0') ?? 0))
+                              : invoice['total'],
+                        ),
                         _buildKhanbazSummaryRow("Received", invoice['received'] ?? 0),
-                        _buildKhanbazSummaryRow("Balance", invoice.containsKey('current_balance') ? invoice['current_balance'] : ((double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) - (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0))),
+                        _buildKhanbazSummaryRow(
+                          "Balance",
+                          (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+                                  invoice.containsKey('previous_balance') &&
+                                  invoice['previous_balance'] != null)
+                              ? (invoice.containsKey('current_balance')
+                                  ? invoice['current_balance']
+                                  : ((double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0) +
+                                      (double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) -
+                                      (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0)))
+                              : ((double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) -
+                                  (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0)),
+                        ),
                       ]
                     )
                   )
                 )
               ]
+            ),
+
+            pw.SizedBox(height: 20),
+
+            // 🔥 Detachable Cut-Line Separator & Receipt placed directly after the balance
+            _buildKhanbazReceiptBlock(
+              invoiceNo: invoiceNo.toString(),
+              date: date,
+              partyName: partyName,
+              businessName: businessName,
             ),
           ];
         }
@@ -1972,6 +1868,179 @@ class PdfService {
           pw.Text("Rs ${(double.tryParse(amount?.toString() ?? '0') ?? 0).toStringAsFixed(2)}", style: const pw.TextStyle(fontSize: 10)),
         ]
       )
+    );
+  }
+
+  static pw.Widget _buildKhanbazReceiptBlock({
+    required String invoiceNo,
+    required String date,
+    required String partyName,
+    required String businessName,
+  }) {
+    return pw.Column(
+      mainAxisSize: pw.MainAxisSize.min,
+      children: [
+        // Detachable Cut-Line Separator
+        pw.Row(
+          children: [
+            pw.Expanded(
+              child: pw.Divider(
+                borderStyle: pw.BorderStyle.dashed,
+                thickness: 1,
+                color: PdfColors.grey600,
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 8),
+              child: pw.Text(
+                "CUT HERE FOR RECEIPT / BILL VERIFICATION",
+                style: pw.TextStyle(
+                  fontSize: 8,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            ),
+            pw.Expanded(
+              child: pw.Divider(
+                borderStyle: pw.BorderStyle.dashed,
+                thickness: 1,
+                color: PdfColors.grey600,
+              ),
+            ),
+          ],
+        ),
+
+        pw.SizedBox(height: 12),
+
+        // Detachable Receipt & Bill Verification Section
+        pw.Container(
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(width: 0.5, color: PdfColors.black),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              // Receipt Header
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                decoration: const pw.BoxDecoration(
+                  color: PdfColors.grey200,
+                  border: pw.Border(
+                    bottom: pw.BorderSide(width: 0.5),
+                  ),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      "RECEIPT & BILL VERIFICATION",
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                    pw.Text(
+                      "Invoice No: $invoiceNo   |   Date: $date",
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Acknowledgment Statement
+              pw.Padding(
+                padding: const pw.EdgeInsets.fromLTRB(8, 8, 8, 12),
+                child: pw.Text(
+                  "I / We acknowledge receipt of the above-mentioned items in good condition and confirm that the bill amount is correct.",
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey800,
+                  ),
+                ),
+              ),
+
+              // Signature Lines Row
+              pw.Padding(
+                padding: const pw.EdgeInsets.fromLTRB(16, 24, 16, 12),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    // Customer / Supplier Signature
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Container(
+                          width: 170,
+                          decoration: const pw.BoxDecoration(
+                            border: pw.Border(
+                              top: pw.BorderSide(width: 0.5),
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          partyName.isNotEmpty
+                              ? partyName.toUpperCase()
+                              : "CUSTOMER / SUPPLIER",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 9,
+                          ),
+                        ),
+                        pw.Text(
+                          "Customer / Supplier Signature (Bill Verified)",
+                          style: const pw.TextStyle(
+                            fontSize: 8,
+                            color: PdfColors.grey600,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Authorized Signature
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Container(
+                          width: 170,
+                          decoration: const pw.BoxDecoration(
+                            border: pw.Border(
+                              top: pw.BorderSide(width: 0.5),
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          "AUTHORIZED SIGNATURE",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 9,
+                          ),
+                        ),
+                        pw.Text(
+                          "For $businessName",
+                          style: const pw.TextStyle(
+                            fontSize: 8,
+                            color: PdfColors.grey600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -2666,6 +2735,224 @@ class PdfService {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /* ========================= CUSTOMER RECOVERY SHEET PDF ========================= */
+  static Future<void> generateCustomerRecoverySheet({
+    BuildContext? context,
+    required List<Map<String, dynamic>> customers,
+    bool share = false,
+  }) async {
+    final pdf = pw.Document();
+
+    // 1. Get business info
+    final activeBusinessId = await UserDao.getActiveBusinessId();
+    final settings = await BusinessSettingsDao.getSettings(activeBusinessId);
+    final business = await BusinessDao.getById(activeBusinessId);
+    final businessName =
+        settings?['name'] ?? business?['name'] ?? 'AL HAQ TRADERS';
+    final businessPhone = settings?['phone'] ?? '';
+    final businessAddress = settings?['address'] ?? '';
+
+    // 2. Filter customers with pending balance > 0
+    final recoveryList = customers.where((c) {
+      final total = (c['total_amount'] as num?)?.toDouble() ?? 0.0;
+      final settled = (c['settled_amount'] as num?)?.toDouble() ?? 0.0;
+      final pending = total - settled;
+      return pending > 0;
+    }).toList();
+
+    double grandTotalPending = 0.0;
+    for (final c in recoveryList) {
+      final total = (c['total_amount'] as num?)?.toDouble() ?? 0.0;
+      final settled = (c['settled_amount'] as num?)?.toDouble() ?? 0.0;
+      grandTotalPending += (total - settled);
+    }
+
+    final nowStr = DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // HEADER
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      businessName,
+                      style: pw.TextStyle(
+                        fontSize: 20,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    if (businessAddress.isNotEmpty)
+                      pw.Text(
+                        businessAddress,
+                        style: const pw.TextStyle(
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (businessPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: $businessPhone',
+                        style: const pw.TextStyle(
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      'RECOVERY SHEET',
+                      style: pw.TextStyle(
+                        fontSize: 16,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue800,
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      'Date: $nowStr',
+                      style: const pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 16),
+            pw.Divider(),
+            pw.SizedBox(height: 16),
+
+            // TABLE
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(30), // S.No
+                1: const pw.FlexColumnWidth(2.5), // Customer Name
+                2: const pw.FlexColumnWidth(1.5), // Phone
+                3: const pw.FlexColumnWidth(1.5), // Balance
+                4: const pw.FlexColumnWidth(1.8), // Received Box
+                5: const pw.FlexColumnWidth(1.8), // Signature Box
+              },
+              children: [
+                // TABLE HEADER
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    _recoveryCell('S.#', isHeader: true),
+                    _recoveryCell('Customer Name', isHeader: true),
+                    _recoveryCell('Phone', isHeader: true),
+                    _recoveryCell('Balance', isHeader: true, alignRight: true),
+                    _recoveryCell('Received Amount', isHeader: true),
+                    _recoveryCell('Customer Sign', isHeader: true),
+                  ],
+                ),
+                // DATA ROWS
+                for (int i = 0; i < recoveryList.length; i++)
+                  () {
+                    final c = recoveryList[i];
+                    final total =
+                        (c['total_amount'] as num?)?.toDouble() ?? 0.0;
+                    final settled =
+                        (c['settled_amount'] as num?)?.toDouble() ?? 0.0;
+                    final pending = total - settled;
+                    final name = c['name']?.toString() ?? '-';
+                    final phone = c['phone']?.toString().isNotEmpty == true
+                        ? c['phone'].toString()
+                        : '-';
+                    return pw.TableRow(
+                      children: [
+                        _recoveryCell('${i + 1}'),
+                        _recoveryCell(name),
+                        _recoveryCell(phone),
+                        _recoveryCell(
+                          'Rs ${pending.toStringAsFixed(0)}',
+                          alignRight: true,
+                        ),
+                        _recoveryCell(''), // Empty box for physical write
+                        _recoveryCell(''), // Empty box for signature
+                      ],
+                    );
+                  }(),
+                // TOTAL ROW
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    _recoveryCell(''),
+                    _recoveryCell('TOTAL RECEIVABLE', isHeader: true),
+                    _recoveryCell(''),
+                    _recoveryCell(
+                      'Rs ${grandTotalPending.toStringAsFixed(0)}',
+                      isHeader: true,
+                      alignRight: true,
+                    ),
+                    _recoveryCell(''),
+                    _recoveryCell(''),
+                  ],
+                ),
+              ],
+            ),
+
+            pw.SizedBox(height: 24),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Total Customers: ${recoveryList.length}',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Recovery Man Signature: _______________________',
+                  style: const pw.TextStyle(fontSize: 10),
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    await _handleOutput(
+      pdf,
+      share,
+      'Recovery_Sheet_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf',
+      context: context,
+    );
+  }
+
+  static pw.Widget _recoveryCell(
+    String text, {
+    bool isHeader = false,
+    bool alignRight = false,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      child: pw.Text(
+        text,
+        textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
+        style: pw.TextStyle(
+          fontSize: isHeader ? 10 : 9,
+          fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
+        ),
       ),
     );
   }

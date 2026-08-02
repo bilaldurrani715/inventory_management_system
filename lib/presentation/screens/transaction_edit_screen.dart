@@ -5,6 +5,7 @@ import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
@@ -30,6 +31,7 @@ class TransactionEditScreen extends StatefulWidget {
 
 class _TransactionEditScreenState extends State<TransactionEditScreen> {
   late int businessId;
+  bool simpleSalesMode = false;
 
   bool loading = true;
   late int transactionId;
@@ -74,6 +76,13 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
   Future<void> _load() async {
     businessId = await UserDao.getActiveBusinessId();
+    final features = await BusinessSettingsDao.getFeatures(businessId);
+    final simpleModeFeature = features.firstWhere(
+      (f) => f['feature_name'] == 'simple_sales_mode',
+      orElse: () => {'enabled': 0},
+    );
+    simpleSalesMode = simpleModeFeature['enabled'] == 1;
+
     final tx = await TransactionDao.getTransactionWithItems(transactionId);
 
     txType = tx['type'];
@@ -280,7 +289,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           throw Exception('Price must be greater than zero');
         }
 
-        if (txType == 'sale' && e.batchId == null) {
+        if (!simpleSalesMode && txType == 'sale' && e.batchId == null) {
           // 🔥 NEW FLOW: Robust check for reserved sales.
           // Case-insensitive and handles nulls safely.
           final String currentMode = saleMode?.toUpperCase() ?? '';
@@ -785,7 +794,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           const SizedBox(height: 12),
 
           /// SUPPLIER & BATCH (SALE ONLY - Hide if Reserved New Flow)
-          if (txType == 'sale' &&
+          if (!simpleSalesMode &&
+              txType == 'sale' &&
               !(saleMode == 'RESERVED' && saleStatus != 'COMPLETED')) ...[
             AppDropdown<int>(
               value: row.suppliers.any((s) => s['id'] == row.supplierId)

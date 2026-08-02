@@ -327,6 +327,7 @@ class DashboardDao {
       t.id                    AS transaction_id,
       t.bill_no               AS bill_no,
       t.total                 AS total,
+      t.salesman              AS salesman,
       t.created_at            AS created_at,
       t.sale_mode             AS sale_mode,
       t.sale_status           AS sale_status,
@@ -392,6 +393,7 @@ class DashboardDao {
       t.id                    AS transaction_id,
       t.bill_no               AS bill_no,
       t.total                 AS total,
+      t.salesman              AS salesman,
       t.created_at            AS created_at,
 
       pr.name                 AS party_name,
@@ -602,6 +604,7 @@ class DashboardDao {
       t.id                AS transaction_id,
       t.bill_no,
       t.total,
+      t.salesman          AS salesman,
       COALESCE(pd.payment_date, t.created_at) AS display_date,
       pa.name             AS party_name,
       pa.phone            AS party_phone,

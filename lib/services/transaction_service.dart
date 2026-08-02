@@ -27,6 +27,7 @@ class TransactionService {
     String? bank,
     String? account,
     String? ref,
+    String? salesman,
   }) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -45,6 +46,7 @@ class TransactionService {
           type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
           total: grandTotal,
           billNo: billNo,
+          salesman: salesman,
           saleMode: saleMode,
           saleStatus: saleStatus,
           transactionDate: paymentDate,

@@ -25,6 +25,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
   final _footerCtrl = TextEditingController();
+  final _salesmenListCtrl = TextEditingController();
   final _currencyCtrl = TextEditingController();
   final _secretPasswordCtrl = TextEditingController();
   String _template = 'Standard';
@@ -50,6 +51,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       _phoneCtrl.text = settings['phone'] ?? '';
       _addressCtrl.text = settings['address'] ?? '';
       _footerCtrl.text = settings['invoice_footer'] ?? '';
+      _salesmenListCtrl.text = settings['salesmen_list'] ?? '';
       _secretPasswordCtrl.text = settings['secret_password'] ?? '';
       _currencyCtrl.text = settings['currency'] ?? 'PKR';
       _template = settings['invoice_template'] ?? 'Standard';
@@ -86,6 +88,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       'phone': _phoneCtrl.text,
       'address': _addressCtrl.text,
       'invoice_footer': _footerCtrl.text,
+      'salesmen_list': _salesmenListCtrl.text.trim(),
       'secret_password': _secretPasswordCtrl.text,
       'currency': _currencyCtrl.text,
       'invoice_template': _template,
@@ -386,6 +389,17 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             border: OutlineInputBorder(),
           ),
         ),
+        if (InvoiceTemplateConfig.showSalesmanInInvoice) ...[
+          const SizedBox(height: 16),
+          TextField(
+            controller: _salesmenListCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Salesmen / Order Bookers (Comma Separated, e.g. Ali Khan, Faheem K, Usman)',
+              helperText: 'Enter names of salesmen separated by commas. These will be selectable when creating new transactions.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
         SizedBox(height: 16),
         DropdownButtonFormField<String>(
           initialValue: _template,
@@ -916,6 +930,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
     _footerCtrl.dispose();
+    _salesmenListCtrl.dispose();
     _currencyCtrl.dispose();
     _secretPasswordCtrl.dispose();
     super.dispose();

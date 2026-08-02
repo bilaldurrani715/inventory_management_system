@@ -96,6 +96,7 @@ class PartyDao {
       t.id AS transaction_id,
       t.type,
       t.bill_no,
+      t.salesman AS salesman,
       t.created_at,
       ti.quantity,
       ti.price,
@@ -652,6 +653,8 @@ ORDER BY c.created_at DESC
     SELECT
       p.id,
       p.name,
+      p.phone,
+      p.address,
 
       -- Total Sale or Purchase
       IFNULL((

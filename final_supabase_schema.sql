@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS business_settings (
     tax_enabled INTEGER DEFAULT 0,
     show_custom_details INTEGER DEFAULT 1,
     date_format TEXT DEFAULT 'dd-MM-yyyy',
+    salesmen_list TEXT,
     created_at TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
@@ -176,6 +177,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     transaction_date TEXT,
     edit_locked INTEGER DEFAULT 0,
     edit_count INTEGER DEFAULT 0,
+    salesman TEXT,
+    discount REAL DEFAULT 0,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0
@@ -197,6 +200,7 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     price REAL NOT NULL,
     unit_length REAL DEFAULT 1.0,
     weight_per_unit REAL DEFAULT 1.0,
+    discount REAL DEFAULT 0,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0
@@ -423,3 +427,11 @@ ALTER TABLE journal_entries DISABLE ROW LEVEL SECURITY;
 ALTER TABLE journal_lines DISABLE ROW LEVEL SECURITY;
 ALTER TABLE devices DISABLE ROW LEVEL SECURITY;
 ALTER TABLE transaction_charges DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- COLUMN ADDITIONS FOR EXISTING TABLES (MIGRATIONS)
+-- ==========================================
+ALTER TABLE business_settings ADD COLUMN IF NOT EXISTS salesmen_list TEXT;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS salesman TEXT;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS discount REAL DEFAULT 0;
+ALTER TABLE transaction_items ADD COLUMN IF NOT EXISTS discount REAL DEFAULT 0;

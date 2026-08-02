@@ -4,6 +4,7 @@ import 'package:inventory_management_system/data/models/transaction_charge.dart'
 import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
@@ -21,6 +22,7 @@ import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
+import 'package:inventory_management_system/data/database/database_helper.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -56,6 +58,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
   final List<_ItemRow> items = [_ItemRow()];
+
+  String? selectedSalesman;
+  List<String> salesmenList = [];
 
   bool isReservedSale = false;
   bool _isSaving = false;
@@ -107,6 +112,29 @@ class _TransactionScreenState extends State<TransactionScreen> {
     products = enrichedProducts;
 
     await _loadParties();
+
+    if (InvoiceTemplateConfig.showSalesmanInInvoice) {
+      final String sListStr = settings?['salesmen_list']?.toString() ?? '';
+      final List<String> loadedSalesmen = [];
+      if (sListStr.isNotEmpty) {
+        loadedSalesmen.addAll(sListStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty));
+      }
+      final db = await DatabaseHelper.instance.database;
+      final staffRows = await db.query('users', where: 'assigned_business_id = ? AND role = ? AND is_deleted = 0', whereArgs: [currentBusinessId, 'SALESMAN']);
+      for (var r in staffRows) {
+        final sName = r['name']?.toString().trim() ?? '';
+        if (sName.isNotEmpty && !loadedSalesmen.contains(sName)) {
+          loadedSalesmen.add(sName);
+        }
+      }
+      salesmenList = loadedSalesmen;
+      if (salesmenList.isNotEmpty && selectedSalesman == null) {
+        selectedSalesman = salesmenList.first;
+      }
+    } else {
+      salesmenList = [];
+      selectedSalesman = null;
+    }
 
     billNoCtrl.text = await TransactionDao.getNextSaleBillNo(currentBusinessId);
 
@@ -315,21 +343,23 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.productName ?? 'Product Name')),
                     validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: unit,
-                    decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.unit ?? 'Unit')),
-                    items: const [
-                      DropdownMenuItem(value: 'KG', child: Text('KG')),
-                      DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                      DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                      DropdownMenuItem(value: 'M', child: Text('Meter')),
-                      DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                      DropdownMenuItem(value: 'SET', child: Text('Set')),
-                      DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                    ],
-                    onChanged: (v) => setStateDialog(() => unit = v!),
-                  ),
+                  if (InvoiceTemplateConfig.showProductUnit) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: unit,
+                      decoration: InputDecoration(labelText: (AppLocalizations.of(context)?.unit ?? 'Unit')),
+                      items: const [
+                        DropdownMenuItem(value: 'KG', child: Text('KG')),
+                        DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                        DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                        DropdownMenuItem(value: 'M', child: Text('Meter')),
+                        DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                        DropdownMenuItem(value: 'SET', child: Text('Set')),
+                        DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                      ],
+                      onChanged: (v) => setStateDialog(() => unit = v!),
+                    ),
+                  ],
 
                   const SizedBox(height: 12),
                   TextFormField(
@@ -480,7 +510,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           return;
         }
 
-        if (flow == CashFlow.cashIn && i.batchId == null && !isReservedSale) {
+        if (!simpleSalesMode && flow == CashFlow.cashIn && i.batchId == null && !isReservedSale) {
           _msg((AppLocalizations.of(context)?.selectBatchForAllProducts ?? 'Select batch for all products'));
           return;
         }
@@ -536,6 +566,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         paymentType: payment,
         partyId: selectedPartyId!,
         billNo: billNoCtrl.text.trim(),
+        salesman: selectedSalesman,
         items: inputs,
         paidAmount: paidAmount,
         paymentDate: paymentDate,
@@ -695,6 +726,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             ? (AppLocalizations.of(context)?.billNumber ?? 'Bill Number')
                             : (AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'),
                       ),
+                      if (InvoiceTemplateConfig.showSalesmanInInvoice && salesmenList.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<String>(
+                          value: salesmenList.contains(selectedSalesman) ? selectedSalesman : null,
+                          decoration: InputDecoration(
+                            labelText: AppLocalizations.of(context)?.salesman ?? 'Salesman',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          ),
+                          items: [
+                            const DropdownMenuItem<String>(
+                              value: null,
+                              child: Text('None'),
+                            ),
+                            ...salesmenList.map((s) => DropdownMenuItem(value: s, child: Text(s))),
+                          ],
+                          onChanged: (val) => setState(() => selectedSalesman = val),
+                        ),
+                      ],
                       const SizedBox(height: 20),
                       _itemsSection(),
                       const SizedBox(height: 16),

@@ -7,6 +7,8 @@ enum SupabaseEnvironment {
   najidEnv,
   greenfieldEnv,
   masterAutosBannuEnv,
+  khanbazEnv,
+  sufyanAndBrothersEnv,
 }
 
 class SupabaseConfig {
@@ -35,6 +37,16 @@ class SupabaseConfig {
   static const String _masterAutosBannuAnonKey =
       'sb_publishable__X7BLlCyeDtvzRviCelTYA_VAKBqC3-';
 
+  // ================= KHANBAZ ENV =================
+  static const String _khanbazUrl = 'https://fvmqavihxvcrgoqtuzxj.supabase.co';
+  static const String _khanbazAnonKey =
+      'sb_publishable_RB-zBRh-3yWY0hh0K-hWag_gkXhlBT_';
+
+  // ================= SUFYAN AND BROTHERS ENV =================
+  static const String _sufyanAndBrothersUrl = 'https://llhptiiijqvhusyjdvms.supabase.co';
+  static const String _sufyanAndBrothersAnonKey =
+      'sb_publishable_Cf22S8zi3UyGelLX-G0kzA_J-1kqwG5';
+
   static String get url {
     switch (currentEnv) {
       case SupabaseEnvironment.defaultEnv:
@@ -45,6 +57,10 @@ class SupabaseConfig {
         return _greenfieldUrl;
       case SupabaseEnvironment.masterAutosBannuEnv:
         return _masterAutosBannuUrl;
+      case SupabaseEnvironment.khanbazEnv:
+        return _khanbazUrl;
+      case SupabaseEnvironment.sufyanAndBrothersEnv:
+        return _sufyanAndBrothersUrl;
     }
   }
 
@@ -58,6 +74,10 @@ class SupabaseConfig {
         return _greenfieldAnonKey;
       case SupabaseEnvironment.masterAutosBannuEnv:
         return _masterAutosBannuAnonKey;
+      case SupabaseEnvironment.khanbazEnv:
+        return _khanbazAnonKey;
+      case SupabaseEnvironment.sufyanAndBrothersEnv:
+        return _sufyanAndBrothersAnonKey;
     }
   }
 

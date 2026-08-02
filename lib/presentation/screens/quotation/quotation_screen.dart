@@ -5,8 +5,12 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
+
+// 🔥 Toggle this variable in InvoiceTemplateConfig.showProductUnit to true to show Product Unit selection, false to hide it
+const bool kShowProductUnit = InvoiceTemplateConfig.showProductUnit;
 
 class QuotationItemRow {
   final TextEditingController nameCtrl = TextEditingController();
@@ -32,8 +36,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
   String _selectedPartyType = 'customer';
   double _selectedPartyTotalBusiness = 0.0;
   double _selectedPartyTotalCash = 0.0;
-  final _paidAmountCtrl = TextEditingController(text: '0');
-  final _previousAmountCtrl = TextEditingController(text: '0');
+  final _paidAmountCtrl = TextEditingController();
+  final _previousAmountCtrl = TextEditingController();
   final _partyNameCtrl = TextEditingController();
   final _partyPhoneCtrl = TextEditingController();
   List<Map<String, dynamic>> _parties = [];
@@ -119,7 +123,11 @@ class _QuotationScreenState extends State<QuotationScreen> {
       _selectedPartyTotalBusiness = summary['total'] ?? 0;
       _selectedPartyTotalCash = summary['cash'] ?? 0;
       _selectedPartyBalance = summary['balance'] ?? 0;
-      _previousAmountCtrl.text = _selectedPartyBalance.abs().toStringAsFixed(2);
+      if (_selectedPartyBalance == 0) {
+        _previousAmountCtrl.clear();
+      } else {
+        _previousAmountCtrl.text = _selectedPartyBalance.abs().toStringAsFixed(2);
+      }
     });
   }
 
@@ -263,8 +271,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'product_name': row.nameCtrl.text.trim().isEmpty ? 'Item' : row.nameCtrl.text.trim(),
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
-        'base_unit': row.unit,
-        'sale_unit': row.unit,
+        'base_unit': kShowProductUnit ? row.unit : '',
+        'sale_unit': kShowProductUnit ? row.unit : '',
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
@@ -320,8 +328,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'product_name': row.nameCtrl.text.trim().isEmpty ? 'Item' : row.nameCtrl.text.trim(),
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
-        'base_unit': row.unit,
-        'sale_unit': row.unit,
+        'base_unit': kShowProductUnit ? row.unit : '',
+        'sale_unit': kShowProductUnit ? row.unit : '',
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
@@ -352,35 +360,85 @@ class _QuotationScreenState extends State<QuotationScreen> {
 
     return Scaffold(
       drawer: showSidebar ? null : const Sidebar(activeRoute: '/quotation'),
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation'),
-        actions: [
-          ElevatedButton.icon(
-            onPressed: _shareWhatsApp,
-            icon: const Icon(Icons.share),
-            label: Text(AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp'),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            onPressed: _generatePdf,
-            icon: const Icon(Icons.picture_as_pdf),
-            label: Text(AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF'),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
-          ),
-          const SizedBox(width: 16),
-        ],
-      ),
+      appBar: showSidebar
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              leading: Builder(
+                builder: (ctx) => IconButton(
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
+                ),
+              ),
+              title: Text(
+                AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              centerTitle: true,
+              elevation: 0,
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1152D4),
+              actions: [
+                IconButton(
+                  onPressed: _shareWhatsApp,
+                  icon: const Icon(Icons.share, color: Colors.green),
+                  tooltip: AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp',
+                ),
+                IconButton(
+                  onPressed: _generatePdf,
+                  icon: const Icon(Icons.picture_as_pdf, color: Colors.blue),
+                  tooltip: AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF',
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
       body: Row(
         children: [
           if (showSidebar) const Sidebar(activeRoute: '/quotation'),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                  children: [
-                    // Header
-                    Card(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16.0, right: 16.0, top: 16.0),
+                    child: CustomScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  if (showSidebar)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            Row(
+                              children: [
+                                ElevatedButton.icon(
+                                  onPressed: _shareWhatsApp,
+                                  icon: const Icon(Icons.share),
+                                  label: Text(AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp'),
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton.icon(
+                                  onPressed: _generatePdf,
+                                  icon: const Icon(Icons.picture_as_pdf),
+                                  label: Text(AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF'),
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  // Header
+                  SliverToBoxAdapter(
+                    child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
                         child: Column(
@@ -512,11 +570,13 @@ class _QuotationScreenState extends State<QuotationScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: _items.length,
-                        itemBuilder: (context, index) {
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 16),
+                  ),
+                  SliverList.builder(
+                    itemCount: _items.length,
+                    itemBuilder: (context, index) {
                           final row = _items[index];
                           return Card(
                             margin: const EdgeInsets.only(bottom: 8),
@@ -560,28 +620,30 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              flex: 2,
-                                              child: DropdownButtonFormField<String>(
-                                                value: row.unit,
-                                                isExpanded: true,
-                                                decoration: const InputDecoration(
-                                                  labelText: 'Unit',
-                                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                            if (kShowProductUnit) ...[
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                flex: 2,
+                                                child: DropdownButtonFormField<String>(
+                                                  value: row.unit,
+                                                  isExpanded: true,
+                                                  decoration: const InputDecoration(
+                                                    labelText: 'Unit',
+                                                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                                  ),
+                                                  items: const [
+                                                    DropdownMenuItem(value: 'PCS', child: Text('PCS')),
+                                                    DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                                    DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                                    DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                                    DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                                  ],
+                                                  onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                                 ),
-                                                items: const [
-                                                  DropdownMenuItem(value: 'PCS', child: Text('PCS')),
-                                                  DropdownMenuItem(value: 'KG', child: Text('KG')),
-                                                  DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                                                  DropdownMenuItem(value: 'M', child: Text('Meter')),
-                                                  DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                                                  DropdownMenuItem(value: 'SET', child: Text('Set')),
-                                                  DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                                                ],
-                                                onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                               ),
-                                            ),
+                                            ],
                                             const SizedBox(width: 8),
                                             Expanded(
                                               flex: 3,
@@ -653,28 +715,30 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           onChanged: (_) => _calculateTotals(),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        flex: 3,
-                                        child: DropdownButtonFormField<String>(
-                                          value: row.unit,
-                                          isExpanded: true,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Unit',
-                                            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                      if (kShowProductUnit) ...[
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          flex: 3,
+                                          child: DropdownButtonFormField<String>(
+                                            value: row.unit,
+                                            isExpanded: true,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Unit',
+                                              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                            ),
+                                            items: const [
+                                              DropdownMenuItem(value: 'PCS', child: Text('PCS')),
+                                              DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                              DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                              DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                              DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                              DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                              DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                            ],
+                                            onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                           ),
-                                          items: const [
-                                            DropdownMenuItem(value: 'PCS', child: Text('PCS')),
-                                            DropdownMenuItem(value: 'KG', child: Text('KG')),
-                                            DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                                            DropdownMenuItem(value: 'M', child: Text('Meter')),
-                                            DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                                            DropdownMenuItem(value: 'SET', child: Text('Set')),
-                                            DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                                          ],
-                                          onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                         ),
-                                      ),
+                                      ],
                                       const SizedBox(width: 8),
                                       Expanded(
                                         flex: 4,
@@ -709,43 +773,53 @@ class _QuotationScreenState extends State<QuotationScreen> {
                             ),
                           );
                         },
-                      ),
-                    ),
-                    // Footer
-                    Container(
-                      padding: const EdgeInsets.all(16.0),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).cardColor,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(20),
-                            blurRadius: 4,
-                            offset: const Offset(0, -2),
-                          )
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: _addRow,
-                            icon: const Icon(Icons.add),
-                            label: Text(AppLocalizations.of(context)?.addItem ?? 'Add Item'),
-                          ),
-                          Text(
-                            '${AppLocalizations.of(context)?.totalPrefix ?? "Total: Rs "}${_currency.format(_grandTotal)}',
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 24),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          // Fixed Bottom Footer Row
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(20),
+                  blurRadius: 4,
+                  offset: const Offset(0, -2),
+                )
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _addRow,
+                    icon: const Icon(Icons.add),
+                    label: Text(AppLocalizations.of(context)?.addItem ?? 'Add Item'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    ),
+                  ),
+                  Text(
+                    '${AppLocalizations.of(context)?.totalPrefix ?? "Total: Rs "}${_currency.format(_grandTotal)}',
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ],
+),
     );
   }
 }

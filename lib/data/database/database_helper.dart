@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 21;
+  static const int _dbVersion = 22;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -272,6 +272,7 @@ class DatabaseHelper {
           tax_enabled INTEGER DEFAULT 0,
           show_custom_details INTEGER DEFAULT 1,
           date_format TEXT DEFAULT 'dd-MM-yyyy',
+          salesmen_list TEXT,
           $_syncColumns
         )
     ''');
@@ -359,6 +360,7 @@ class DatabaseHelper {
         release_date TEXT,
         transaction_date TEXT,
         edit_locked INTEGER DEFAULT 0,
+        salesman TEXT,
         $_syncColumns
       )
     ''');
@@ -1014,6 +1016,11 @@ class DatabaseHelper {
 
     if (oldVersion < 21) {
       await _addColumnIfMissing(db, 'parties', 'address', 'TEXT');
+    }
+
+    if (oldVersion < 22) {
+      await _addColumnIfMissing(db, 'business_settings', 'salesmen_list', 'TEXT');
+      await _addColumnIfMissing(db, 'transactions', 'salesman', 'TEXT');
     }
     }
 
