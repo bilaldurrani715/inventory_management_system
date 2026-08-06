@@ -118,9 +118,19 @@ class DashboardDao {
       cogsFilter = ' AND COALESCE(t.transaction_date, t.created_at) >= ? AND COALESCE(t.transaction_date, t.created_at) <= ?';
     }
     final cogsRes = await db.rawQuery('''
-      SELECT ROUND(IFNULL(SUM(ti.quantity * sb.purchase_rate), 0), 4) as cogs
+      SELECT ROUND(IFNULL(SUM(
+        ti.quantity * COALESCE(
+          NULLIF(ti.cost_rate, 0),
+          NULLIF(sb.purchase_rate, 0),
+          NULLIF(p.cost_price, 0),
+          (SELECT purchase_rate FROM stock_batches WHERE product_id = ti.product_id AND purchase_rate > 0 ORDER BY id DESC LIMIT 1),
+          (SELECT price FROM transaction_items ti2 JOIN transactions t2 ON t2.id = ti2.transaction_id WHERE ti2.product_id = ti.product_id AND t2.type = 'purchase' AND ti2.price > 0 ORDER BY ti2.id DESC LIMIT 1),
+          0
+        )
+      ), 0), 4) as cogs
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
+      JOIN products p ON p.id = ti.product_id
       LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
       WHERE t.type = 'sale' AND t.is_deleted = 0 AND ti.is_deleted = 0 AND t.business_id = ?$cogsFilter
     ''', [businessId, ...dateArgs]);

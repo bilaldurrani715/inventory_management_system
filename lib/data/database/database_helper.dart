@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 22;
+  static const int _dbVersion = 23;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -376,6 +376,7 @@ class DatabaseHelper {
         sale_unit TEXT,
         base_unit TEXT,
         price REAL NOT NULL,
+        cost_rate REAL DEFAULT 0,
         unit_length REAL DEFAULT 1.0,
         weight_per_unit REAL DEFAULT 1.0,
         $_syncColumns,
@@ -1022,7 +1023,23 @@ class DatabaseHelper {
       await _addColumnIfMissing(db, 'business_settings', 'salesmen_list', 'TEXT');
       await _addColumnIfMissing(db, 'transactions', 'salesman', 'TEXT');
     }
+
+    if (oldVersion < 23) {
+      await _addColumnIfMissing(db, 'transaction_items', 'cost_rate', 'REAL DEFAULT 0');
+      await db.execute('''
+        UPDATE transaction_items
+        SET cost_rate = COALESCE(
+          (SELECT purchase_rate FROM stock_batches WHERE stock_batches.id = transaction_items.batch_id AND purchase_rate > 0),
+          (SELECT cost_price FROM products WHERE products.id = transaction_items.product_id AND cost_price > 0),
+          (SELECT purchase_rate FROM stock_batches WHERE product_id = transaction_items.product_id AND purchase_rate > 0 ORDER BY id DESC LIMIT 1),
+          (SELECT price FROM transaction_items ti2 JOIN transactions t2 ON t2.id = ti2.transaction_id WHERE ti2.product_id = transaction_items.product_id AND t2.type = 'purchase' AND ti2.price > 0 ORDER BY ti2.id DESC LIMIT 1),
+          0
+        )
+        WHERE (cost_rate = 0 OR cost_rate IS NULL)
+        AND (SELECT type FROM transactions WHERE transactions.id = transaction_items.transaction_id) = 'sale'
+      ''');
     }
+  }
 
   Future<void> _addColumnIfMissing(
     Database db,

@@ -1,3 +1,4 @@
+import 'package:sqflite_common/sqlite_api.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/models/transaction_charge.dart';
@@ -12,6 +13,55 @@ class TransactionService {
   TransactionService._();
 
   static double _round(double value) => double.parse(value.toStringAsFixed(4));
+
+  static Future<double> _resolveItemCostRate(
+    DatabaseExecutor txn,
+    int productId,
+    int? batchId,
+  ) async {
+    double itemCostRate = 0.0;
+    if (batchId != null) {
+      final bRes = await txn.rawQuery(
+        'SELECT purchase_rate FROM stock_batches WHERE id = ?',
+        [batchId],
+      );
+      if (bRes.isNotEmpty) {
+        itemCostRate = (bRes.first['purchase_rate'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    if (itemCostRate == 0.0) {
+      final pRes = await txn.rawQuery(
+        'SELECT cost_price FROM products WHERE id = ?',
+        [productId],
+      );
+      if (pRes.isNotEmpty) {
+        itemCostRate = (pRes.first['cost_price'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    if (itemCostRate == 0.0) {
+      final latestBatchRes = await txn.rawQuery(
+        'SELECT purchase_rate FROM stock_batches WHERE product_id = ? AND purchase_rate > 0 ORDER BY id DESC LIMIT 1',
+        [productId],
+      );
+      if (latestBatchRes.isNotEmpty) {
+        itemCostRate =
+            (latestBatchRes.first['purchase_rate'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    if (itemCostRate == 0.0) {
+      final latestPurchRes = await txn.rawQuery('''
+        SELECT price FROM transaction_items ti2 
+        JOIN transactions t2 ON t2.id = ti2.transaction_id 
+        WHERE ti2.product_id = ? AND t2.type = 'purchase' AND ti2.price > 0 
+        ORDER BY ti2.id DESC LIMIT 1
+      ''', [productId]);
+      if (latestPurchRes.isNotEmpty) {
+        itemCostRate =
+            (latestPurchRes.first['price'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    return itemCostRate;
+  }
 
   static Future<void> createTransaction({
     required int businessId,
@@ -33,7 +83,6 @@ class TransactionService {
       final db = await DatabaseHelper.instance.database;
       await db.transaction((txn) async {
         double itemsTotal = _round(items.fold(0.0, (s, i) => s + i.total));
-        double chargesTotal = _round(charges.fold(0.0, (s, c) => s + c.amount));
         double grandTotal = _round(itemsTotal);
 
         final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
@@ -98,10 +147,16 @@ class TransactionService {
               receivedAt: paymentDate,
             );
 
-            // 🔥 PROMPT: Also update products.stock cached column
+            // 🔥 PROMPT: Also update products.stock cached column and cost_price
             await txn.rawUpdate(
-              'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-              [item.baseQty, DateTime.now().toIso8601String(), item.productId],
+              'UPDATE products SET stock = ROUND(stock + ?, 4), cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END, is_synced = 0, updated_at = ? WHERE id = ?',
+              [
+                item.baseQty,
+                item.price,
+                item.price,
+                DateTime.now().toIso8601String(),
+                item.productId,
+              ],
             );
           } else {
             // 🔥 NEW: If reserved, don't deduct stock or update products.stock column yet.
@@ -159,6 +214,10 @@ class TransactionService {
             }
           }
 
+          final itemCostRate = flow == CashFlow.cashIn
+              ? await _resolveItemCostRate(txn, item.productId, batchId)
+              : item.price;
+
           await TransactionDao.addItem(
             db: txn,
             transactionId: txId,
@@ -166,6 +225,7 @@ class TransactionService {
             saleQty: item.saleQty,
             baseQty: item.baseQty,
             price: item.price,
+            costRate: itemCostRate,
             saleUnit: item.saleUnit,
             baseUnit: item.baseUnit,
             unitLength: item.unitLength,
@@ -503,6 +563,7 @@ class TransactionService {
                   [baseQty, DateTime.now().toIso8601String(), productId],
                 );
 
+                final itemCostRate = await _resolveItemCostRate(txn, productId, null);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: transactionId,
@@ -510,6 +571,7 @@ class TransactionService {
                   saleQty: saleQty,
                   baseQty: baseQty,
                   price: price,
+                  costRate: itemCostRate,
                   saleUnit: n['sale_unit'] ?? '',
                   baseUnit: n['base_unit'] ?? '',
                   unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
@@ -520,6 +582,7 @@ class TransactionService {
               } else {
                 // Released item: Do not increase reserved_qty or deduct stock. 
                 // Just insert it back identically with its batch_id.
+                final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: transactionId,
@@ -527,6 +590,7 @@ class TransactionService {
                   saleQty: saleQty,
                   baseQty: baseQty,
                   price: price,
+                  costRate: itemCostRate,
                   saleUnit: n['sale_unit'] ?? '',
                   baseUnit: n['base_unit'] ?? '',
                   unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
@@ -574,6 +638,7 @@ class TransactionService {
                 [baseQty, DateTime.now().toIso8601String(), productId],
               );
 
+              final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
               await TransactionDao.addItem(
                 db: txn,
                 transactionId: transactionId,
@@ -581,6 +646,7 @@ class TransactionService {
                 saleQty: saleQty,
                 baseQty: baseQty,
                 price: price,
+                costRate: itemCostRate,
                 saleUnit: n['sale_unit'] ?? '',
                 baseUnit: n['base_unit'] ?? '',
                 unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
@@ -631,8 +697,14 @@ class TransactionService {
                 );
 
                 await txn.rawUpdate(
-                  'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                  [baseQty, DateTime.now().toIso8601String(), productId],
+                  'UPDATE products SET stock = ROUND(stock + ?, 4), cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END, is_synced = 0, updated_at = ? WHERE id = ?',
+                  [
+                    baseQty,
+                    price,
+                    price,
+                    DateTime.now().toIso8601String(),
+                    productId,
+                  ],
                 );
               } else {
                 finalBatchId = await StockBatchDao.createBatch(
@@ -691,8 +763,14 @@ class TransactionService {
                 );
 
                 await txn.rawUpdate(
-                  'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                  [baseQty, DateTime.now().toIso8601String(), productId],
+                  'UPDATE products SET stock = ROUND(stock + ?, 4), cost_price = CASE WHEN ? > 0 THEN ? ELSE cost_price END, is_synced = 0, updated_at = ? WHERE id = ?',
+                  [
+                    baseQty,
+                    price,
+                    price,
+                    DateTime.now().toIso8601String(),
+                    productId,
+                  ],
                 );
               } else {
                 finalBatchId = await StockBatchDao.createBatch(
@@ -716,6 +794,7 @@ class TransactionService {
               saleQty: saleQty,
               baseQty: baseQty,
               price: price,
+              costRate: price,
               saleUnit: n['sale_unit'] ?? '',
               baseUnit: n['base_unit'] ?? '',
               unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,

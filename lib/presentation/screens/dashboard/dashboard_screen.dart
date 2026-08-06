@@ -14,6 +14,7 @@ import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* ========================= BREAKPOINTS ========================= */
@@ -130,6 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _loadDashboard() async {
     final businessId = await UserDao.getActiveBusinessId();
+    await InvoiceTemplateConfig.initialize(businessId);
     _userRole = await UserDao.getUserRole();
 
     totalProducts = await DashboardDao.totalProducts(businessId);
@@ -466,9 +468,13 @@ class _StatsGrid extends StatefulWidget {
 }
 
 class _StatsGridState extends State<_StatsGrid> {
-  bool _showProfit = false;
+  bool _showProfit = !InvoiceTemplateConfig.requirePasswordForProfit;
 
   Future<void> _toggleProfitVisibility() async {
+    if (!InvoiceTemplateConfig.requirePasswordForProfit) {
+      setState(() => _showProfit = !_showProfit);
+      return;
+    }
     if (_showProfit) {
       setState(() => _showProfit = false);
     } else {
@@ -543,10 +549,10 @@ class _StatsGridState extends State<_StatsGrid> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 260,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 1.4,
+        maxCrossAxisExtent: 240,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.7,
       ),
       children: [
         _card(
@@ -686,7 +692,9 @@ class _StatsGridState extends State<_StatsGrid> {
                   onPressed: _toggleProfitVisibility,
                   tooltip: _showProfit
                       ? 'Hide Profit'
-                      : 'Show Profit (Secret Password required)',
+                      : (InvoiceTemplateConfig.requirePasswordForProfit
+                          ? 'Show Profit (Secret Password required)'
+                          : 'Show Profit'),
                 ),
               ],
             ),

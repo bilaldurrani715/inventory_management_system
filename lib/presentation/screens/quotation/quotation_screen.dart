@@ -9,8 +9,6 @@ import 'package:inventory_management_system/core/config/invoice_template_config.
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
 
-// 🔥 Toggle this variable in InvoiceTemplateConfig.showProductUnit to true to show Product Unit selection, false to hide it
-const bool kShowProductUnit = InvoiceTemplateConfig.showProductUnit;
 
 class QuotationItemRow {
   final TextEditingController nameCtrl = TextEditingController();
@@ -271,8 +269,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'product_name': row.nameCtrl.text.trim().isEmpty ? 'Item' : row.nameCtrl.text.trim(),
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
-        'base_unit': kShowProductUnit ? row.unit : '',
-        'sale_unit': kShowProductUnit ? row.unit : '',
+        'base_unit': InvoiceTemplateConfig.showProductUnit ? row.unit : '',
+        'sale_unit': InvoiceTemplateConfig.showProductUnit ? row.unit : '',
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
@@ -328,8 +326,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
         'product_name': row.nameCtrl.text.trim().isEmpty ? 'Item' : row.nameCtrl.text.trim(),
         'quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
         'base_quantity': double.tryParse(row.qtyCtrl.text) ?? 1,
-        'base_unit': kShowProductUnit ? row.unit : '',
-        'sale_unit': kShowProductUnit ? row.unit : '',
+        'base_unit': InvoiceTemplateConfig.showProductUnit ? row.unit : '',
+        'sale_unit': InvoiceTemplateConfig.showProductUnit ? row.unit : '',
         'price': double.tryParse(row.priceCtrl.text) ?? 0,
       };
     }).toList();
@@ -620,7 +618,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
-                                            if (kShowProductUnit) ...[
+                                            if (InvoiceTemplateConfig.showProductUnit) ...[
                                               const SizedBox(width: 8),
                                               Expanded(
                                                 flex: 2,
@@ -639,6 +637,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                                     DropdownMenuItem(value: 'TON', child: Text('Ton')),
                                                     DropdownMenuItem(value: 'SET', child: Text('Set')),
                                                     DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                                    DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                                                    DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                                                    DropdownMenuItem(value: 'NONE', child: Text('NONE')),
                                                   ],
                                                   onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                                 ),
@@ -715,7 +716,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           onChanged: (_) => _calculateTotals(),
                                         ),
                                       ),
-                                      if (kShowProductUnit) ...[
+                                      if (InvoiceTemplateConfig.showProductUnit) ...[
                                         const SizedBox(width: 8),
                                         Expanded(
                                           flex: 3,
@@ -734,6 +735,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                               DropdownMenuItem(value: 'TON', child: Text('Ton')),
                                               DropdownMenuItem(value: 'SET', child: Text('Set')),
                                               DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                                              DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                                              DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                                              DropdownMenuItem(value: 'NONE', child: Text('NONE')),
                                             ],
                                             onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                           ),

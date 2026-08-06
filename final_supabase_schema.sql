@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     sale_unit TEXT,
     base_unit TEXT,
     price REAL NOT NULL,
+    cost_rate REAL DEFAULT 0,
     unit_length REAL DEFAULT 1.0,
     weight_per_unit REAL DEFAULT 1.0,
     discount REAL DEFAULT 0,
@@ -435,3 +436,4 @@ ALTER TABLE business_settings ADD COLUMN IF NOT EXISTS salesmen_list TEXT;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS salesman TEXT;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS discount REAL DEFAULT 0;
 ALTER TABLE transaction_items ADD COLUMN IF NOT EXISTS discount REAL DEFAULT 0;
+ALTER TABLE transaction_items ADD COLUMN IF NOT EXISTS cost_rate REAL DEFAULT 0;

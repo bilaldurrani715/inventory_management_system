@@ -274,6 +274,7 @@ WHERE t.party_id = ?
     required double unitLength,
     required double weightPerUnit,
     int? batchId,
+    double costRate = 0.0,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
@@ -285,6 +286,7 @@ WHERE t.party_id = ?
       'sale_unit': saleUnit,
       'base_unit': baseUnit,
       'price': price,
+      'cost_rate': costRate,
       'unit_length': unitLength,
       'weight_per_unit': weightPerUnit,
       'batch_id': batchId,

@@ -172,9 +172,17 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final invoiceNumber = '$prefix${invoice['bill_no']}';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(base: font, fontFallback: _fallbackList),
         build: (context) => [
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -331,9 +339,17 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final invoiceNumber = '$prefix${invoice['bill_no']}';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(base: font, fontFallback: _fallbackList),
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
           // Header Banner
@@ -560,9 +576,17 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final invoiceNumber = '$prefix${invoice['bill_no']}';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(base: font, fontFallback: _fallbackList),
         margin: const pw.EdgeInsets.all(40),
         build: (context) => [
           // Minimal Header
@@ -779,9 +803,17 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final footer = settings?['invoice_footer'] ?? '';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(base: font, fontFallback: _fallbackList),
         build: (context) => [
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -930,9 +962,17 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final footer = settings?['invoice_footer'] ?? '';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(base: font, fontFallback: _fallbackList),
         build: (context) => [
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1050,7 +1090,15 @@ class PdfService {
     // final business = await BusinessDao.getById(businessId);
     final businessName = 'Najid Fancy Showroom ';
     // business?['name'] ??
-        pdf.addPage(
+        pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
+    pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(24),
@@ -1059,6 +1107,7 @@ class PdfService {
           bold: englishTtf,
           italic: englishTtf,
           boldItalic: englishTtf,
+          fontFallback: _fallbackList,
         ),
         footer: (context) {
           return pw.Column(
@@ -1412,6 +1461,14 @@ class PdfService {
     final address = settings?['address'] ?? '';
     final invoiceNumber = '$prefix${invoice['bill_no']}';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.roll80.copyWith(
@@ -1425,6 +1482,7 @@ class PdfService {
           bold: englishTtf,
           italic: englishTtf,
           boldItalic: englishTtf,
+          fontFallback: _fallbackList,
         ),
         build: (context) {
           return pw.Column(
@@ -1620,11 +1678,23 @@ class PdfService {
     final partyName = party['name'] ?? '';
     final partyPhone = party['phone'] ?? '';
 
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        theme: pw.ThemeData.withFont(base: font, bold: boldFont),
+        theme: pw.ThemeData.withFont(
+          base: font,
+          bold: boldFont,
+          fontFallback: _fallbackList,
+        ),
         build: (pw.Context ctx) {
           final khanbazColumnWidths = <int, pw.TableColumnWidth>{
             0: const pw.FlexColumnWidth(1),

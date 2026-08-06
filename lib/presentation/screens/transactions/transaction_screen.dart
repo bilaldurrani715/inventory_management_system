@@ -355,7 +355,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         DropdownMenuItem(value: 'M', child: Text('Meter')),
                         DropdownMenuItem(value: 'TON', child: Text('Ton')),
                         DropdownMenuItem(value: 'SET', child: Text('Set')),
-                        DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                        // DropdownMenuItem(value: 'SETS', child: Text('Sets')),
+                        DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                        DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                        DropdownMenuItem(value: 'NONE', child: Text('NONE')),
                       ],
                       onChanged: (v) => setStateDialog(() => unit = v!),
                     ),
@@ -566,7 +569,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         paymentType: payment,
         partyId: selectedPartyId!,
         billNo: billNoCtrl.text.trim(),
-        salesman: selectedSalesman,
+        salesman: flow == CashFlow.cashIn ? selectedSalesman : null,
         items: inputs,
         paidAmount: paidAmount,
         paymentDate: paymentDate,
@@ -726,7 +729,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             ? (AppLocalizations.of(context)?.billNumber ?? 'Bill Number')
                             : (AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'),
                       ),
-                      if (InvoiceTemplateConfig.showSalesmanInInvoice && salesmenList.isNotEmpty) ...[
+                      if (flow == CashFlow.cashIn && InvoiceTemplateConfig.showSalesmanInInvoice && salesmenList.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
                           value: salesmenList.contains(selectedSalesman) ? selectedSalesman : null,

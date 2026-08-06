@@ -12,6 +12,8 @@ import 'package:inventory_management_system/providers/locale_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+
 /* ========================= SETTINGS SCREEN ========================= */
 
 class SettingsScreen extends StatefulWidget {
@@ -30,6 +32,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int syncCount = 0;
   String? lastSync;
   bool simpleSalesMode = false;
+
+  bool _showProductUnit = InvoiceTemplateConfig.showProductUnit;
+  bool _showPreviousBalanceInInvoice = InvoiceTemplateConfig.showPreviousBalanceInInvoice;
+  bool _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
+  bool _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
 
   @override
   void initState() {
@@ -78,6 +85,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await BusinessSettingsDao.toggleFeature(_businessId!, 'simple_sales_mode', val);
     setState(() {
       simpleSalesMode = val;
+    });
+  }
+
+  Future<void> _toggleFeature(String name, bool val) async {
+    if (_businessId == null) return;
+    await BusinessSettingsDao.toggleFeature(_businessId!, name, val);
+    setState(() {
+      if (name == 'show_product_unit') {
+        InvoiceTemplateConfig.showProductUnit = val;
+        _showProductUnit = val;
+      } else if (name == 'show_previous_balance_in_invoice') {
+        InvoiceTemplateConfig.showPreviousBalanceInInvoice = val;
+        _showPreviousBalanceInInvoice = val;
+      } else if (name == 'show_salesman_in_invoice') {
+        InvoiceTemplateConfig.showSalesmanInInvoice = val;
+        _showSalesmanInInvoice = val;
+      } else if (name == 'require_password_for_profit') {
+        InvoiceTemplateConfig.requirePasswordForProfit = val;
+        _requirePasswordForProfit = val;
+      }
     });
   }
 
@@ -376,6 +403,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Disable Supplier and Batch selection during sales.'),
           value: simpleSalesMode,
           onChanged: _toggleSimpleSalesMode,
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Product Unit selection in App?'),
+          subtitle: const Text('Show or hide Product Unit dropdowns (PCS, KG, etc.) from code and UI.'),
+          value: _showProductUnit,
+          onChanged: (val) => _toggleFeature('show_product_unit', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Previous & Net Balance in Printed Invoices?'),
+          subtitle: const Text('Hide to show only Current Invoice Total, Received, & Balance.'),
+          value: _showPreviousBalanceInInvoice,
+          onChanged: (val) => _toggleFeature('show_previous_balance_in_invoice', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Salesman in Printed Invoices?'),
+          subtitle: const Text('Show or hide Salesman section/name from printed invoices.'),
+          value: _showSalesmanInInvoice,
+          onChanged: (val) => _toggleFeature('show_salesman_in_invoice', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Require Secret Password for Dashboard Profit?'),
+          subtitle: const Text('Require a secret password to view/reveal Profit on the Dashboard (shows **** by default).'),
+          value: _requirePasswordForProfit,
+          onChanged: (val) => _toggleFeature('require_password_for_profit', val),
           activeColor: const Color(0xFF1152D4),
         ),
       ],

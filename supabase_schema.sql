@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     sale_unit TEXT,
     base_unit TEXT,
     price REAL NOT NULL,
+    cost_rate REAL DEFAULT 0,
     unit_length REAL DEFAULT 1.0,
     weight_per_unit REAL DEFAULT 1.0,
     updated_at TEXT,

@@ -10,7 +10,7 @@ import 'dart:async';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 const bool kAllowMultipleBusinesses = true;
-const bool kAllowDirectSale = true;
+const bool kAllowDirectSale = false;
 const bool kAllowReserveStock = false;
 const bool kAllowUnitConversion = false;
 

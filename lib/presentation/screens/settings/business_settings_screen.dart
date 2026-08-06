@@ -106,6 +106,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       );
   }
 
+
   Future<void> _deleteBusiness() async {
     final passwordCtrl = TextEditingController();
     bool obscureDialogPass = true;
@@ -854,6 +855,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           value: _showCustomDetails,
           onChanged: (val) => setState(() => _showCustomDetails = val),
         ),
+
         const SizedBox(height: 24),
         ElevatedButton(
           onPressed: _saveGeneralSettings,

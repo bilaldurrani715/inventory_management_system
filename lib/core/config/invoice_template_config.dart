@@ -8,24 +8,44 @@
 // Set to false -> Template is hidden from Settings and falls back to Standard.
 // ============================================================================
 
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
+
 class InvoiceTemplateConfig {
-  /// 🔥 Set to true to show Product Unit selection (PCS, KG, etc.) in items.
-  /// 🔥 Set to false to hide Product Unit dropdowns from code/UI.
-  static const bool showProductUnit = false;
+  /// 🔥 Show Product Unit selection (PCS, KG, etc.) in items.
+  static bool showProductUnit = true;
 
-  /// 🔥 Set to true to show Previous Balance & Net Balance in printed invoices.
-  /// 🔥 Set to false to hide Previous Balance (shows only Current Invoice Total, Received, & Balance).
-  static const bool showPreviousBalanceInInvoice = true;
+  /// 🔥 Show Previous Balance & Net Balance in printed invoices.
+  static bool showPreviousBalanceInInvoice = true;
 
-  /// 🔥 Set to true to show Salesman section/name in printed invoices.
-  /// 🔥 Set to false to hide Salesman from printed invoices.
-  static const bool showSalesmanInInvoice = false;
+  /// 🔥 Show Salesman section/name in printed invoices.
+  static bool showSalesmanInInvoice = true;
+
+  /// 🔥 Require a secret password to view/reveal Profit on the Dashboard.
+  static bool requirePasswordForProfit = false;
+
+  static Future<void> initialize(int businessId) async {
+    final features = await BusinessSettingsDao.getFeatures(businessId);
+    for (final f in features) {
+      final name = f['feature_name'];
+      final enabled = f['enabled'] == 1;
+
+      if (name == 'show_product_unit') {
+        showProductUnit = enabled;
+      } else if (name == 'show_previous_balance_in_invoice') {
+        showPreviousBalanceInInvoice = enabled;
+      } else if (name == 'show_salesman_in_invoice') {
+        showSalesmanInInvoice = enabled;
+      } else if (name == 'require_password_for_profit') {
+        requirePasswordForProfit = enabled;
+      }
+    }
+  }
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
-  static const bool showNajidTemplate = true;
+  static const bool showNajidTemplate = false;
 
   /// Set to false to hide the "Khanbaz Traders (Classic Grid)" template.
-  static const bool showKhanbazTemplate = false;
+  static const bool showKhanbazTemplate = true;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
   static const bool showHassanTemplate = false;

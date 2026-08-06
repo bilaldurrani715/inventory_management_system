@@ -33,8 +33,8 @@ class AppButton extends StatelessWidget {
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18),
-              const SizedBox(width: 8),
+              Icon(icon, size: 16),
+              const SizedBox(width: 6),
               Text(text),
             ],
           )
@@ -47,9 +47,9 @@ class AppButton extends StatelessWidget {
             backgroundColor: scheme.primary,
             foregroundColor: scheme.onPrimary,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,
@@ -61,9 +61,9 @@ class AppButton extends StatelessWidget {
             foregroundColor: scheme.primary,
             side: BorderSide(color: scheme.primary),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,
@@ -73,7 +73,7 @@ class AppButton extends StatelessWidget {
         return TextButton(
           style: TextButton.styleFrom(
             foregroundColor: scheme.primary,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
           onPressed: isLoading ? null : onPressed,
           child: child,
