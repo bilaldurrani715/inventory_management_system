@@ -1678,13 +1678,32 @@ class PdfService {
     final partyName = party['name'] ?? '';
     final partyPhone = party['phone'] ?? '';
 
-    pw.Font? _fallback;
+    pw.Font? urduFont;
     try {
-      _fallback = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
-      );
+      urduFont = await PdfGoogleFonts.notoNaskhArabicRegular();
     } catch (_) {}
-    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.amiriRegular();
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+        );
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load(
+            'assets/fonts/Noto_Nastaliq_Urdu/static/NotoNastaliqUrdu-Regular.ttf',
+          ),
+        );
+      } catch (_) {}
+    }
+    final fallbackFonts = <pw.Font>[if (urduFont != null) urduFont];
 
     pdf.addPage(
       pw.MultiPage(
@@ -1693,7 +1712,7 @@ class PdfService {
         theme: pw.ThemeData.withFont(
           base: font,
           bold: boldFont,
-          fontFallback: _fallbackList,
+          fontFallback: fallbackFonts,
         ),
         build: (pw.Context ctx) {
           final khanbazColumnWidths = <int, pw.TableColumnWidth>{
@@ -1704,6 +1723,19 @@ class PdfService {
             4: const pw.FlexColumnWidth(2),
             5: const pw.FlexColumnWidth(2.5),
           };
+
+          final hasPrev = InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+              invoice.containsKey('previous_balance') &&
+              invoice['previous_balance'] != null;
+          final prevBal = double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0;
+          final invTotal = double.tryParse(invoice['total']?.toString() ?? '0') ?? 0;
+          final invReceived = double.tryParse(invoice['received']?.toString() ?? '0') ?? 0;
+          
+          final finalTotal = hasPrev ? (prevBal + invTotal) : invTotal;
+          final finalBalance = hasPrev 
+              ? (invoice.containsKey('current_balance') ? (double.tryParse(invoice['current_balance']?.toString() ?? '0') ?? 0) : (finalTotal - invReceived))
+              : (invTotal - invReceived);
+
           return [
             pw.Center(child: pw.Text("Invoice", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16))),
             pw.SizedBox(height: 10),
@@ -1872,37 +1904,13 @@ class PdfService {
                           width: double.infinity,
                           child: pw.Text("Amounts", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
                         ),
-                        if (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
-                            invoice.containsKey('previous_balance') &&
-                            invoice['previous_balance'] != null)
-                          _buildKhanbazSummaryRow("Previous Balance", invoice['previous_balance']),
-                        if (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
-                            invoice.containsKey('previous_balance') &&
-                            invoice['previous_balance'] != null)
-                          _buildKhanbazSummaryRow("Sub Total", invoice['total']),
-                        _buildKhanbazSummaryRow(
-                          "Total",
-                          (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
-                                  invoice.containsKey('previous_balance') &&
-                                  invoice['previous_balance'] != null)
-                              ? ((double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0) +
-                                  (double.tryParse(invoice['total']?.toString() ?? '0') ?? 0))
-                              : invoice['total'],
-                        ),
-                        _buildKhanbazSummaryRow("Received", invoice['received'] ?? 0),
-                        _buildKhanbazSummaryRow(
-                          "Balance",
-                          (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
-                                  invoice.containsKey('previous_balance') &&
-                                  invoice['previous_balance'] != null)
-                              ? (invoice.containsKey('current_balance')
-                                  ? invoice['current_balance']
-                                  : ((double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0) +
-                                      (double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) -
-                                      (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0)))
-                              : ((double.tryParse(invoice['total']?.toString() ?? '0') ?? 0) -
-                                  (double.tryParse(invoice['received']?.toString() ?? '0') ?? 0)),
-                        ),
+                        if (hasPrev)
+                          _buildKhanbazSummaryRow("Previous Balance", prevBal),
+                        if (hasPrev)
+                          _buildKhanbazSummaryRow("Sub Total", invTotal),
+                        _buildKhanbazSummaryRow("Total", finalTotal),
+                        _buildKhanbazSummaryRow("Received", invReceived),
+                        _buildKhanbazSummaryRow("Balance", finalBalance),
                       ]
                     )
                   )
@@ -1918,6 +1926,11 @@ class PdfService {
               date: date,
               partyName: partyName,
               businessName: businessName,
+              totalAmount: finalTotal,
+              receivedAmount: invReceived,
+              balanceAmount: finalBalance,
+              urduFont: urduFont,
+              fallbackFonts: fallbackFonts,
             ),
           ];
         }
@@ -1946,6 +1959,11 @@ class PdfService {
     required String date,
     required String partyName,
     required String businessName,
+    required double totalAmount,
+    required double receivedAmount,
+    required double balanceAmount,
+    pw.Font? urduFont,
+    List<pw.Font> fallbackFonts = const [],
   }) {
     return pw.Column(
       mainAxisSize: pw.MainAxisSize.min,
@@ -2024,14 +2042,52 @@ class PdfService {
                 ),
               ),
 
+              pw.SizedBox(height: 6),
+
+              // Amounts section
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 8),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text("Total Amount: Rs ${totalAmount.toStringAsFixed(2)}", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                    pw.Text("Received: Rs ${receivedAmount.toStringAsFixed(2)}", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                    pw.Text("Balance: Rs ${balanceAmount.toStringAsFixed(2)}", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                  ]
+                )
+              ),
+              
+              pw.SizedBox(height: 6),
+
               // Acknowledgment Statement
               pw.Padding(
-                padding: const pw.EdgeInsets.fromLTRB(8, 8, 8, 12),
+                padding: const pw.EdgeInsets.fromLTRB(8, 8, 8, 4),
                 child: pw.Text(
                   "I / We acknowledge receipt of the above-mentioned items in good condition and confirm that the bill amount is correct.",
                   style: const pw.TextStyle(
                     fontSize: 9,
                     color: PdfColors.grey800,
+                  ),
+                ),
+              ),
+
+              // Urdu Disclaimer — font explicitly set + fontFallback on style
+              // (same pattern as the working Medical Inventory App)
+              if (urduFont != null)
+              pw.Padding(
+                padding: const pw.EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: pw.Align(
+                  alignment: pw.Alignment.centerRight,
+                  child: pw.Text(
+                    "مال موقع پر چیک کریں بعد میں کمپنی والے زمہ دار نہیں ہونگے",
+                    textDirection: pw.TextDirection.rtl,
+                    style: pw.TextStyle(
+                      font: urduFont,
+                      fontFallback: fallbackFonts,
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.red800,
+                    ),
                   ),
                 ),
               ),
