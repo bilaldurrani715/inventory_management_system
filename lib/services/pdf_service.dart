@@ -2395,13 +2395,11 @@ class PdfService {
               border: pw.TableBorder.all(width: 0.5, color: PdfColors.grey600),
               columnWidths: {
                 0: const pw.FixedColumnWidth(28),   // Sr#
-                1: const pw.FixedColumnWidth(55),   // Item (code)
-                2: const pw.FlexColumnWidth(3),     // Item Description
-                3: const pw.FlexColumnWidth(1.5),   // Brand
-                4: const pw.FixedColumnWidth(38),   // Qty
-                5: const pw.FixedColumnWidth(32),   // Unit
-                6: const pw.FixedColumnWidth(60),   // Rate
-                7: const pw.FixedColumnWidth(68),   // Total
+                1: const pw.FlexColumnWidth(4.5),   // Product Name
+                2: const pw.FixedColumnWidth(38),   // Qty
+                3: const pw.FixedColumnWidth(32),   // Unit
+                4: const pw.FixedColumnWidth(60),   // Rate
+                5: const pw.FixedColumnWidth(68),   // Total
               },
               headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5),
               cellStyle: const pw.TextStyle(fontSize: 8.5),
@@ -2410,24 +2408,20 @@ class PdfService {
               headerAlignments: {
                 0: pw.Alignment.center,
                 1: pw.Alignment.centerLeft,
-                2: pw.Alignment.centerLeft,
-                3: pw.Alignment.centerLeft,
-                4: pw.Alignment.center,
-                5: pw.Alignment.center,
-                6: pw.Alignment.centerRight,
-                7: pw.Alignment.centerRight,
+                2: pw.Alignment.center,
+                3: pw.Alignment.center,
+                4: pw.Alignment.centerRight,
+                5: pw.Alignment.centerRight,
               },
               cellAlignments: {
                 0: pw.Alignment.center,
                 1: pw.Alignment.centerLeft,
-                2: pw.Alignment.centerLeft,
-                3: pw.Alignment.centerLeft,
-                4: pw.Alignment.center,
-                5: pw.Alignment.center,
-                6: pw.Alignment.centerRight,
-                7: pw.Alignment.centerRight,
+                2: pw.Alignment.center,
+                3: pw.Alignment.center,
+                4: pw.Alignment.centerRight,
+                5: pw.Alignment.centerRight,
               },
-              headers: ['Sr#', 'Item', 'Item Description', 'Brand', 'Qty', 'Unit', 'Rate', 'Total'],
+              headers: ['Sr#', 'Product Name', 'Qty', 'Unit', 'Rate', 'Total'],
               data: items.asMap().entries.map((e) {
                 final idx = e.key + 1;
                 final item = e.value;
@@ -2437,13 +2431,12 @@ class PdfService {
                 final code = item['product_code']?.toString() ??
                     item['sku']?.toString() ??
                     item['item_code']?.toString() ?? '';
-                final brand = item['brand']?.toString() ?? '';
+                final name = item['product_name']?.toString() ?? '';
+                final productName = code.isNotEmpty ? '$code - $name' : name;
                 final unit = item['base_unit']?.toString() ?? item['unit']?.toString() ?? 'Set';
                 return [
                   idx.toString(),
-                  code,
-                  item['product_name']?.toString() ?? '',
-                  brand,
+                  productName,
                   qty.toStringAsFixed(qty.truncateToDouble() == qty ? 0 : 2),
                   unit,
                   'Rs ${fmt.format(price)}',
