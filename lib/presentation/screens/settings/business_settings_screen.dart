@@ -869,7 +869,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                   share: true,
                   businessId: widget.businessId,
                   settings: {
-                    'name': _nameCtrl.text,
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
                     'phone': _phoneCtrl.text,
                     'address': _addressCtrl.text,
                   },
