@@ -2237,8 +2237,9 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 28, vertical: 28),
+        // Custom size: 15 cm x 20 cm (1 cm = ~28.3465 points)
+        pageFormat: const PdfPageFormat(15 * 28.3465, 20 * 28.3465),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         theme: pw.ThemeData.withFont(base: font, bold: boldFont),
         footer: (pw.Context ctx) {
           return pw.Padding(
