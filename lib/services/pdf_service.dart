@@ -2241,34 +2241,15 @@ class PdfService {
         margin: const pw.EdgeInsets.symmetric(horizontal: 28, vertical: 28),
         theme: pw.ThemeData.withFont(base: font, bold: boldFont),
         footer: (pw.Context ctx) {
-          return pw.Container(
-            decoration: const pw.BoxDecoration(
-              border: pw.Border(top: pw.BorderSide(width: 0.5, color: PdfColors.grey400)),
-            ),
-            padding: const pw.EdgeInsets.only(top: 4),
+          return pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 8),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    if (businessAddress.isNotEmpty)
-                      pw.Text('Address: $businessAddress',
-                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
-                    if (businessPhone.isNotEmpty)
-                      pw.Text('Contact: $businessPhone',
-                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text('Printed On: $printedOn',
-                        style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
-                    pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-                        style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
-                  ],
-                ),
+                pw.Text('Printed On: $printedOn',
+                    style: const pw.TextStyle(fontSize: 8.5)),
+                pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+                    style: const pw.TextStyle(fontSize: 8.5)),
               ],
             ),
           );
@@ -2539,6 +2520,35 @@ class PdfService {
                 ),
               ],
             ),
+            pw.SizedBox(height: 15),
+
+            // ── Address & Contact (Bottom Bordered Box) ──────────────
+            if (businessAddress.isNotEmpty || businessPhone.isNotEmpty)
+              pw.Container(
+                width: double.infinity,
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                ),
+                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    if (businessAddress.isNotEmpty)
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 2),
+                        child: pw.Row(children: [
+                          pw.Text('Address: ', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                          pw.Text(businessAddress, style: const pw.TextStyle(fontSize: 9)),
+                        ]),
+                      ),
+                    if (businessPhone.isNotEmpty)
+                      pw.Row(children: [
+                        pw.Text('Contact: ', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                        pw.Text(businessPhone, style: const pw.TextStyle(fontSize: 9)),
+                      ]),
+                  ],
+                ),
+              ),
           ];
         },
       ),
