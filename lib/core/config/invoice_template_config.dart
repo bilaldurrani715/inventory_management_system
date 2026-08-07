@@ -49,4 +49,7 @@ class InvoiceTemplateConfig {
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
   static const bool showHassanTemplate = false;
+
+  /// Set to false to hide the "Master Auto (Sale Invoice)" template.
+  static const bool showMasterAutoTemplate = true;
 }

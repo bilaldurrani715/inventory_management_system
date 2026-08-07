@@ -126,6 +126,17 @@ class PdfService {
         settings: settings,
         context: context,
       );
+    } else if (template == 'Master Auto' &&
+        InvoiceTemplateConfig.showMasterAutoTemplate) {
+      return generateMasterAutoInvoicePdf(
+        party: party,
+        invoice: invoice,
+        items: items,
+        share: share,
+        businessId: businessId,
+        settings: settings,
+        context: context,
+      );
     } else {
       return generateStandardInvoicePdf(
         party: party,
@@ -2169,6 +2180,421 @@ class PdfService {
       ],
     );
   }
+
+  /* ========================= MASTER AUTO INVOICE PDF ========================= */
+  static Future<void> generateMasterAutoInvoicePdf({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    bool share = false,
+    required dynamic businessId,
+    required dynamic settings,
+    BuildContext? context,
+  }) async {
+    final pdf = pw.Document();
+
+    final font = pw.Font.ttf(await rootBundle.load("assets/fonts/Roboto-Regular.ttf"));
+    final boldFont = pw.Font.ttf(await rootBundle.load("assets/fonts/Roboto-Regular.ttf"));
+
+    final rawDate = invoice['payment_date'] ?? invoice['display_date'] ??
+        invoice['created_at'] ?? DateTime.now().toIso8601String();
+    final parsedDate = DateTime.tryParse(rawDate.toString()) ?? DateTime.now();
+    final date = DateFormat('dd-MMM-yyyy').format(parsedDate);
+    final printedOn = DateFormat('dd-MMM-yyyy h:mm:ssa').format(DateTime.now());
+
+    final business = await BusinessDao.getById(businessId);
+    final businessName = settings?['name'] ?? business?['name'] ?? 'MASTER AUTO';
+    final businessTagline = settings?['tagline'] ??
+        business?['tagline'] ??
+        'Top Supplier of Auto Parts for Massey Ferguson · Fiat · Ford · Bedford · Toyota Vehicles';
+    final businessAddress = settings?['address'] ?? business?['address'] ?? '';
+    final businessPhone = settings?['phone'] ?? business?['phone'] ?? '';
+
+    final invoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    final partyName = party['name']?.toString() ?? '';
+    final partyAddress = party['address']?.toString() ?? '';
+    final partyCity = party['city']?.toString() ?? '';
+    final partyPhone = party['phone']?.toString() ?? '';
+    final billType = invoice['bill_type']?.toString() ?? 'Cash';
+
+    // Amounts
+    final prevBal = double.tryParse(invoice['previous_balance']?.toString() ?? '0') ?? 0.0;
+    final hasPrev = InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+        invoice.containsKey('previous_balance') &&
+        invoice['previous_balance'] != null;
+    final invTotal = double.tryParse(invoice['total']?.toString() ?? '0') ?? 0.0;
+    final invReceived = double.tryParse(invoice['received']?.toString() ?? '0') ?? 0.0;
+    final totalDiscount = double.tryParse(invoice['discount']?.toString() ?? '0') ?? 0.0;
+    final totalCharges = double.tryParse(invoice['charges']?.toString() ?? '0') ?? 0.0;
+    final grandTotal = hasPrev ? (prevBal + invTotal) : invTotal;
+    final finalBalance = hasPrev
+        ? (invoice.containsKey('current_balance')
+            ? (double.tryParse(invoice['current_balance']?.toString() ?? '0') ?? 0.0)
+            : (grandTotal - invReceived))
+        : (invTotal - invReceived);
+
+    final fmt = NumberFormat('#,##0.00');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 28, vertical: 28),
+        theme: pw.ThemeData.withFont(base: font, bold: boldFont),
+        footer: (pw.Context ctx) {
+          return pw.Container(
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(top: pw.BorderSide(width: 0.5, color: PdfColors.grey400)),
+            ),
+            padding: const pw.EdgeInsets.only(top: 4),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    if (businessAddress.isNotEmpty)
+                      pw.Text('Address: $businessAddress',
+                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                    if (businessPhone.isNotEmpty)
+                      pw.Text('Contact: $businessPhone',
+                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text('Printed On: $printedOn',
+                        style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                    pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+                        style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+        build: (pw.Context ctx) {
+          return [
+            // ── HEADER ──────────────────────────────────────────────────────
+            pw.Center(
+              child: pw.Column(
+                children: [
+                  pw.Text(
+                    businessName.toUpperCase(),
+                    style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    businessTagline,
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                  ),
+                ],
+              ),
+            ),
+
+            pw.Divider(thickness: 0.5, color: PdfColors.grey500),
+            pw.SizedBox(height: 4),
+
+            // ── SALE INVOICE TITLE + VOUCHER INFO ───────────────────────────
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Sale Invoice',
+                  style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text('Voucher #: $invoiceNo',
+                        style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                    pw.Text('Date: $date',
+                        style: const pw.TextStyle(fontSize: 9)),
+                  ],
+                ),
+              ],
+            ),
+
+            pw.SizedBox(height: 6),
+
+            // ── ACCOUNT DETAIL BOX ───────────────────────────────────────────
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+              ),
+              child: pw.Column(
+                children: [
+                  // Header row
+                  pw.Container(
+                    color: PdfColors.grey200,
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('Account Detail',
+                            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                        pw.Text('Ref #',
+                            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                      ],
+                    ),
+                  ),
+                  pw.Divider(height: 0, thickness: 0.5, color: PdfColors.grey600),
+                  // Customer name + Bill type
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Row(children: [
+                          pw.Text('Customer Name  ',
+                              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+                          pw.Text(partyName.toUpperCase(),
+                              style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                        ]),
+                        pw.Container(
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                          ),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
+                            children: [
+                              pw.Text('Bill Type:',
+                                  style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                              pw.Text(billType,
+                                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Address row
+                  if (partyAddress.isNotEmpty)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: pw.Row(children: [
+                        pw.Text('Address  ',
+                            style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+                        pw.Text(partyAddress,
+                            style: const pw.TextStyle(fontSize: 8.5)),
+                      ]),
+                    ),
+                  // City + contact row
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Row(children: [
+                          if (partyCity.isNotEmpty) ...[
+                            pw.Text('City: ',
+                                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+                            pw.Text(partyCity,
+                                style: const pw.TextStyle(fontSize: 8.5)),
+                          ],
+                        ]),
+                        if (partyPhone.isNotEmpty)
+                          pw.Text('Contact Inf: $partyPhone',
+                              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            pw.SizedBox(height: 8),
+
+            // ── ITEMS TABLE ──────────────────────────────────────────────────
+            pw.TableHelper.fromTextArray(
+              border: pw.TableBorder.all(width: 0.5, color: PdfColors.grey600),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(28),   // Sr#
+                1: const pw.FixedColumnWidth(55),   // Item (code)
+                2: const pw.FlexColumnWidth(3),     // Item Description
+                3: const pw.FlexColumnWidth(1.5),   // Brand
+                4: const pw.FixedColumnWidth(38),   // Qty
+                5: const pw.FixedColumnWidth(32),   // Unit
+                6: const pw.FixedColumnWidth(60),   // Rate
+                7: const pw.FixedColumnWidth(68),   // Total
+              },
+              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+              cellAlignment: pw.Alignment.centerRight,
+              headerAlignments: {
+                0: pw.Alignment.center,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.centerLeft,
+                3: pw.Alignment.centerLeft,
+                4: pw.Alignment.center,
+                5: pw.Alignment.center,
+                6: pw.Alignment.centerRight,
+                7: pw.Alignment.centerRight,
+              },
+              cellAlignments: {
+                0: pw.Alignment.center,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.centerLeft,
+                3: pw.Alignment.centerLeft,
+                4: pw.Alignment.center,
+                5: pw.Alignment.center,
+                6: pw.Alignment.centerRight,
+                7: pw.Alignment.centerRight,
+              },
+              headers: ['Sr#', 'Item', 'Item Description', 'Brand', 'Qty', 'Unit', 'Rate', 'Total'],
+              data: items.asMap().entries.map((e) {
+                final idx = e.key + 1;
+                final item = e.value;
+                final qty = double.tryParse(item['quantity']?.toString() ?? '1') ?? 1.0;
+                final price = double.tryParse(item['price']?.toString() ?? '0') ?? 0.0;
+                final amount = qty * price;
+                final code = item['product_code']?.toString() ??
+                    item['sku']?.toString() ??
+                    item['item_code']?.toString() ?? '';
+                final brand = item['brand']?.toString() ?? '';
+                final unit = item['base_unit']?.toString() ?? item['unit']?.toString() ?? 'Set';
+                return [
+                  idx.toString(),
+                  code,
+                  item['product_name']?.toString() ?? '',
+                  brand,
+                  qty.toStringAsFixed(qty.truncateToDouble() == qty ? 0 : 2),
+                  unit,
+                  'Rs ${fmt.format(price)}',
+                  'Rs ${fmt.format(amount)}',
+                ];
+              }).toList(),
+            ),
+
+            pw.SizedBox(height: 10),
+
+            // ── BOTTOM SECTION: Transportation Details + Totals ──────────────
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                // Transportation Details (left)
+                pw.Expanded(
+                  flex: 5,
+                  child: pw.Container(
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Container(
+                          color: PdfColors.grey200,
+                          width: double.infinity,
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                          child: pw.Text('Transportation Details',
+                              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                        ),
+                        pw.Divider(height: 0, thickness: 0.5, color: PdfColors.grey600),
+                        _buildMasterAutoTransportRow('Transporter Name', ''),
+                        pw.Divider(height: 0, thickness: 0.5, color: PdfColors.grey300),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                          child: pw.Row(
+                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              _buildMasterAutoLabelValue('Deliver Date', date),
+                              _buildMasterAutoLabelValue('TR #', ''),
+                            ],
+                          ),
+                        ),
+                        pw.Divider(height: 0, thickness: 0.5, color: PdfColors.grey300),
+                        _buildMasterAutoTransportRow('No of Cases', ''),
+                        pw.SizedBox(height: 4),
+                      ],
+                    ),
+                  ),
+                ),
+
+                pw.SizedBox(width: 8),
+
+                // Totals Summary (right)
+                pw.Expanded(
+                  flex: 4,
+                  child: pw.Container(
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                    ),
+                    child: pw.Column(
+                      children: [
+                        _buildMasterAutoSummaryRow('Total', 'Rs ${fmt.format(invTotal)}', isBold: false),
+                        _buildMasterAutoSummaryRow('Total Discount', 'Rs ${fmt.format(totalDiscount)}', isBold: false),
+                        _buildMasterAutoSummaryRow('Total Charges', 'Rs ${fmt.format(totalCharges)}', isBold: false),
+                        _buildMasterAutoSummaryRow('Grand Total', 'Rs ${fmt.format(grandTotal)}', isBold: true),
+                        if (hasPrev)
+                          _buildMasterAutoSummaryRow('Previous Balance', 'Rs ${fmt.format(prevBal)}', isBold: false),
+                        _buildMasterAutoSummaryRow('Receivings', 'Rs ${fmt.format(invReceived)}', isBold: false),
+                        _buildMasterAutoSummaryRow('Final Balance', 'Rs ${fmt.format(finalBalance)}', isBold: true, isLast: true),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    await _handleOutput(
+        pdf, share, "Invoice_${invoiceNo.toString().replaceAll('/', '-')}", context: context);
+  }
+
+  static pw.Widget _buildMasterAutoTransportRow(String label, String value) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      child: pw.Row(
+        children: [
+          pw.Text('$label  ', style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+          pw.Text(value, style: const pw.TextStyle(fontSize: 8.5)),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _buildMasterAutoLabelValue(String label, String value) {
+    return pw.Row(
+      children: [
+        pw.Text('$label  ', style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+        pw.Text(value, style: const pw.TextStyle(fontSize: 8.5)),
+      ],
+    );
+  }
+
+  static pw.Widget _buildMasterAutoSummaryRow(String label, String value,
+      {bool isBold = false, bool isLast = false}) {
+    return pw.Container(
+      decoration: pw.BoxDecoration(
+        color: isBold ? PdfColors.grey100 : PdfColors.white,
+        border: isLast
+            ? null
+            : const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.5, color: PdfColors.grey400))).border,
+      ),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(label,
+              style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Text(value,
+              style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        ],
+      ),
+    );
+  }
+
 
   static Future<void> generateHassanInvoicePdf({
     required Map<String, dynamic> party,

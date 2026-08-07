@@ -68,6 +68,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         if (InvoiceTemplateConfig.showNajidTemplate) 'Najid Fancy Showroom',
         if (InvoiceTemplateConfig.showKhanbazTemplate) 'Khanbaz',
         if (InvoiceTemplateConfig.showHassanTemplate) 'Hassan Enterprises',
+        if (InvoiceTemplateConfig.showMasterAutoTemplate) 'Master Auto',
       ];
       if (!validTemplates.contains(_template)) {
         _template = 'Standard';
@@ -448,6 +449,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                 value: 'Hassan Enterprises',
                 child: Text('Hassan Enterprises (Pharma Distributor)'),
               ),
+            if (InvoiceTemplateConfig.showMasterAutoTemplate)
+              const DropdownMenuItem(
+                value: 'Master Auto',
+                child: Text('Master Auto (Sale Invoice)'),
+              ),
           ],
           onChanged: (val) => setState(() => _template = val!),
           decoration: const InputDecoration(
@@ -799,6 +805,73 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                     'phone': _phoneCtrl.text,
                     'address': _addressCtrl.text,
                     'owner_name': 'Mrs. Sumrah Mahmood',
+                  },
+                );
+              },
+            ),
+          ),
+        if (_template == 'Master Auto' && InvoiceTemplateConfig.showMasterAutoTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Master Auto Template'),
+              onPressed: () {
+                PdfService.generateMasterAutoInvoicePdf(
+                  party: {
+                    'name': 'MASTER AUTOS BANNU',
+                    'phone': '03369157172 - 03160196657',
+                    'address': 'GTS ADDA BANNU',
+                    'city': 'BANNU',
+                  },
+                  invoice: {
+                    'invoice_no': 'SI-13191',
+                    'bill_type': 'Cash',
+                    'total': 17000,
+                    'received': 17000,
+                    'discount': 0,
+                    'charges': 0,
+                  },
+                  items: [
+                    {
+                      'product_code': '240/N-(3-PCS)',
+                      'product_name': 'AUTO MAIZER PAIP',
+                      'brand': 'SPACO',
+                      'quantity': 4,
+                      'base_unit': 'Set',
+                      'price': 1400,
+                    },
+                    {
+                      'product_code': '260-TURBO N/M(3-PCS)',
+                      'product_name': 'AUTO MAIZER PAIP',
+                      'brand': 'SPACO',
+                      'quantity': 2,
+                      'base_unit': 'Set',
+                      'price': 1500,
+                    },
+                    {
+                      'product_code': '480/N-(3-PCS)',
+                      'product_name': 'AUTO MAIZER PAIP',
+                      'brand': 'SPACO',
+                      'quantity': 4,
+                      'base_unit': 'Set',
+                      'price': 1400,
+                    },
+                    {
+                      'product_code': '540/N-(4-PCS)',
+                      'product_name': 'AUTO MAIZER PAIP',
+                      'brand': 'SPACO',
+                      'quantity': 2,
+                      'base_unit': 'Set',
+                      'price': 1400,
+                    },
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'name': _nameCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
                   },
                 );
               },
