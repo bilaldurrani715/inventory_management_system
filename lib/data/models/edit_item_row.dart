@@ -23,10 +23,14 @@ class EditItemRow {
   bool conversionMultiply;
   double garderLength;
   double garderRate;
+  
+  String discountType;
+  double discountValue;
 
   /// CONTROLLERS
   late TextEditingController qtyCtrl;
   late TextEditingController priceCtrl;
+  late TextEditingController discountCtrl;
 
   bool isReleased;
 
@@ -47,19 +51,31 @@ class EditItemRow {
     this.garderLength = 1.0,
     this.garderRate = 1.0,
     this.isReleased = false,
+    this.discountType = 'percent',
+    this.discountValue = 0.0,
   }) {
     qtyCtrl = TextEditingController(text: saleQty.toString());
     priceCtrl = TextEditingController(text: price.toString());
+    discountCtrl = TextEditingController(text: discountValue > 0 ? discountValue.toString() : '');
   }
 
   double get qty => double.tryParse(qtyCtrl.text) ?? 0;
 
   double get unitPrice => double.tryParse(priceCtrl.text) ?? 0;
 
-  double get total => qty * unitPrice;
+  double get total {
+    final t = qty * unitPrice;
+    final dValue = double.tryParse(discountCtrl.text) ?? 0;
+    if (discountType == 'amount') {
+      return t - dValue;
+    } else {
+      return t * (1 - (dValue / 100));
+    }
+  }
 
   void dispose() {
     qtyCtrl.dispose();
     priceCtrl.dispose();
+    discountCtrl.dispose();
   }
 }

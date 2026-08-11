@@ -108,6 +108,44 @@ class _ProductsScreenState extends State<ProductsScreen> {
     });
   }
 
+  Future<void> _deleteProduct(Map<String, dynamic> p) async {
+    final loc = AppLocalizations.of(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Product'),
+        content: Text('Are you sure you want to delete ${p['name']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(loc?.cancel ?? 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final success = await ProductDao.deleteProduct(p['id'] as int);
+    if (!success) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Cannot delete product. It has stock or sale history.'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } else {
+      _loadProducts();
+    }
+
+  }
+
   Future<void> _editProduct(Map<String, dynamic> p) async {
     final nameCtrl = TextEditingController(text: (p['name'] ?? '').toString());
     final unitCtrl = TextEditingController(text: (p['unit'] ?? '').toString());
@@ -542,6 +580,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 child: _ProductsListOrTable(
                                   products: _filteredProducts,
                                   onEdit: _editProduct,
+                                  onDelete: _deleteProduct,
                                   onInfo: _showSecretProductDetails,
                                   isMobile: width < 800,
                                   showCustomDetails: _showCustomDetails,
@@ -717,6 +756,7 @@ class _FilterBar extends StatelessWidget {
 class _ProductsListOrTable extends StatelessWidget {
   final List<Map<String, dynamic>> products;
   final void Function(Map<String, dynamic>) onEdit;
+  final void Function(Map<String, dynamic>) onDelete;
   final void Function(Map<String, dynamic>) onInfo;
   final bool isMobile;
   final bool showCustomDetails;
@@ -724,6 +764,7 @@ class _ProductsListOrTable extends StatelessWidget {
   const _ProductsListOrTable({
     required this.products,
     required this.onEdit,
+    required this.onDelete,
     required this.onInfo,
     required this.isMobile,
     required this.showCustomDetails,
@@ -824,6 +865,10 @@ class _ProductsListOrTable extends StatelessWidget {
                       icon: const Icon(Icons.edit, color: AppColors.primary),
                       onPressed: () => onEdit(p),
                     ),
+                    IconButton(
+                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                      onPressed: () => onDelete(p),
+                    ),
                   ],
                 ),
               ],
@@ -894,6 +939,10 @@ class _ProductsListOrTable extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.edit, size: 20),
                       onPressed: () => onEdit(p),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete, size: 20, color: Theme.of(context).colorScheme.error),
+                      onPressed: () => onDelete(p),
                     ),
                   ],
                 ),

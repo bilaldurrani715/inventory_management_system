@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 23;
+  static const int _dbVersion = 25;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -353,6 +353,8 @@ class DatabaseHelper {
         party_id INTEGER,
         type TEXT CHECK(type IN ('sale','purchase','cash')),
         total REAL NOT NULL,
+        discount REAL DEFAULT 0,
+        discount_percent REAL DEFAULT 0,
         bill_no TEXT,
         created_at TEXT NOT NULL,
         sale_mode TEXT CHECK(sale_mode IN ('DIRECT','RESERVED')) DEFAULT 'DIRECT',
@@ -377,6 +379,8 @@ class DatabaseHelper {
         base_unit TEXT,
         price REAL NOT NULL,
         cost_rate REAL DEFAULT 0,
+        discount_type TEXT DEFAULT 'percent',
+        discount_value REAL DEFAULT 0,
         unit_length REAL DEFAULT 1.0,
         weight_per_unit REAL DEFAULT 1.0,
         $_syncColumns,
@@ -1038,6 +1042,16 @@ class DatabaseHelper {
         WHERE (cost_rate = 0 OR cost_rate IS NULL)
         AND (SELECT type FROM transactions WHERE transactions.id = transaction_items.transaction_id) = 'sale'
       ''');
+    }
+
+    if (oldVersion < 24) {
+      await _addColumnIfMissing(db, 'transaction_items', 'discount_type', "TEXT DEFAULT 'percent'");
+      await _addColumnIfMissing(db, 'transaction_items', 'discount_value', "REAL DEFAULT 0");
+    }
+
+    if (oldVersion < 25) {
+      await _addColumnIfMissing(db, 'transactions', 'discount', "REAL DEFAULT 0");
+      await _addColumnIfMissing(db, 'transactions', 'discount_percent', "REAL DEFAULT 0");
     }
   }
 

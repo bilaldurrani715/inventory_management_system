@@ -51,6 +51,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final refCtrl = TextEditingController();
   final transportCtrl = TextEditingController();
   final labourCtrl = TextEditingController();
+  final discountCtrl = TextEditingController();
+  bool isDiscountPercent = false;
 
   DateTime paymentDate = DateTime.now();
 
@@ -62,6 +64,25 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final List<EditItemRow> items = [];
 
   bool _loaded = false;
+
+  double get totalAmount {
+    return items.fold(0.0, (sum, row) {
+      final q = double.tryParse(row.qtyCtrl.text) ?? 0.0;
+      final p = double.tryParse(row.priceCtrl.text) ?? 0.0;
+      return sum + (q * p);
+    });
+  }
+
+  double get calculatedDiscount {
+    final d = double.tryParse(discountCtrl.text) ?? 0;
+    if (d <= 0) return 0;
+    if (isDiscountPercent) {
+      return (totalAmount * d) / 100;
+    }
+    return d;
+  }
+
+  double get grandTotal => totalAmount - calculatedDiscount;
 
   @override
   void didChangeDependencies() {
@@ -96,6 +117,37 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     paidCtrl.text = (tx['paid_amount'] ?? 0).toString();
 
     paymentType = tx['payment_type'] ?? 'cash';
+
+    final discountVal = (tx['discount'] as num?)?.toDouble() ?? 0.0;
+    final discountPerc = (tx['discount_percent'] as num?)?.toDouble() ?? 0.0;
+    
+    if (discountPerc > 0) {
+      isDiscountPercent = true;
+      discountCtrl.text = discountPerc.toString();
+    } else if (discountVal > 0) {
+      isDiscountPercent = false;
+      discountCtrl.text = discountVal.toString();
+    } else {
+      // Migrate old item-level discounts
+      double oldItemDiscounts = 0.0;
+      for (final i in tx['items']) {
+        final dType = i['discount_type'] ?? 'percent';
+        final dVal = (i['discount_value'] as num?)?.toDouble() ?? 0.0;
+        if (dVal > 0) {
+          final q = (i['quantity'] as num).toDouble();
+          final p = (i['price'] as num).toDouble();
+          if (dType == 'percent') {
+            oldItemDiscounts += (q * p * dVal) / 100;
+          } else {
+            oldItemDiscounts += dVal;
+          }
+        }
+      }
+      if (oldItemDiscounts > 0) {
+        isDiscountPercent = false;
+        discountCtrl.text = oldItemDiscounts.toStringAsFixed(2);
+      }
+    }
 
     paymentDate =
         DateTime.tryParse(tx['transaction_date'] ?? tx['payment_date'] ?? '') ??
@@ -355,7 +407,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           (double.tryParse(transportCtrl.text) ?? 0) +
           (double.tryParse(labourCtrl.text) ?? 0);
 
-      final newTotal = itemTotal;
+      final newTotal = itemTotal - calculatedDiscount;
 
       final paidAmount = double.tryParse(paidCtrl.text.trim()) ?? 0;
 
@@ -363,6 +415,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         transactionId: transactionId,
         newItems: newItems,
         newTotal: newTotal,
+        discount: calculatedDiscount,
+        discountPercent: isDiscountPercent ? (double.tryParse(discountCtrl.text) ?? 0.0) : 0.0,
         newBillNo: billNoCtrl.text.trim(),
         newPartyId: selectedPartyId!,
         charges: charges,
@@ -691,6 +745,20 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       ),
 
                       const SizedBox(height: 24),
+                      if (txType == 'sale') _discountSection(),
+                      if (txType == 'sale' && calculatedDiscount > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8.0),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
+                              style: const TextStyle(
+                                  color: Colors.red, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 24),
 
                       AppButton(text: (AppLocalizations.of(context)?.updateTransaction ?? 'Update Transaction'), onPressed: _save),
                     ],
@@ -701,6 +769,58 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _discountSection() {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: discountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: isDiscountPercent
+                      ? 'Discount (%)'
+                      : 'Discount (Rs)',
+                  prefixIcon: Icon(
+                    isDiscountPercent ? Icons.percent : Icons.discount,
+                  ),
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 12),
+            ToggleButtons(
+              isSelected: [!isDiscountPercent, isDiscountPercent],
+              onPressed: (index) {
+                setState(() {
+                  isDiscountPercent = index == 1;
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              children: const [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('Rs'),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('%'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -764,6 +884,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 final p = (isSale ? result['sale_price'] : result['cost_price'] as num).toDouble();
                 row.priceCtrl.text = p > 0 ? p.toStringAsFixed(0) : '';
 
+                // Default qty to 1 if not already set
+                if ((double.tryParse(row.qtyCtrl.text) ?? 0) <= 0) {
+                  row.qtyCtrl.text = '1';
+                }
+
                 row.suppliers.clear();
                 row.batches.clear();
 
@@ -776,6 +901,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                 setState(() {});
               }
+
             },
             child: InputDecorator(
               decoration: const InputDecoration(labelText: 'Product'),

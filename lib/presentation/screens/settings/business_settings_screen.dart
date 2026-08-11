@@ -454,6 +454,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                 value: 'Master Auto',
                 child: Text('Master Auto (Sale Invoice)'),
               ),
+            if (InvoiceTemplateConfig.showSufyanTemplate)
+              const DropdownMenuItem(
+                value: 'Sufyan and Brothers',
+                child: Text('Sufyan and Brothers'),
+              ),
           ],
           onChanged: (val) => setState(() => _template = val!),
           decoration: const InputDecoration(
@@ -878,6 +883,55 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
+        if (_template == 'Sufyan and Brothers' && InvoiceTemplateConfig.showSufyanTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Sufyan and Brothers Template'),
+              onPressed: () {
+                PdfService.generateSufyanInvoicePdf(
+                  party: {
+                    'name': 'Ali Customer',
+                    'phone': '0300-1234567',
+                    'address': 'Kakki Adda Bannu',
+                    'city': 'BANNU',
+                  },
+                  invoice: {
+                    'invoice_no': '1076',
+                    'bill_type': 'Cash',
+                    'total': 5300,
+                    'received': 0,
+                    'discount': 0,
+                    'charges': 0,
+                  },
+                  items: [
+                    {
+                      'product_name': 'Item 1',
+                      'quantity': 2,
+                      'base_unit': 'Pcs',
+                      'price': 1500,
+                    },
+                    {
+                      'product_name': 'Item 2',
+                      'quantity': 1,
+                      'base_unit': 'Pcs',
+                      'price': 2300,
+                    },
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                  },
+                );
+              },
+            ),
+          ),
+          
         const SizedBox(height: 32),
         Text(
           AppLocalizations.of(context)?.regionalTax ?? 'Regional & Tax',

@@ -98,6 +98,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
+    final balanceCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
@@ -131,6 +132,15 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   hintText: 'Enter business or shipping address',
                 ),
               ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: balanceCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Previous Balance (optional)',
+                  hintText: 'Enter opening balance if any',
+                ),
+                keyboardType: TextInputType.number,
+              ),
             ],
           ),
         ),
@@ -161,6 +171,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
                 address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                 type: type,
+                previousBalance: double.tryParse(balanceCtrl.text.trim()),
               );
 
               await _loadBaseData();

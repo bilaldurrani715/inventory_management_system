@@ -34,6 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool simpleSalesMode = false;
 
   bool _showProductUnit = InvoiceTemplateConfig.showProductUnit;
+  bool _showProductDiscount = InvoiceTemplateConfig.showProductDiscount;
   bool _showPreviousBalanceInInvoice = InvoiceTemplateConfig.showPreviousBalanceInInvoice;
   bool _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
   bool _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
@@ -101,6 +102,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'show_salesman_in_invoice') {
         InvoiceTemplateConfig.showSalesmanInInvoice = val;
         _showSalesmanInInvoice = val;
+      } else if (name == 'show_product_discount') {
+        InvoiceTemplateConfig.showProductDiscount = val;
+        _showProductDiscount = val;
       } else if (name == 'require_password_for_profit') {
         InvoiceTemplateConfig.requirePasswordForProfit = val;
         _requirePasswordForProfit = val;
@@ -411,6 +415,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Show or hide Product Unit dropdowns (PCS, KG, etc.) from code and UI.'),
           value: _showProductUnit,
           onChanged: (val) => _toggleFeature('show_product_unit', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Product Discount (% / Rs) in App?'),
+          subtitle: const Text('Allow entering product-level discounts (percentage or fixed amount) during sales.'),
+          value: _showProductDiscount,
+          onChanged: (val) => _toggleFeature('show_product_discount', val),
           activeColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(

@@ -74,6 +74,8 @@ class TransactionService {
     required double paidAmount,
     required DateTime paymentDate,
     required bool isReservedSale,
+    double discount = 0.0,
+    double discountPercent = 0.0,
     String? bank,
     String? account,
     String? ref,
@@ -83,7 +85,7 @@ class TransactionService {
       final db = await DatabaseHelper.instance.database;
       await db.transaction((txn) async {
         double itemsTotal = _round(items.fold(0.0, (s, i) => s + i.total));
-        double grandTotal = _round(itemsTotal);
+        double grandTotal = _round(itemsTotal - discount);
 
         final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
         final saleStatus = isReservedSale ? 'RESERVED' : 'COMPLETED';
@@ -94,6 +96,8 @@ class TransactionService {
           partyId: partyId,
           type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
           total: grandTotal,
+          discount: discount,
+          discountPercent: discountPercent,
           billNo: billNo,
           salesman: salesman,
           saleMode: saleMode,
@@ -341,6 +345,8 @@ class TransactionService {
     required int transactionId,
     required List<Map<String, dynamic>> newItems,
     required double newTotal,
+    double discount = 0.0,
+    double discountPercent = 0.0,
     required String newBillNo,
     required int newPartyId,
     required List<TransactionCharge> charges,
@@ -505,6 +511,8 @@ class TransactionService {
           'transactions',
           {
             'total': newTotal,
+            'discount': discount,
+            'discount_percent': discountPercent,
             'bill_no': newBillNo,
             'party_id': newPartyId,
             'transaction_date': paymentDate.toIso8601String(),

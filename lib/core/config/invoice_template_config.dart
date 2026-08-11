@@ -14,6 +14,9 @@ class InvoiceTemplateConfig {
   /// 🔥 Show Product Unit selection (PCS, KG, etc.) in items.
   static bool showProductUnit = true;
 
+  /// 🔥 Show Product Discount input (% / Rs) in sales items.
+  static bool showProductDiscount = false;
+
   /// 🔥 Show Previous Balance & Net Balance in printed invoices.
   static bool showPreviousBalanceInInvoice = true;
 
@@ -31,6 +34,8 @@ class InvoiceTemplateConfig {
 
       if (name == 'show_product_unit') {
         showProductUnit = enabled;
+      } else if (name == 'show_product_discount') {
+        showProductDiscount = enabled;
       } else if (name == 'show_previous_balance_in_invoice') {
         showPreviousBalanceInInvoice = enabled;
       } else if (name == 'show_salesman_in_invoice') {
@@ -45,11 +50,14 @@ class InvoiceTemplateConfig {
   static const bool showNajidTemplate = false;
 
   /// Set to false to hide the "Khanbaz Traders (Classic Grid)" template.
-  static const bool showKhanbazTemplate = true;
+  static const bool showKhanbazTemplate = false;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
   static const bool showHassanTemplate = false;
 
   /// Set to false to hide the "Master Auto (Sale Invoice)" template.
   static const bool showMasterAutoTemplate = true;
+
+  /// Set to false to hide the "Sufyan and Brothers" template.
+  static const bool showSufyanTemplate = false;
 }

@@ -21,6 +21,34 @@ class ProductDao {
     });
   }
 
+  static Future<bool> deleteProduct(int productId) async {
+    final db = await DatabaseHelper.instance.database;
+    
+    // Check if product has any sales/purchases
+    final txRes = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM transaction_items WHERE product_id = ? AND is_deleted = 0',
+      [productId],
+    );
+    final txCount = (txRes.first['count'] as num).toInt();
+    if (txCount > 0) return false;
+
+    // Check if product has any stock batches
+    final stockRes = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM stock_batches WHERE product_id = ? AND is_deleted = 0',
+      [productId],
+    );
+    final stockCount = (stockRes.first['count'] as num).toInt();
+    if (stockCount > 0) return false;
+
+    await db.update(
+      'products',
+      {'is_deleted': 1},
+      where: 'id = ?',
+      whereArgs: [productId],
+    );
+    return true;
+  }
+
   /// ==============================
   /// UPDATE PRODUCT (SAFE)
   /// ==============================

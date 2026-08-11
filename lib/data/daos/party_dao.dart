@@ -29,8 +29,9 @@ class PartyDao {
     required String type, // customer | supplier
     String? phone,
     String? address,
+    double? previousBalance,
   }) async {
-    return DatabaseHelper.instance.insertSync('parties', {
+    final partyId = await DatabaseHelper.instance.insertSync('parties', {
       'business_id': businessId,
       'name': name,
       'phone': phone,
@@ -38,6 +39,37 @@ class PartyDao {
       'type': type,
       'balance': 0,
     });
+
+    if (previousBalance != null && previousBalance > 0) {
+      await DatabaseHelper.instance.insertSync('transactions', {
+        'business_id': businessId,
+        'party_id': partyId,
+        'type': type == 'customer' ? 'sale' : 'purchase',
+        'total': previousBalance,
+        'bill_no': 'Opening Balance',
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+
+    return partyId;
+  }
+
+  static Future<bool> deleteParty(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM transactions WHERE party_id = ? AND is_deleted = 0',
+      [partyId],
+    );
+    final count = (res.first['count'] as num).toInt();
+    if (count > 0) return false;
+
+    await db.update(
+      'parties',
+      {'is_deleted': 1},
+      where: 'id = ?',
+      whereArgs: [partyId],
+    );
+    return true;
   }
 
   static Future<int> totalSuppliers(int businessId) async {

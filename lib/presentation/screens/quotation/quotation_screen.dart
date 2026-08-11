@@ -154,6 +154,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
+    final balanceCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     String type = 'customer';
 
@@ -194,6 +195,12 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     controller: addressCtrl,
                     decoration: const InputDecoration(labelText: 'Address'),
                   ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: balanceCtrl,
+                    decoration: const InputDecoration(labelText: 'Previous Balance (optional)'),
+                    keyboardType: TextInputType.number,
+                  ),
                 ],
               ),
             ),
@@ -214,6 +221,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                   phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
                   address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                   type: type,
+                  previousBalance: double.tryParse(balanceCtrl.text.trim()),
                 );
                 
                 await _loadBaseData();

@@ -358,6 +358,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                       },
                       label: Text(loc?.ledger ?? 'Ledger'),
                     ),
+                    IconButton(
+                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                      onPressed: () => _deleteParty(p),
+                    ),
                     if (pending > 0) ...[
                       const SizedBox(width: 8),
                       ElevatedButton(
@@ -447,6 +451,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                         );
                       },
                       child: Text(loc?.ledger ?? 'Ledger'),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                      onPressed: () => _deleteParty(p),
                     ),
                     if (pending > 0)
                       ElevatedButton(
@@ -704,5 +712,42 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   void _msg(String text) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _deleteParty(Map<String, dynamic> p) async {
+    final loc = AppLocalizations.of(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Party'),
+        content: Text('Are you sure you want to delete ${p['name']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(loc?.cancel ?? 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final success = await PartyDao.deleteParty(p['id'] as int);
+    if (!success) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Cannot delete party. It has transaction history.'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } else {
+      _load();
+    }
   }
 }

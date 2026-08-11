@@ -54,6 +54,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final refCtrl = TextEditingController();
   final transportCtrl = TextEditingController();
   final labourCtrl = TextEditingController();
+  final discountCtrl = TextEditingController();
 
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
@@ -63,6 +64,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   List<String> salesmenList = [];
 
   bool isReservedSale = false;
+  bool isDiscountPercent = false;
   bool _isSaving = false;
 
   @override
@@ -79,6 +81,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
     refCtrl.dispose();
     transportCtrl.dispose();
     labourCtrl.dispose();
+    discountCtrl.dispose();
     super.dispose();
   }
 
@@ -210,6 +213,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
+    final balanceCtrl = TextEditingController();
 
     await showDialog(
       context: context,
@@ -267,6 +271,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   hintText: (AppLocalizations.of(context)?.enterBusinessShippingAddress ?? 'Enter business or shipping address'),
                 ),
               ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: balanceCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Previous Balance (optional)',
+                  hintText: 'Enter opening balance if any',
+                ),
+                keyboardType: TextInputType.number,
+              ),
             ],
           ),
         ),
@@ -300,6 +313,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
                 address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                 type: type,
+                previousBalance: double.tryParse(balanceCtrl.text.trim()),
               );
 
               await _loadParties();
@@ -468,7 +482,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
     return transport + labour;
   }
 
-  double get grandTotal => totalAmount;
+  double get calculatedDiscount {
+    final d = double.tryParse(discountCtrl.text) ?? 0;
+    if (d <= 0) return 0;
+    if (isDiscountPercent) {
+      return (totalAmount * d) / 100;
+    }
+    return d;
+  }
+
+  double get grandTotal => totalAmount - calculatedDiscount;
 
   /* ========================= SAVE ========================= */
 
@@ -574,6 +597,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
         paidAmount: paidAmount,
         paymentDate: paymentDate,
         isReservedSale: isReservedSale,
+        discount: calculatedDiscount,
+        discountPercent: isDiscountPercent ? (double.tryParse(discountCtrl.text) ?? 0.0) : 0.0,
         bank: bankCtrl.text.trim().isEmpty ? null : bankCtrl.text.trim(),
         account: accountCtrl.text.trim().isEmpty
             ? null
@@ -753,6 +778,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       const SizedBox(height: 20),
                       _itemsSection(),
                       const SizedBox(height: 16),
+                      _discountSection(),
+                      const SizedBox(height: 16),
                       _paidAmountField(),
                       const SizedBox(height: 16),
                       _paymentSection(),
@@ -763,6 +790,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       ),
 
                       Text('Charges: Rs ${chargesTotal.toStringAsFixed(2)}'),
+                      if (calculatedDiscount > 0)
+                        Text(
+                          'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
 
                       Text(
                         'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
@@ -951,6 +986,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   row.priceController.text = row.price > 0
                       ? row.price.toStringAsFixed(0)
                       : '';
+
+                  // Default qty to 1 if not already set
+                  if (row.saleQty <= 0) {
+                    row.saleQty = 1;
+                    row.baseQty = 1;
+                    row.qtyController.text = '1';
+                  }
 
                   row.supplierId = null;
                   row.batchId = null;
@@ -1339,6 +1381,58 @@ class _TransactionScreenState extends State<TransactionScreen> {
               setState(() => paidAmount = double.tryParse(v) ?? 0),
         ),
       ],
+    );
+  }
+
+  Widget _discountSection() {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: discountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: isDiscountPercent
+                      ? 'Discount (%)'
+                      : 'Discount (Rs)',
+                  prefixIcon: Icon(
+                    isDiscountPercent ? Icons.percent : Icons.discount,
+                  ),
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 12),
+            ToggleButtons(
+              isSelected: [!isDiscountPercent, isDiscountPercent],
+              onPressed: (index) {
+                setState(() {
+                  isDiscountPercent = index == 1;
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              children: const [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text('Rs'),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text('%'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
