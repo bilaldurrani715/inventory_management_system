@@ -20,7 +20,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 ; OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\khanbaz
 OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\sufyanAndBrothers
-OutputBaseFilename=setupsufyanAndBrothersV1
+; OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\najid
+; OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\greenfeild
+; OutputDir=D:\RND projects\StudioProjects\inventory_management_system\installers\MasterAuto
+; OutputBaseFilename=setupkhanbazV3
+OutputBaseFilename=setupsufyanV5
+; OutputBaseFilename=setupnajidV1
+; OutputBaseFilename=setupgreenfeildV1
+; OutputBaseFilename=setupmasterV1
 SolidCompression=yes
 WizardStyle=modern dynamic
 SetupMutex=InventoryManagementSystemSetup
@@ -61,4 +68,9 @@ begin
   end;
 end;
 
-
+[Registry]
+; 🛠️ THIS REGISTERS THE DEEP LINK SO PASSWORD RESET WORKS ON ALL COMPUTERS
+Root: HKCU; Subkey: "Software\Classes\io.supabase.inventory"; ValueType: string; ValueName: ""; ValueData: "URL:io.supabase.inventory"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\io.supabase.inventory"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\io.supabase.inventory\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\io.supabase.inventory\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Flags: uninsdeletekey

@@ -12,6 +12,33 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 class TransactionService {
   TransactionService._();
 
+  static Future<void> _restorePhysicalStock(
+    DatabaseExecutor txn,
+    int productId,
+    double qtyToRestore,
+  ) async {
+    if (qtyToRestore <= 0) return;
+    
+    // Find the latest active batch for this product
+    final batches = await txn.query(
+      'stock_batches',
+      where: 'product_id = ? AND is_deleted = 0',
+      whereArgs: [productId],
+      orderBy: 'id DESC', // LIFO restore
+      limit: 1,
+    );
+
+    if (batches.isNotEmpty) {
+      final batchId = batches.first['id'] as int;
+      await txn.rawUpdate(
+        'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+        [qtyToRestore, DateTime.now().toIso8601String(), batchId],
+      );
+    } else {
+      AppLogger.w('No physical stock batch found to restore product $productId');
+    }
+  }
+
   static double _round(double value) => double.parse(value.toStringAsFixed(4));
 
   static Future<double> _resolveItemCostRate(
@@ -442,6 +469,9 @@ class TransactionService {
                   'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
                   [qty, DateTime.now().toIso8601String(), batchId],
                 );
+              } else {
+                // 🔥 FIX: Restore physical stock that was deducted via FIFO without a specific batch_id
+                await _restorePhysicalStock(txn, productId, qty);
               }
               // Restore products.stock cached column
               await txn.rawUpdate(

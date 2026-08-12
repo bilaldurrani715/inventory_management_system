@@ -89,5 +89,22 @@ class SupabaseConfig {
       AppLogger.e('Supabase initialization failed: $e', e);
     }
   }
+
+  static String get ownerName {
+    switch (currentEnv) {
+      case SupabaseEnvironment.najidEnv:
+        return 'Najid';
+      case SupabaseEnvironment.masterAutosBannuEnv:
+        return 'Master Autos Bannu';
+      case SupabaseEnvironment.khanbazEnv:
+        return 'Khanbaz';
+      case SupabaseEnvironment.sufyanAndBrothersEnv:
+        return 'Sufyan and Brothers';
+      case SupabaseEnvironment.greenfieldEnv:
+        return 'Greenfield Energy';
+      case SupabaseEnvironment.defaultEnv:
+        return 'Admin';
+    }
+  }
 }
 

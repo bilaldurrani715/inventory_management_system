@@ -346,6 +346,7 @@ class DashboardDao {
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 
+      t.party_id              AS party_id,
       pr.name                 AS party_name,
       pr.phone                AS party_phone,
       pr.address              AS party_address,
@@ -414,6 +415,7 @@ class DashboardDao {
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 
+      t.party_id              AS party_id,
       pr.name                 AS party_name,
       pr.phone                AS party_phone,
       pr.address              AS party_address,
@@ -628,6 +630,7 @@ class DashboardDao {
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
       COALESCE(pd.payment_date, t.created_at) AS display_date,
+      t.party_id          AS party_id,
       pa.name             AS party_name,
       pa.phone            AS party_phone,
       pa.address          AS party_address,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
@@ -6,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:uuid/uuid.dart';
 
 enum AuthMode {
@@ -16,6 +18,7 @@ enum AuthMode {
   selecting,
   createNew,
   restore,
+  updatePassword,
 }
 
 class LoginScreen extends StatefulWidget {
@@ -35,9 +38,11 @@ class _LoginScreenState extends State<LoginScreen> {
   bool isSyncing = false;
   bool _obscurePassword = true;
   String? error;
+  late final StreamSubscription<AuthState> _authSubscription;
 
   @override
   void dispose() {
+    _authSubscription.cancel();
     emailCtrl.dispose();
     passCtrl.dispose();
     confirmCtrl.dispose();
@@ -48,6 +53,18 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _checkAccount();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.passwordRecovery) {
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.updatePassword;
+            error = null;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+        }
+      }
+    });
   }
 
   Future<void> _checkAccount() async {
@@ -55,26 +72,59 @@ class _LoginScreenState extends State<LoginScreen> {
     final hasBus = await DatabaseHelper.instance.hasBusiness();
     final session = Supabase.instance.client.auth.currentSession;
 
-    if (mounted) {
-      setState(() {
-        if (session == null) {
-          // No active Supabase session
+    if (session == null) {
+      if (mounted) {
+        setState(() {
           mode = AuthMode.emailLogin;
-        } else if (!hasPin) {
-          // Logged into Supabase, but no local PIN yet
+          loading = false;
+          error = null;
+          passCtrl.clear();
+          confirmCtrl.clear();
+        });
+      }
+    } else if (!hasPin) {
+      if (mounted) {
+        setState(() {
           mode = AuthMode.createPin;
-        } else if (!hasBus) {
-          // Logged in, has PIN, but hasn't created/restored a business yet
-          mode = AuthMode.selecting;
-        } else {
-          // Normal local offline login
-          mode = AuthMode.localLogin;
+          loading = false;
+          error = null;
+          passCtrl.clear();
+          confirmCtrl.clear();
+        });
+      }
+    } else if (!hasBus) {
+      try {
+        final remoteMatches = await Supabase.instance.client
+            .from('users')
+            .select()
+            .eq('uuid', session.user.id);
+        
+        mode = remoteMatches.isNotEmpty ? AuthMode.restore : AuthMode.createNew;
+        if (mounted) {
+          setState(() {
+            loading = false;
+          });
         }
-        loading = false;
-        error = null;
-        passCtrl.clear();
-        confirmCtrl.clear();
-      });
+        await _submit();
+      } catch (e) {
+        AppLogger.e('Failed to check remote business: $e');
+        if (mounted) {
+          setState(() {
+            error = 'Failed to connect to cloud.';
+            loading = false;
+          });
+        }
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          mode = AuthMode.localLogin;
+          loading = false;
+          error = null;
+          passCtrl.clear();
+          confirmCtrl.clear();
+        });
+      }
     }
   }
 
@@ -116,6 +166,26 @@ class _LoginScreenState extends State<LoginScreen> {
                 'Verification link sent to $email. Please confirm your email before logging in.',
               ),
               duration: const Duration(seconds: 5),
+              backgroundColor: Colors.green,
+            ),
+          );
+          setState(() {
+            mode = AuthMode.emailLogin;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+        }
+      } else if (mode == AuthMode.updatePassword) {
+        if (pass.isEmpty) throw 'Please enter a new password';
+        if (pass != confirm) throw 'Passwords do not match';
+        setState(() => isSyncing = true);
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(password: pass),
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Password updated successfully!'),
               backgroundColor: Colors.green,
             ),
           );
@@ -284,6 +354,44 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _resetPassword() async {
+    final email = emailCtrl.text.trim();
+    if (email.isEmpty) {
+      if (mounted) {
+        setState(() => error = 'Please enter your email to reset password');
+      }
+      return;
+    }
+    setState(() {
+      error = null;
+      isSyncing = true;
+    });
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: 'io.supabase.inventory://reset-callback/',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Password reset link sent to your email.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => isSyncing = false);
+      }
+    }
+  }
+
   Future<String?> _showPhonePromptDialog() async {
     final phoneCtrl = TextEditingController();
     return showDialog<String>(
@@ -342,6 +450,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return 'Create Business';
       case AuthMode.restore:
         return 'Restore Database';
+      case AuthMode.updatePassword:
+        return 'Update Password';
     }
   }
 
@@ -361,6 +471,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return 'Initialize a new business in the cloud';
       case AuthMode.restore:
         return 'Download your business data from the cloud';
+      case AuthMode.updatePassword:
+        return 'Enter your new password below';
     }
   }
 
@@ -378,6 +490,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return 'Confirm & Create';
       case AuthMode.restore:
         return 'Start Restore';
+      case AuthMode.updatePassword:
+        return 'Update Password';
       default:
         return '';
     }
@@ -414,6 +528,14 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  'Welcome ${SupabaseConfig.ownerName}',
+                  style: textTheme.titleMedium?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
                 Text(
                   _getTitle(),
                   style: textTheme.headlineMedium?.copyWith(
@@ -499,8 +621,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       onSubmitted: (_) => _submit(),
                     ),
 
+                  if (mode == AuthMode.emailLogin)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _resetPassword,
+                        child: const Text('Forgot Password?'),
+                      ),
+                    ),
+
                   if (mode == AuthMode.emailSignup ||
-                      mode == AuthMode.createPin) ...[
+                      mode == AuthMode.createPin ||
+                      mode == AuthMode.updatePassword) ...[
                     const SizedBox(height: 16),
                     TextField(
                       controller: confirmCtrl,

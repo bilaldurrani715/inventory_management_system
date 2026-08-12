@@ -855,11 +855,35 @@ WHERE t.party_id = ?
 
       for (final i in items) {
         final productId = i['product_id'] as int;
+        final batchId = i['batch_id'] as int?; // GET BATCH ID
         final baseQty =
             (i['base_quantity'] as num?)?.toDouble() ??
             (i['quantity'] as num).toDouble();
 
-        // restore stock (FIFO handled elsewhere already)
+        if (batchId != null) {
+           await txn.rawUpdate(
+             'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+             [baseQty, DateTime.now().toIso8601String(), batchId],
+           );
+        } else {
+           // We need to restore it here too!
+           final batches = await txn.query(
+             'stock_batches',
+             where: 'product_id = ? AND is_deleted = 0',
+             whereArgs: [productId],
+             orderBy: 'id DESC',
+             limit: 1,
+           );
+           if (batches.isNotEmpty) {
+             final bId = batches.first['id'] as int;
+             await txn.rawUpdate(
+               'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+               [baseQty, DateTime.now().toIso8601String(), bId],
+             );
+           }
+        }
+
+        // restore products.stock cache
         await txn.rawUpdate(
           '''
         UPDATE products

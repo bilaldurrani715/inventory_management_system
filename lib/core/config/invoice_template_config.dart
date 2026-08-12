@@ -49,7 +49,7 @@ class InvoiceTemplateConfig {
   /// Set to false to hide the "Najid Fancy Showroom" template.
   static const bool showNajidTemplate = false;
 
-  /// Set to false to hide the "Khanbaz Traders (Classic Grid)" template.
+  /// Set to false to hide the "Khanbaz Trafalseders (Classic Grid)" template.
   static const bool showKhanbazTemplate = false;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
