@@ -10,6 +10,9 @@ class ProductDao {
     required String saleUnit, // default selling unit
     required double salePrice,
     required double costPrice,
+    String? subUnit,
+    double? conversionRate,
+    bool isSubUnitEnabled = false,
   }) async {
     return DatabaseHelper.instance.insertSync('products', {
       'business_id': businessId,
@@ -17,6 +20,9 @@ class ProductDao {
       'unit': saleUnit, // 👈 ONLY column that exists
       'sale_price': salePrice,
       'cost_price': costPrice,
+      'sub_unit': subUnit,
+      'conversion_rate': conversionRate ?? 1.0,
+      'is_sub_unit_enabled': isSubUnitEnabled ? 1 : 0,
       'stock': 0,
     });
   }
@@ -58,10 +64,21 @@ class ProductDao {
     required String saleUnit,
     required double salePrice,
     required double costPrice,
+    String? subUnit,
+    double? conversionRate,
+    bool isSubUnitEnabled = false,
   }) async {
     await DatabaseHelper.instance.updateSync(
       'products',
-      {'name': name, 'unit': saleUnit, 'sale_price': salePrice, 'cost_price': costPrice},
+      {
+        'name': name, 
+        'unit': saleUnit, 
+        'sale_price': salePrice, 
+        'cost_price': costPrice,
+        'sub_unit': subUnit,
+        'conversion_rate': conversionRate ?? 1.0,
+        'is_sub_unit_enabled': isSubUnitEnabled ? 1 : 0,
+      },
       where: 'id = ?',
       whereArgs: [productId],
     );

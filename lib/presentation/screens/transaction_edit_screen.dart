@@ -241,6 +241,29 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         isReleased: saleMode == 'RESERVED' && i['batch_id'] != null,
       );
 
+      // Load sub unit info
+      if (row.productId != null) {
+        final product = products.firstWhere(
+          (p) => p['id'] == row.productId,
+          orElse: () => <String, dynamic>{},
+        );
+        if (product.isNotEmpty) {
+          row.isSubUnitEnabled = product['is_sub_unit_enabled'] == 1;
+          row.subUnit = product['sub_unit']?.toString();
+          row.subUnitConversionRate =
+              (product['conversion_rate'] as num?)?.toDouble() ?? 1.0;
+          row.defaultBasePrice =
+              (txType == 'sale'
+                      ? product['sale_price']
+                      : product['cost_price'] as num?)
+                  ?.toDouble() ??
+              0.0;
+          if (row.isSubUnitEnabled && row.saleUnit == row.subUnit) {
+            row.sellInSubUnit = true;
+          }
+        }
+      }
+
       // Load metadata for existing items
       if (txType == 'sale' && row.productId != null) {
         row.suppliers = List<Map<String, dynamic>>.from(
@@ -380,9 +403,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             sUnit = 'KG';
             bUnit = 'KG';
           } else {
-            dbBaseQty = e.conversionMultiply
-                ? qty * e.conversionFactor
-                : qty / e.conversionFactor;
+            bool isSellingSubUnit =
+                (e.saleUnit == e.subUnit &&
+                e.isSubUnitEnabled &&
+                e.subUnitConversionRate > 0);
+            if (isSellingSubUnit) {
+              dbQty = qty;
+              dbBaseQty = qty / e.subUnitConversionRate;
+              dbPrice = price;
+              sUnit = e.subUnit!;
+              bUnit = e.baseUnit;
+            } else {
+              dbBaseQty = e.conversionMultiply
+                  ? qty * e.conversionFactor
+                  : qty / e.conversionFactor;
+            }
           }
         }
 
@@ -487,7 +522,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   final text = (e[nameField] ?? '').toString().toLowerCase();
                   final idStr = (e['id'] ?? '').toString().toLowerCase();
                   return text.contains(value.toLowerCase()) ||
-                         idStr.contains(value.toLowerCase());
+                      idStr.contains(value.toLowerCase());
                 }).toList();
               });
             }
@@ -933,13 +968,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       row.batchId = null;
 
                       row.baseUnit = result['unit'] ?? 'PCS';
+                      row.isSubUnitEnabled = result['is_sub_unit_enabled'] == 1;
+                      row.subUnit = result['sub_unit']?.toString();
+                      row.subUnitConversionRate =
+                          (result['conversion_rate'] as num?)?.toDouble() ??
+                          1.0;
+                      row.sellInSubUnit = false;
+                      row.saleUnit = row.baseUnit;
 
                       final isSale = txType == 'sale';
-                      final p =
+                      row.defaultBasePrice =
                           (isSale
                                   ? result['sale_price']
                                   : result['cost_price'] as num)
                               .toDouble();
+                      final p = row.defaultBasePrice;
                       row.priceCtrl.text = p > 0 ? p.toStringAsFixed(0) : '';
 
                       // Default qty to 1 if not already set

@@ -172,8 +172,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 filtered = items.where((e) {
                   final text = (e[nameField] ?? '').toString().toLowerCase();
                   final idStr = (e['id'] ?? '').toString().toLowerCase();
-                  return text.contains(value.toLowerCase()) || 
-                         idStr.contains(value.toLowerCase());
+                  return text.contains(value.toLowerCase()) ||
+                      idStr.contains(value.toLowerCase());
                 }).toList();
               });
             }
@@ -618,7 +618,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         }
 
         double dbQty = i.saleQty;
-        double dbBaseQty = i.saleQty;
+        double dbBaseQty = i.baseQty;
         double dbPrice = i.price;
         String sUnit = i.saleUnit.isEmpty ? i.baseUnit : i.saleUnit;
         String bUnit = i.baseUnit;
@@ -1118,14 +1118,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 setState(() {
                   row.productId = result['id'];
                   row.baseUnit = result['unit'] ?? 'KG';
+                  row.isSubUnitEnabled = result['is_sub_unit_enabled'] == 1;
+                  row.subUnit = result['sub_unit']?.toString();
+                  row.subUnitConversionRate =
+                      (result['conversion_rate'] as num?)?.toDouble() ?? 1.0;
+                  row.sellInSubUnit = false;
+                  row.saleUnit = row.baseUnit;
 
                   // Auto-fill price from product defaults
                   final isSale = flow == CashFlow.cashIn;
-                  row.price =
+                  row.defaultBasePrice =
                       (isSale
                               ? result['sale_price']
                               : result['cost_price'] as num)
                           .toDouble();
+                  row.price = row.defaultBasePrice;
                   row.priceController.text = row.price > 0
                       ? row.price.toStringAsFixed(0)
                       : '';
@@ -1453,6 +1460,51 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
           const SizedBox(height: 8),
 
+          if (row.productId != null && row.isSubUnitEnabled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: DropdownButtonFormField<bool>(
+                decoration: InputDecoration(
+                  labelText: 'Selling Unit',
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                value: row.sellInSubUnit,
+                items: [
+                  DropdownMenuItem(value: false, child: Text(row.baseUnit)),
+                  if (row.subUnit != null && row.subUnit!.isNotEmpty)
+                    DropdownMenuItem(value: true, child: Text(row.subUnit!)),
+                ],
+                onChanged: (v) {
+                  if (v != null && v != row.sellInSubUnit) {
+                    setState(() {
+                      row.sellInSubUnit = v;
+                      row.saleUnit = v ? (row.subUnit ?? '') : row.baseUnit;
+
+                      if (v) {
+                        row.price =
+                            row.defaultBasePrice / row.subUnitConversionRate;
+                      } else {
+                        row.price = row.defaultBasePrice;
+                      }
+                      row.priceController.text = row.price > 0
+                          ? row.price.toStringAsFixed(2)
+                          : '';
+
+                      if (v) {
+                        row.baseQty = row.saleQty / row.subUnitConversionRate;
+                      } else {
+                        row.baseQty = row.saleQty;
+                      }
+                    });
+                  }
+                },
+              ),
+            ),
+
           /// =========================
           /// QTY & PRICE
           /// =========================
@@ -1466,7 +1518,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   keyboardType: TextInputType.number,
                   onChanged: (v) {
                     row.saleQty = double.tryParse(v) ?? 0;
-                    row.baseQty = row.saleQty;
+                    if (row.isSubUnitEnabled && row.sellInSubUnit) {
+                      row.baseQty = row.saleQty / row.subUnitConversionRate;
+                    } else {
+                      row.baseQty = row.saleQty;
+                    }
                     setState(() {});
                   },
                 ),
@@ -1625,6 +1681,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
 class _ItemRow {
   int? productId;
+
+  bool isSubUnitEnabled = false;
+  String? subUnit;
+  double subUnitConversionRate = 1.0;
+  bool sellInSubUnit = false;
+  double defaultBasePrice = 0;
 
   // 🔥 NEW
   int? supplierId;

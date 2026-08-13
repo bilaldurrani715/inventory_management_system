@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 25;
+  static const int _dbVersion = 26;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -340,6 +340,9 @@ class DatabaseHelper {
         unit TEXT NOT NULL,
         sale_price REAL NOT NULL DEFAULT 0,
         cost_price REAL NOT NULL DEFAULT 0,
+        sub_unit TEXT,
+        conversion_rate REAL DEFAULT 1.0,
+        is_sub_unit_enabled INTEGER DEFAULT 0,
         stock REAL NOT NULL DEFAULT 0,
         reserved_qty REAL NOT NULL DEFAULT 0,
         $_syncColumns
@@ -1052,6 +1055,12 @@ class DatabaseHelper {
     if (oldVersion < 25) {
       await _addColumnIfMissing(db, 'transactions', 'discount', "REAL DEFAULT 0");
       await _addColumnIfMissing(db, 'transactions', 'discount_percent', "REAL DEFAULT 0");
+    }
+
+    if (oldVersion < 26) {
+      await _addColumnIfMissing(db, 'products', 'sub_unit', "TEXT");
+      await _addColumnIfMissing(db, 'products', 'conversion_rate', "REAL DEFAULT 1.0");
+      await _addColumnIfMissing(db, 'products', 'is_sub_unit_enabled', "INTEGER DEFAULT 0");
     }
   }
 

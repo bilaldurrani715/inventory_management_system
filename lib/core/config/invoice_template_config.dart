@@ -47,16 +47,16 @@ class InvoiceTemplateConfig {
   }
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
-  static const bool showNajidTemplate = true;
+  static const bool showNajidTemplate = false;
 
   /// Set to false to hide the "Khanbaz Trafalseders (Classic Grid)" template.
-  static const bool showKhanbazTemplate = true;
+  static const bool showKhanbazTemplate = false;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
-  static const bool showHassanTemplate = true;
+  static const bool showHassanTemplate = false;
 
   /// Set to false to hide the "Master Auto (Sale Invoice)" template.
-  static const bool showMasterAutoTemplate = true;
+  static const bool showMasterAutoTemplate = false;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
   static const bool showSufyanTemplate = true;

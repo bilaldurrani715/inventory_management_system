@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
-
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 
@@ -64,11 +64,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     final List<Map<String, dynamic>> modData = [];
     for (var p in data) {
-      final customValues = await ProductCustomFieldsDao.getProductValues(p['id']);
-      final detailsString = customValues.isNotEmpty 
+      final customValues = await ProductCustomFieldsDao.getProductValues(
+        p['id'],
+      );
+      final detailsString = customValues.isNotEmpty
           ? customValues.map((e) => '${e['name']}: ${e['value']}').join(', ')
           : '';
-          
+
       final m = Map<String, dynamic>.from(p);
       m['custom_details'] = detailsString;
       modData.add(m);
@@ -121,7 +123,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
             child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
@@ -136,31 +140,49 @@ class _ProductsScreenState extends State<ProductsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Cannot delete product. It has stock or sale history.'),
+          content: const Text(
+            'Cannot delete product. It has stock or sale history.',
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } else {
       _loadProducts();
     }
-
   }
 
   Future<void> _editProduct(Map<String, dynamic> p) async {
     final nameCtrl = TextEditingController(text: (p['name'] ?? '').toString());
     final unitCtrl = TextEditingController(text: (p['unit'] ?? '').toString());
-    final priceCtrl = TextEditingController(text: (p['sale_price'] ?? 0).toString());
-    final buyPriceCtrl = TextEditingController(text: (p['cost_price'] ?? 0).toString());
+    final priceCtrl = TextEditingController(
+      text: (p['sale_price'] ?? 0).toString(),
+    );
+    final buyPriceCtrl = TextEditingController(
+      text: (p['cost_price'] ?? 0).toString(),
+    );
+
+    bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
+    final subUnitCtrl = TextEditingController(
+      text: p['sub_unit']?.toString() ?? 'Bottle',
+    );
+    final convRateCtrl = TextEditingController(
+      text: p['conversion_rate']?.toString() ?? '12',
+    );
+
     final formKey = GlobalKey<FormState>();
 
     final businessId = await UserDao.getActiveBusinessId();
     final fields = await ProductCustomFieldsDao.getFields(businessId);
-    final existingValues = await ProductCustomFieldsDao.getProductValues(p['id']);
-    
+    final existingValues = await ProductCustomFieldsDao.getProductValues(
+      p['id'],
+    );
+
     final Map<int, TextEditingController> customCtrls = {};
     for (var f in fields) {
       final fId = f['id'] as int;
-      final match = existingValues.where((val) => val['field_id'] == fId).toList();
+      final match = existingValues
+          .where((val) => val['field_id'] == fId)
+          .toList();
       final initVal = match.isNotEmpty ? match.first['value'].toString() : '';
       customCtrls[fId] = TextEditingController(text: initVal);
     }
@@ -172,93 +194,226 @@ class _ProductsScreenState extends State<ProductsScreen> {
         builder: (context, setStateDialog) {
           final loc = AppLocalizations.of(context);
           return AlertDialog(
-          title: Text(loc?.editProduct ?? 'Edit Product'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(controller: nameCtrl, decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
-                  if (InvoiceTemplateConfig.showProductUnit) ...[
-                    const SizedBox(height: 12),
-                    TextFormField(controller: unitCtrl, decoration: InputDecoration(labelText: loc?.unit ?? 'Unit', border: const OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null),
-                  ],
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: priceCtrl, 
-                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', border: const OutlineInputBorder()),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: buyPriceCtrl, 
-                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', border: const OutlineInputBorder()),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  if (fields.isNotEmpty) const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(),
-                  ),
-                  ...fields.map((f) {
-                    final fId = f['id'] as int;
-                    final isReq = f['is_required'] == 1;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        controller: customCtrls[fId],
+            title: Text(loc?.editProduct ?? 'Edit Product'),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.productName ?? 'Product Name',
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? (loc?.required ?? 'Required')
+                          : null,
+                    ),
+                    if (InvoiceTemplateConfig.showProductUnit) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: ['KG', 'PCS', 'FT', 'M', 'TON', 'SET', 'CTN', 'DOZ', 'Box', 'Pack', 'Gram', 'Bottle', 'ML', 'Liter', 'Inch', 'NONE'].contains(unitCtrl.text) ? unitCtrl.text : 'PCS',
                         decoration: InputDecoration(
-                          labelText: f['name'] + (isReq ? ' *' : ''),
+                          labelText: loc?.unit ?? 'Base Unit',
                           border: const OutlineInputBorder(),
                         ),
-                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? (loc?.required ?? 'Required') : null,
+                        items: const [
+                          DropdownMenuItem(value: 'KG', child: Text('KG')),
+                          DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                          DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                          DropdownMenuItem(value: 'M', child: Text('Meter')),
+                          DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                          DropdownMenuItem(value: 'SET', child: Text('Set')),
+                          DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                          DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                          DropdownMenuItem(value: 'Box', child: Text('Box')),
+                          DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                          DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                          DropdownMenuItem(value: 'Bottle', child: Text('Bottle')),
+                          DropdownMenuItem(value: 'ML', child: Text('ML')),
+                          DropdownMenuItem(value: 'Liter', child: Text('Liter')),
+                          DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                          DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            unitCtrl.text = v;
+                            setStateDialog(() {});
+                          }
+                        },
                       ),
-                    );
-                  }),
-                ],
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: priceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.salePrice ?? 'Sale Price',
+                        border: const OutlineInputBorder(),
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0)
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      title: const Text(
+                        'Enable Sub-Unit (e.g. Retail Box/Bottle)',
+                      ),
+                      value: isSubUnitEnabled,
+                      onChanged: (v) =>
+                          setStateDialog(() => isSubUnitEnabled = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    if (isSubUnitEnabled) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: ['KG', 'PCS', 'FT', 'M', 'TON', 'SET', 'CTN', 'DOZ', 'Box', 'Pack', 'Gram', 'Bottle', 'ML', 'Liter', 'Inch'].contains(subUnitCtrl.text) ? subUnitCtrl.text : 'Bottle',
+                              decoration: const InputDecoration(labelText: 'Sub Unit', border: OutlineInputBorder()),
+                              items: const [
+                                DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                                DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                                DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                                DropdownMenuItem(value: 'Box', child: Text('Box')),
+                                DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                                DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                                DropdownMenuItem(value: 'Bottle', child: Text('Bottle')),
+                                DropdownMenuItem(value: 'ML', child: Text('ML')),
+                                DropdownMenuItem(value: 'Liter', child: Text('Liter')),
+                                DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  subUnitCtrl.text = v;
+                                  setStateDialog(() {});
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: convRateCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Conversion Rate',
+                                hintText: 'How many in 1 Base Unit?',
+                                border: OutlineInputBorder(),
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: (v) {
+                                final val = double.tryParse(v ?? '');
+                                if (val == null || val <= 0)
+                                  return 'Invalid rate';
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'If enabled, inventory can be sold in \'${unitCtrl.text}\' or \'${subUnitCtrl.text}\'. 1 ${unitCtrl.text} = ${convRateCtrl.text} ${subUnitCtrl.text}.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: buyPriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.buyPrice ?? 'Buy Price',
+                        border: const OutlineInputBorder(),
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0)
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        return null;
+                      },
+                    ),
+                    if (fields.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(),
+                      ),
+                    ...fields.map((f) {
+                      final fId = f['id'] as int;
+                      final isReq = f['is_required'] == 1;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextFormField(
+                          controller: customCtrls[fId],
+                          decoration: InputDecoration(
+                            labelText: f['name'] + (isReq ? ' *' : ''),
+                            border: const OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              isReq && (v == null || v.trim().isEmpty)
+                              ? (loc?.required ?? 'Required')
+                              : null,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(loc?.cancel ?? 'Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
-                final price = double.tryParse(priceCtrl.text.trim()) ?? 0;
-                final buyPrice = double.tryParse(buyPriceCtrl.text.trim()) ?? 0;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(loc?.cancel ?? 'Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  final price = double.tryParse(priceCtrl.text.trim()) ?? 0;
+                  final buyPrice =
+                      double.tryParse(buyPriceCtrl.text.trim()) ?? 0;
 
-                await ProductDao.updateProduct(
-                  productId: p['id'],
-                  name: nameCtrl.text.trim(),
-                  saleUnit: unitCtrl.text.trim(),
-                  salePrice: price,
-                  costPrice: buyPrice,
-                );
-                
-                final customValues = customCtrls.entries.map((e) => {'field_id': e.key, 'value': e.value.text}).toList();
-                await ProductCustomFieldsDao.saveProductValues(p['id'], customValues);
+                  await ProductDao.updateProduct(
+                    productId: p['id'],
+                    name: nameCtrl.text.trim(),
+                    saleUnit: unitCtrl.text.trim(),
+                    salePrice: price,
+                    costPrice: buyPrice,
+                    isSubUnitEnabled: isSubUnitEnabled,
+                    subUnit: isSubUnitEnabled ? subUnitCtrl.text.trim() : null,
+                    conversionRate: isSubUnitEnabled
+                        ? (double.tryParse(convRateCtrl.text.trim()) ?? 1.0)
+                        : 1.0,
+                  );
 
-                if (!context.mounted) return;
-                Navigator.pop(context);
-                _loadProducts();
-              },
-              child: Text(loc?.save ?? 'Save'),
-            ),
-          ],
-        );
+                  final customValues = customCtrls.entries
+                      .map((e) => {'field_id': e.key, 'value': e.value.text})
+                      .toList();
+                  await ProductCustomFieldsDao.saveProductValues(
+                    p['id'],
+                    customValues,
+                  );
+
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  _loadProducts();
+                },
+                child: Text(loc?.save ?? 'Save'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -270,6 +425,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final salePriceCtrl = TextEditingController();
     final buyPriceCtrl = TextEditingController();
     String unit = 'PCS';
+    bool isSubUnitEnabled = false;
+    final subUnitCtrl = TextEditingController(text: 'Bottle');
+    final convRateCtrl = TextEditingController(text: '12');
 
     final businessId = await UserDao.getActiveBusinessId();
     final fields = await ProductCustomFieldsDao.getFields(businessId);
@@ -285,112 +443,224 @@ class _ProductsScreenState extends State<ProductsScreen> {
         builder: (context, setStateDialog) {
           final loc = AppLocalizations.of(context);
           return AlertDialog(
-          title: Text(loc?.addProduct ?? 'Add Product'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(labelText: loc?.productName ?? 'Product Name'),
-                    validator: (v) => v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null,
-                  ),
-                  if (InvoiceTemplateConfig.showProductUnit) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: unit,
-                      decoration: InputDecoration(labelText: loc?.unit ?? 'Unit'),
-                      items: const [
-                        DropdownMenuItem(value: 'KG', child: Text('KG')),
-                        DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                        DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                        DropdownMenuItem(value: 'M', child: Text('Meter')),
-                        DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                        DropdownMenuItem(value: 'SET', child: Text('Set')),
-                        // DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                        DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                        DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
-                        DropdownMenuItem(value: 'NONE', child: Text('NONE')),
-                      ],
-                      onChanged: (v) => setStateDialog(() => unit = v!),
-                    ),
-                  ],
-
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: buyPriceCtrl,
-                    decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', prefixText: 'Rs '),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: salePriceCtrl,
-                    decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', prefixText: 'Rs '),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return loc?.enterValidPrice ?? 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  if (fields.isNotEmpty) const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(),
-                  ),
-                  ...fields.map((f) {
-                    final fId = f['id'] as int;
-                    final isReq = f['is_required'] == 1;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        controller: customCtrls[fId],
-                        decoration: InputDecoration(
-                          labelText: f['name'] + (isReq ? ' *' : ''),
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (v) => isReq && (v == null || v.trim().isEmpty) ? (loc?.required ?? 'Required') : null,
+            title: Text(loc?.addProduct ?? 'Add Product'),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.productName ?? 'Product Name',
                       ),
-                    );
-                  }),
-                ],
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? (loc?.required ?? 'Required')
+                          : null,
+                    ),
+                    if (InvoiceTemplateConfig.showProductUnit) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: unit,
+                        decoration: InputDecoration(
+                          labelText: loc?.unit ?? 'Unit',
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'KG', child: Text('KG')),
+                          DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                          DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                          DropdownMenuItem(value: 'M', child: Text('Meter')),
+                          DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                          DropdownMenuItem(value: 'SET', child: Text('Set')),
+                          DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                          DropdownMenuItem(
+                            value: 'DOZ',
+                            child: Text('Dozzen(12)'),
+                          ),
+                          DropdownMenuItem(value: 'Box', child: Text('Box')),
+                          DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                          DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                          DropdownMenuItem(
+                            value: 'Bottle',
+                            child: Text('Bottle'),
+                          ),
+                          DropdownMenuItem(value: 'ML', child: Text('ML')),
+                          DropdownMenuItem(
+                            value: 'Liter',
+                            child: Text('Liter'),
+                          ),
+                          DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                          DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                        ],
+                        onChanged: (v) => setStateDialog(() => unit = v!),
+                      ),
+                    ],
+
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: buyPriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.buyPrice ?? 'Buy Price',
+                        prefixText: 'Rs ',
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0)
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: salePriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.salePrice ?? 'Sale Price',
+                        prefixText: 'Rs ',
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0)
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      title: Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
+                      value: isSubUnitEnabled,
+                      onChanged: (v) =>
+                          setStateDialog(() => isSubUnitEnabled = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    if (isSubUnitEnabled) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: ['KG', 'PCS', 'FT', 'M', 'TON', 'SET', 'CTN', 'DOZ', 'Box', 'Pack', 'Gram', 'Bottle', 'ML', 'Liter', 'Inch'].contains(subUnitCtrl.text) ? subUnitCtrl.text : 'Bottle',
+                              decoration: const InputDecoration(labelText: 'Sub Unit', border: OutlineInputBorder()),
+                              items: const [
+                                DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                                DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                                DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                                DropdownMenuItem(value: 'Box', child: Text('Box')),
+                                DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                                DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                                DropdownMenuItem(value: 'Bottle', child: Text('Bottle')),
+                                DropdownMenuItem(value: 'ML', child: Text('ML')),
+                                DropdownMenuItem(value: 'Liter', child: Text('Liter')),
+                                DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  subUnitCtrl.text = v;
+                                  setStateDialog(() {});
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: convRateCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Conversion Rate',
+                                hintText: 'How many in 1 Base Unit?',
+                                border: OutlineInputBorder(),
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: (v) {
+                                final val = double.tryParse(v ?? '');
+                                if (val == null || val <= 0)
+                                  return 'Invalid rate';
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'If enabled, inventory can be sold in \'${unit}\' or \'${subUnitCtrl.text}\'. 1 $unit = ${convRateCtrl.text} ${subUnitCtrl.text}.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                    if (fields.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(),
+                      ),
+                    ...fields.map((f) {
+                      final fId = f['id'] as int;
+                      final isReq = f['is_required'] == 1;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextFormField(
+                          controller: customCtrls[fId],
+                          decoration: InputDecoration(
+                            labelText: f['name'] + (isReq ? ' *' : ''),
+                            border: const OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              isReq && (v == null || v.trim().isEmpty)
+                              ? (loc?.required ?? 'Required')
+                              : null,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(loc?.cancel ?? 'Cancel'),
-            ),
-            ElevatedButton(
-              child: Text(loc?.save ?? 'Save'),
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(loc?.cancel ?? 'Cancel'),
+              ),
+              ElevatedButton(
+                child: Text(loc?.save ?? 'Save'),
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
 
-                final productId = await ProductDao.insertProduct(
-                  businessId: businessId,
-                  name: nameCtrl.text.trim(),
-                  saleUnit: unit,
-                  salePrice: double.tryParse(salePriceCtrl.text.trim()) ?? 0,
-                  costPrice: double.tryParse(buyPriceCtrl.text.trim()) ?? 0,
-                );
+                  final productId = await ProductDao.insertProduct(
+                    businessId: businessId,
+                    name: nameCtrl.text.trim(),
+                    saleUnit: unit,
+                    salePrice: double.tryParse(salePriceCtrl.text.trim()) ?? 0,
+                    costPrice: double.tryParse(buyPriceCtrl.text.trim()) ?? 0,
+                    isSubUnitEnabled: isSubUnitEnabled,
+                    subUnit: isSubUnitEnabled ? subUnitCtrl.text.trim() : null,
+                    conversionRate: isSubUnitEnabled
+                        ? (double.tryParse(convRateCtrl.text.trim()) ?? 1.0)
+                        : 1.0,
+                  );
 
-                final customValues = customCtrls.entries.map((e) => {'field_id': e.key, 'value': e.value.text}).toList();
-                await ProductCustomFieldsDao.saveProductValues(productId, customValues);
+                  final customValues = customCtrls.entries
+                      .map((e) => {'field_id': e.key, 'value': e.value.text})
+                      .toList();
+                  await ProductCustomFieldsDao.saveProductValues(
+                    productId,
+                    customValues,
+                  );
 
-                await _loadProducts();
-                if (!context.mounted) return;
-                Navigator.pop(context);
-              },
-            ),
-          ],
-        );
+                  await _loadProducts();
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          );
         },
       ),
     );
@@ -405,7 +675,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
       if (!mounted) return;
       final loc = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(loc?.setSecretPassFirst ?? 'Please set a secret password in Business Settings first.')),
+        SnackBar(
+          content: Text(
+            loc?.setSecretPassFirst ??
+                'Please set a secret password in Business Settings first.',
+          ),
+        ),
       );
       return;
     }
@@ -419,72 +694,115 @@ class _ProductsScreenState extends State<ProductsScreen> {
       builder: (context) {
         final loc = AppLocalizations.of(context);
         return AlertDialog(
-        title: Text(loc?.enterSecretPass ?? 'Enter Secret Password'),
-        content: TextField(
-          controller: passCtrl,
-          obscureText: true,
-          decoration: InputDecoration(labelText: loc?.password ?? 'Password', border: const OutlineInputBorder()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.cancel ?? 'Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              if (passCtrl.text == secretPass) {
-                authenticated = true;
-                Navigator.pop(context);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc?.incorrectPass ?? 'Incorrect password!')));
-              }
-            },
-            child: Text(loc?.verify ?? 'Verify'),
+          title: Text(loc?.enterSecretPass ?? 'Enter Secret Password'),
+          content: TextField(
+            controller: passCtrl,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: loc?.password ?? 'Password',
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ],
-      );
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(loc?.cancel ?? 'Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (passCtrl.text == secretPass) {
+                  authenticated = true;
+                  Navigator.pop(context);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        loc?.incorrectPass ?? 'Incorrect password!',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Text(loc?.verify ?? 'Verify'),
+            ),
+          ],
+        );
       },
     );
 
     if (authenticated && mounted) {
-      final customValues = await ProductCustomFieldsDao.getProductValues(p['id']);
-      
+      final customValues = await ProductCustomFieldsDao.getProductValues(
+        p['id'],
+      );
+
       if (!mounted) return;
       showDialog(
         context: context,
         builder: (context) {
           final loc = AppLocalizations.of(context);
           return AlertDialog(
-          title: Text(p['name'] ?? (loc?.productDetails ?? 'Product Details')),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (InvoiceTemplateConfig.showProductUnit) ...[
-                  Text('${loc?.unit ?? 'Unit'}: ${p['unit']}', style: const TextStyle(fontSize: 16)),
-                  const SizedBox(height: 8),
-                ],
-                Text('${loc?.salePrice ?? 'Sale Price'}: Rs ${p['sale_price']}', style: const TextStyle(fontSize: 16)),
-                const SizedBox(height: 8),
-                Text('${loc?.buyPrice ?? 'Buy Price'}: Rs ${p['cost_price']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red)),
-                const SizedBox(height: 8),
-                Text('${loc?.currentStock ?? 'Current Stock'}: ${p['stock']}', style: const TextStyle(fontSize: 16)),
-                const SizedBox(height: 8),
-                Text('${loc?.reservedQty ?? 'Reserved Qty'}: ${p['reserved_qty']}', style: const TextStyle(fontSize: 16)),
-                if (customValues.isNotEmpty) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(),
-                  ),
-                  Text(loc?.customDetails ?? 'Custom Details:', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  ...customValues.map((e) => Text('${e['name']}: ${e['value']}')),
-                ]
-              ],
+            title: Text(
+              p['name'] ?? (loc?.productDetails ?? 'Product Details'),
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.close ?? 'Close')),
-          ],
-        );
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (InvoiceTemplateConfig.showProductUnit) ...[
+                    Text(
+                      '${loc?.unit ?? 'Unit'}: ${p['unit']}',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    '${loc?.salePrice ?? 'Sale Price'}: Rs ${p['sale_price']}',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${loc?.buyPrice ?? 'Buy Price'}: Rs ${p['cost_price']}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${loc?.currentStock ?? 'Current Stock'}: ${p['stock']}',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${loc?.reservedQty ?? 'Reserved Qty'}: ${p['reserved_qty']}',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                  if (customValues.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(),
+                    ),
+                    Text(
+                      loc?.customDetails ?? 'Custom Details:',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    ...customValues.map(
+                      (e) => Text('${e['name']}: ${e['value']}'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(loc?.close ?? 'Close'),
+              ),
+            ],
+          );
         },
       );
     }
@@ -521,10 +839,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   selectedItemColor: AppColors.primary,
                   unselectedItemColor: Colors.grey,
                   onTap: (idx) {
-                    if (idx == 0) Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-                    if (idx == 2) Navigator.pushReplacementNamed(context, AppRoutes.expenses);
-                    if (idx == 3) Navigator.pushReplacementNamed(context, AppRoutes.transaction);
-                    if (idx == 4) Navigator.pushReplacementNamed(context, AppRoutes.settings);
+                    if (idx == 0)
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.dashboard,
+                      );
+                    if (idx == 2)
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.expenses,
+                      );
+                    if (idx == 3)
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.transaction,
+                      );
+                    if (idx == 4)
+                      Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.settings,
+                      );
                   },
                   items: const [
                     BottomNavigationBarItem(
@@ -690,7 +1024,10 @@ class _FilterBar extends StatelessWidget {
                       value: stockFilter,
                       label: loc?.stockFilter ?? 'Stock Filter',
                       items: [
-                        DropdownMenuItem(value: 'All', child: Text(loc?.all ?? 'All')),
+                        DropdownMenuItem(
+                          value: 'All',
+                          child: Text(loc?.all ?? 'All'),
+                        ),
                         DropdownMenuItem(
                           value: 'In Stock',
                           child: Text(loc?.inStock ?? 'In Stock'),
@@ -725,7 +1062,10 @@ class _FilterBar extends StatelessWidget {
                       value: stockFilter,
                       label: loc?.stockFilter ?? 'Stock Filter',
                       items: [
-                        DropdownMenuItem(value: 'All', child: Text(loc?.all ?? 'All')),
+                        DropdownMenuItem(
+                          value: 'All',
+                          child: Text(loc?.all ?? 'All'),
+                        ),
                         DropdownMenuItem(
                           value: 'In Stock',
                           child: Text(loc?.inStock ?? 'In Stock'),
@@ -791,6 +1131,20 @@ class _ProductsListOrTable extends StatelessWidget {
           final stock = (p['stock'] as num).toDouble();
           final price = (p['sale_price'] as num).toDouble();
 
+          final bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
+          final String? subUnit = p['sub_unit']?.toString();
+          final double convRate =
+              (p['conversion_rate'] as num?)?.toDouble() ?? 1.0;
+          final String baseUnit = p['unit']?.toString() ?? '';
+
+          final formattedStockStr = StockFormatter.format(
+            stock,
+            baseUnit,
+            isSubUnitEnabled: isSubUnitEnabled,
+            subUnit: subUnit,
+            conversionRate: convRate,
+          );
+
           final Color statusColor = stock <= 0
               ? Theme.of(context).colorScheme.error
               : stock < 20
@@ -810,14 +1164,22 @@ class _ProductsListOrTable extends StatelessWidget {
                         children: [
                           Text(
                             p['name'],
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
-                          if (showCustomDetails && p['custom_details'] != null && p['custom_details'].toString().isNotEmpty)
+                          if (showCustomDetails &&
+                              p['custom_details'] != null &&
+                              p['custom_details'].toString().isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(
                                 p['custom_details'],
-                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                         ],
@@ -838,12 +1200,14 @@ class _ProductsListOrTable extends StatelessWidget {
                           _StatusBadge(
                             text: stock <= 0
                                 ? (loc?.outOfStock ?? 'Out of Stock')
-                                : (stock < 20 ? (loc?.lowStock ?? 'Low Stock') : (loc?.inStock ?? 'In Stock')),
+                                : (stock < 20
+                                      ? (loc?.lowStock ?? 'Low Stock')
+                                      : (loc?.inStock ?? 'In Stock')),
                             color: statusColor,
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${loc?.stockUpper ?? 'Stock'}: ${stock.toStringAsFixed(2)}',
+                            '${loc?.stockUpper ?? 'Stock'}: $formattedStockStr',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -858,7 +1222,10 @@ class _ProductsListOrTable extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.info_outline, color: Colors.blueGrey),
+                      icon: const Icon(
+                        Icons.info_outline,
+                        color: Colors.blueGrey,
+                      ),
                       onPressed: () => onInfo(p),
                     ),
                     IconButton(
@@ -866,7 +1233,10 @@ class _ProductsListOrTable extends StatelessWidget {
                       onPressed: () => onEdit(p),
                     ),
                     IconButton(
-                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                      icon: Icon(
+                        Icons.delete,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                       onPressed: () => onDelete(p),
                     ),
                   ],
@@ -895,6 +1265,20 @@ class _ProductsListOrTable extends StatelessWidget {
           final stock = (p['stock'] as num).toDouble();
           final price = (p['sale_price'] as num).toDouble();
 
+          final bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
+          final String? subUnit = p['sub_unit']?.toString();
+          final double convRate =
+              (p['conversion_rate'] as num?)?.toDouble() ?? 1.0;
+          final String baseUnit = p['unit']?.toString() ?? '';
+
+          final formattedStockStr = StockFormatter.format(
+            stock,
+            baseUnit,
+            isSubUnitEnabled: isSubUnitEnabled,
+            subUnit: subUnit,
+            conversionRate: convRate,
+          );
+
           final Color statusColor = stock <= 0
               ? Theme.of(context).colorScheme.error
               : stock < 20
@@ -914,11 +1298,19 @@ class _ProductsListOrTable extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(p['name'], style: const TextStyle(fontWeight: FontWeight.w600)),
-                    if (showCustomDetails && p['custom_details'] != null && p['custom_details'].toString().isNotEmpty)
+                    Text(
+                      p['name'],
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    if (showCustomDetails &&
+                        p['custom_details'] != null &&
+                        p['custom_details'].toString().isNotEmpty)
                       Text(
                         p['custom_details'],
-                        style: const TextStyle(color: Colors.grey, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 12,
+                        ),
                       ),
                   ],
                 ),
@@ -926,14 +1318,18 @@ class _ProductsListOrTable extends StatelessWidget {
               if (InvoiceTemplateConfig.showProductUnit)
                 DataCell(Text(p['unit'])),
               DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
-              DataCell(Text(stock.toStringAsFixed(2))),
+              DataCell(Text(formattedStockStr)),
               DataCell(_StatusBadge(text: statusText, color: statusColor)),
               DataCell(
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.info_outline, size: 20, color: Colors.blueGrey),
+                      icon: const Icon(
+                        Icons.info_outline,
+                        size: 20,
+                        color: Colors.blueGrey,
+                      ),
                       onPressed: () => onInfo(p),
                     ),
                     IconButton(
@@ -941,7 +1337,11 @@ class _ProductsListOrTable extends StatelessWidget {
                       onPressed: () => onEdit(p),
                     ),
                     IconButton(
-                      icon: Icon(Icons.delete, size: 20, color: Theme.of(context).colorScheme.error),
+                      icon: Icon(
+                        Icons.delete,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                       onPressed: () => onDelete(p),
                     ),
                   ],

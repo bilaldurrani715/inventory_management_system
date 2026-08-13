@@ -13,6 +13,12 @@ class EditItemRow {
   List<Map<String, dynamic>> suppliers = [];
   List<Map<String, dynamic>> batches = [];
 
+  bool isSubUnitEnabled = false;
+  String? subUnit;
+  double subUnitConversionRate = 1.0;
+  bool sellInSubUnit = false;
+  double defaultBasePrice = 0;
+
   /// UNITS
   String saleUnit;
   String baseUnit;
