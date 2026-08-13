@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -81,6 +82,56 @@ class _PartyListScreenState extends State<PartyListScreen>
     });
   }
 
+
+  Future<void> _showRecoveryDatePicker() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      _generateDailyRecoveryReport(picked);
+    }
+  }
+
+  Future<void> _generateDailyRecoveryReport(DateTime date) async {
+    setState(() => loading = true);
+    try {
+      final recoveries = await TransactionDao.fetchDailyRecoveries(date);
+      if (recoveries.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No recoveries found for selected date.')),
+        );
+        return;
+      }
+      if (!mounted) return;
+      await PdfService.generateDailyRecoveryReportPdf(
+        context: context,
+        date: date,
+        recoveries: recoveries,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: \$e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
+    }
+  }
+
+  Widget _buildRecoveryReportButton() {
+    return IconButton(
+      icon: const Icon(Icons.picture_as_pdf),
+      tooltip: 'Daily Recovery Report',
+      onPressed: _showRecoveryDatePicker,
+    );
+  }
+
   @override
   void dispose() {
     _tabController.dispose();
@@ -111,6 +162,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   elevation: 0,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
+                  actions: [_buildRecoveryReportButton()],
                 ),
           drawer: showSidebar
               ? null
@@ -141,11 +193,17 @@ class _PartyListScreenState extends State<PartyListScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!isMobile) ...[
-          Text(
-            loc?.khataAccounts ?? 'Khata (Accounts)',
-            style: textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                loc?.khataAccounts ?? 'Khata (Accounts)',
+                style: textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              _buildRecoveryReportButton(),
+            ],
           ),
           const SizedBox(height: 16),
         ],

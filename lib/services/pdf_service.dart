@@ -5443,4 +5443,194 @@ class PdfService {
       'subtotal': subtotal,
     };
   }
+
+  /* ========================= DAILY RECOVERY REPORT PDF ========================= */
+  static Future<void> generateDailyRecoveryReportPdf({
+    BuildContext? context,
+    required DateTime date,
+    required List<Map<String, dynamic>> recoveries,
+    bool share = false,
+  }) async {
+    final pdf = pw.Document();
+
+    // 1. Get business info
+    final activeBusinessId = await UserDao.getActiveBusinessId();
+    final settings = await BusinessSettingsDao.getSettings(activeBusinessId);
+    final business = await BusinessDao.getById(activeBusinessId);
+    final businessName =
+        settings?['name'] ?? business?['name'] ?? 'AL HAQ TRADERS';
+    final businessPhone = settings?['phone'] ?? '';
+    final businessAddress = settings?['address'] ?? '';
+
+    final dateStr = DateFormat('dd MMM yyyy').format(date);
+    double totalRecovered = 0;
+    for (var r in recoveries) {
+      totalRecovered += (r['total'] as num?)?.toDouble() ?? 0.0;
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // Header
+            pw.Center(
+              child: pw.Text(
+                businessName,
+                style: pw.TextStyle(
+                  fontSize: 24,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.blue900,
+                ),
+              ),
+            ),
+            if (businessPhone.isNotEmpty || businessAddress.isNotEmpty)
+              pw.Center(
+                child: pw.Text(
+                  "$businessAddress ${businessPhone.isNotEmpty ? ' | Ph: $businessPhone' : ''}",
+                  style: const pw.TextStyle(fontSize: 10),
+                ),
+              ),
+            pw.SizedBox(height: 15),
+            pw.Divider(),
+            pw.SizedBox(height: 10),
+            
+            // Title & Date
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Daily Recovery Report',
+                  style: pw.TextStyle(
+                    fontSize: 18,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Date: $dateStr',
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 20),
+
+            // Table
+            pw.TableHelper.fromTextArray(
+              headers: [
+                'Time',
+                'Customer',
+                'Previous Bal',
+                'Received',
+                'Left Bal'
+              ],
+              data: recoveries.map((r) {
+                final dtStr = (r['payment_date'] ?? r['created_at'])?.toString() ?? '';
+                final timeStr = dtStr.length > 10 ? DateFormat('hh:mm a').format(DateTime.parse(dtStr)) : '';
+                
+                final partyName = r['party_name']?.toString() ?? 'Unknown';
+                final prevBal = (r['previous_balance'] as num?)?.toDouble() ?? 0.0;
+                final amount = (r['total'] as num?)?.toDouble() ?? 0.0;
+                final currentBal = (r['current_balance'] as num?)?.toDouble() ?? 0.0;
+
+                return [
+                  timeStr,
+                  partyName,
+                  'Rs ${prevBal.toStringAsFixed(0)}',
+                  'Rs ${amount.toStringAsFixed(0)}',
+                  'Rs ${currentBal.toStringAsFixed(0)}',
+                ];
+              }).toList(),
+              border: pw.TableBorder.all(color: PdfColors.grey300),
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+              headerDecoration: const pw.BoxDecoration(
+                color: PdfColors.blue800,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 10),
+              cellAlignment: pw.Alignment.centerLeft,
+              cellAlignments: {
+                0: pw.Alignment.centerLeft,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.centerRight,
+                3: pw.Alignment.centerRight,
+                4: pw.Alignment.centerRight,
+              },
+              columnWidths: {
+                0: const pw.FlexColumnWidth(1),
+                1: const pw.FlexColumnWidth(2),
+                2: const pw.FlexColumnWidth(1.2),
+                3: const pw.FlexColumnWidth(1.2),
+                4: const pw.FlexColumnWidth(1.2),
+              },
+            ),
+            
+            pw.SizedBox(height: 20),
+            pw.Divider(),
+            
+            // Total Row
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.end,
+              children: [
+                pw.Text(
+                  'Total Recovered: ',
+                  style: pw.TextStyle(
+                    fontSize: 14,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Rs ${totalRecovered.toStringAsFixed(0)}',
+                  style: pw.TextStyle(
+                    fontSize: 14,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.green700,
+                  ),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 40),
+            
+            // Signatures
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  children: [
+                    pw.Container(width: 100, height: 1, color: PdfColors.black),
+                    pw.SizedBox(height: 4),
+                    pw.Text('Prepared By', style: const pw.TextStyle(fontSize: 10)),
+                  ],
+                ),
+                pw.Column(
+                  children: [
+                    pw.Container(width: 100, height: 1, color: PdfColors.black),
+                    pw.SizedBox(height: 4),
+                    pw.Text('Checked By', style: const pw.TextStyle(fontSize: 10)),
+                  ],
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    if (share) {
+      await Printing.sharePdf(
+        bytes: await pdf.save(),
+        filename: 'Daily_Recovery_$dateStr.pdf',
+      );
+    } else {
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+        name: 'Daily_Recovery_$dateStr.pdf',
+      );
+    }
+  }
 }

@@ -1006,6 +1006,75 @@ WHERE t.party_id = ?
     });
   }
 
+  
+  static Future<List<Map<String, dynamic>>> fetchDailyRecoveries(DateTime date) async {
+    final db = await DatabaseHelper.instance.database;
+    final dateStr = date.toIso8601String().split('T')[0];
+    
+    // Find all customers that had a cash entry 'in' on this date
+    final parties = await db.rawQuery('''
+      SELECT DISTINCT t.party_id, p.name as party_name, p.type as party_type
+      FROM cash_entries ce
+      JOIN transactions t ON ce.transaction_id = t.id
+      JOIN parties p ON t.party_id = p.id
+      LEFT JOIN payment_details pd ON ce.payment_detail_id = pd.id
+      WHERE ce.type = 'in' 
+        AND p.type = 'customer'
+        AND ce.is_deleted = 0
+        AND date(COALESCE(pd.payment_date, ce.created_at)) = date(?)
+    ''', [dateStr]);
+
+    List<Map<String, dynamic>> dailyRecoveries = [];
+
+    for (var p in parties) {
+      int partyId = p['party_id'] as int;
+      String partyType = p['party_type'] as String;
+      String partyName = p['party_name'] as String;
+
+      // Fetch the full ledger to compute the balances exactly like party_statement_screen
+      final rawEntries = await fetchPartyLedger(partyId: partyId, partyType: partyType);
+      final entries = rawEntries.reversed.toList(); // OLD to NEW
+      
+      double runningBalance = 0.0;
+      
+      for (final row in entries) {
+        final entry = Map<String, dynamic>.from(row);
+        final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
+        final entryType = entry['entry_type'];
+        final entryDateStr = (entry['payment_date'] ?? entry['created_at'])?.toString() ?? '';
+        final isSelectedDate = entryDateStr.startsWith(dateStr);
+        
+        double prevBalance = runningBalance;
+        double currentBalance = runningBalance;
+        
+        if (entryType == 'transaction') {
+          currentBalance += amount;
+        } else {
+          currentBalance -= amount;
+        }
+        
+        runningBalance = currentBalance;
+        
+        // If it's a payment ON the selected date, add it to our report list
+        if (entryType == 'cash' && isSelectedDate) {
+           entry['party_name'] = partyName;
+           entry['previous_balance'] = prevBalance;
+           entry['current_balance'] = currentBalance;
+           dailyRecoveries.add(entry);
+        }
+      }
+    }
+
+    // Sort the final list by time
+    dailyRecoveries.sort((a, b) {
+       final aTime = (a['payment_date'] ?? a['created_at'])?.toString() ?? '';
+       final bTime = (b['payment_date'] ?? b['created_at'])?.toString() ?? '';
+       return aTime.compareTo(bTime);
+    });
+
+    return dailyRecoveries;
+  }
+
   static Future<String> getNextPurchaseBillNo(int businessId) async {
     final db = await DatabaseHelper.instance.database;
 
