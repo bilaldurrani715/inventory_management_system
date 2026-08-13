@@ -91,7 +91,8 @@ class PdfService {
     final settings = await BusinessSettingsDao.getSettings(businessId);
     final template = settings?['invoice_template'] ?? 'Default';
     final normalizedInvoice = Map<String, dynamic>.from(invoice);
-    if (!normalizedInvoice.containsKey('received') && normalizedInvoice.containsKey('paid_amount')) {
+    if (!normalizedInvoice.containsKey('received') &&
+        normalizedInvoice.containsKey('paid_amount')) {
       normalizedInvoice['received'] = normalizedInvoice['paid_amount'];
     }
 
@@ -102,7 +103,7 @@ class PdfService {
         normalizedParty['balance'] = dbParty['balance'];
       }
     }
-    
+
     if (template == 'Khanbaz' && InvoiceTemplateConfig.showKhanbazTemplate) {
       return generateKhanbazInvoicePdf(
         party: normalizedParty,
@@ -333,12 +334,15 @@ class PdfService {
                     "Previous Balance: ${invoice['previous_balance']}",
                     style: pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
                   ),
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.Text(
+                    "$discountLabel: ${totalDiscount.toStringAsFixed(2)}",
+                    style: pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
+                  ),
                 pw.Text(
-                  "$discountLabel: ${totalDiscount.toStringAsFixed(2)}",
-                  style: pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
-                ),
-                pw.Text(
-                  "Total - Discount: ${invoice['total']}",
+                  InvoiceTemplateConfig.showProductDiscount
+                      ? "Total - Discount: ${invoice['total']}"
+                      : "Total: ${invoice['total']}",
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     fontSize: 16,
@@ -621,10 +625,11 @@ class PdfService {
                     "Previous Balance: ${invoice['previous_balance']}",
                     style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
                   ),
-                pw.Text(
-                  "$discountLabel: ${totalDiscount.toStringAsFixed(2)}",
-                  style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
-                ),
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.Text(
+                    "$discountLabel: ${totalDiscount.toStringAsFixed(2)}",
+                    style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
+                  ),
                 pw.Container(
                   padding: const pw.EdgeInsets.symmetric(
                     horizontal: 16,
@@ -635,10 +640,12 @@ class PdfService {
                     borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
                   ),
                   child: pw.Text(
-                    "Total - Discount: ${invoice['total']}",
+                    InvoiceTemplateConfig.showProductDiscount
+                        ? "Total - Discount: ${invoice['total']}"
+                        : "Total: ${invoice['total']}",
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
-                      fontSize: 14,
+                      fontSize: 16,
                       color: PdfColors.white,
                     ),
                   ),
@@ -920,42 +927,44 @@ class PdfService {
                       ),
                     ],
                   ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      "${discountLabel.toUpperCase()}:  ",
-                      style: pw.TextStyle(
-                        fontSize: 10,
-                        color: PdfColors.grey700,
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        "${discountLabel.toUpperCase()}:  ",
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
                       ),
-                    ),
-                    pw.Text(
-                      totalDiscount.toStringAsFixed(2),
-                      style: pw.TextStyle(fontSize: 10),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      "TOTAL - DISCOUNT:  ",
-                      style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.normal,
-                        fontSize: 10,
-                        color: PdfColors.grey700,
+                      pw.Text(
+                        totalDiscount.toStringAsFixed(2),
+                        style: pw.TextStyle(fontSize: 10),
                       ),
-                    ),
-                    pw.Text(
-                      "${invoice['total']}",
-                      style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.bold,
-                        fontSize: 12,
+                    ],
+                  ),
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        "TOTAL - DISCOUNT:  ",
+                        style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.normal,
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                      pw.Text(
+                        "${invoice['total']}",
+                        style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (invoice.containsKey('received'))
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.end,
@@ -1500,48 +1509,58 @@ class PdfService {
                   child: pw.Column(
                     children: [
                       pw.Row(
-                    children: [
-                      pw.Text(
-                        "Date: ",
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                      pw.Expanded(
-                        child: pw.Container(
-                          padding: const pw.EdgeInsets.only(bottom: 2),
-                          decoration: const pw.BoxDecoration(
-                            border: pw.Border(bottom: pw.BorderSide(width: 1)),
-                          ),
-                          child: pw.Text(
-                            "$date",
+                        children: [
+                          pw.Text(
+                            "Date: ",
                             style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (InvoiceTemplateConfig.showSalesmanInInvoice)
-                    pw.Row(
-                      children: [
-                        pw.Text(
-                          "Salesman: ",
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
-                        pw.Expanded(
-                          child: pw.Container(
-                            padding: const pw.EdgeInsets.only(bottom: 2),
-                            decoration: const pw.BoxDecoration(
-                              border: pw.Border(bottom: pw.BorderSide(width: 1)),
-                            ),
-                            child: pw.Text(
-                              "$salesman",
-                              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.only(bottom: 2),
+                              decoration: const pw.BoxDecoration(
+                                border: pw.Border(
+                                  bottom: pw.BorderSide(width: 1),
+                                ),
+                              ),
+                              child: pw.Text(
+                                "$date",
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ),
+                        ],
+                      ),
+                      if (InvoiceTemplateConfig.showSalesmanInInvoice)
+                        pw.Row(
+                          children: [
+                            pw.Text(
+                              "Salesman: ",
+                              style: pw.TextStyle(
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.Expanded(
+                              child: pw.Container(
+                                padding: const pw.EdgeInsets.only(bottom: 2),
+                                decoration: const pw.BoxDecoration(
+                                  border: pw.Border(
+                                    bottom: pw.BorderSide(width: 1),
+                                  ),
+                                ),
+                                child: pw.Text(
+                                  "$salesman",
+                                  style: pw.TextStyle(
+                                    fontWeight: pw.FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1693,62 +1712,64 @@ class PdfService {
                       ),
                     ],
                   ),
-                pw.TableRow(
-                  children: [
-                    pw.Container(),
-                    pw.Container(),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        vertical: 5,
-                        horizontal: 8,
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.TableRow(
+                    children: [
+                      pw.Container(),
+                      pw.Container(),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          "$discountLabel:",
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
                       ),
-                      child: pw.Text(
-                        "$discountLabel:",
-                        textAlign: pw.TextAlign.right,
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          totalDiscount.toStringAsFixed(2),
+                          textAlign: pw.TextAlign.center,
+                        ),
                       ),
-                    ),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        vertical: 5,
-                        horizontal: 8,
+                    ],
+                  ),
+                if (InvoiceTemplateConfig.showProductDiscount)
+                  pw.TableRow(
+                    children: [
+                      pw.Container(),
+                      pw.Container(),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          invoice.containsKey('previous_balance')
+                              ? "Current Bill:"
+                              : "Total:",
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
                       ),
-                      child: pw.Text(
-                        totalDiscount.toStringAsFixed(2),
-                        textAlign: pw.TextAlign.center,
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          "${invoice['total']}",
+                          textAlign: pw.TextAlign.center,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    pw.Container(),
-                    pw.Container(),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        vertical: 5,
-                        horizontal: 8,
-                      ),
-                      child: pw.Text(
-                        invoice.containsKey('previous_balance')
-                            ? "Current Bill:"
-                            : "Total:",
-                        textAlign: pw.TextAlign.right,
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        vertical: 5,
-                        horizontal: 8,
-                      ),
-                      child: pw.Text(
-                        "${invoice['total']}",
-                        textAlign: pw.TextAlign.center,
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 pw.TableRow(
                   children: [
                     pw.Container(),
@@ -2072,38 +2093,40 @@ class PdfService {
                     ),
                   ],
                 ),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    "$discountLabel:",
-                    style: const pw.TextStyle(fontSize: 8),
-                  ),
-                  pw.Text(
-                    totalDiscount.toStringAsFixed(2),
-                    style: const pw.TextStyle(fontSize: 8),
-                  ),
-                ],
-              ),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    "Total - Discount:",
-                    style: pw.TextStyle(
-                      fontSize: 8,
-                      fontWeight: pw.FontWeight.bold,
+              if (InvoiceTemplateConfig.showProductDiscount)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      "$discountLabel:",
+                      style: const pw.TextStyle(fontSize: 8),
                     ),
-                  ),
-                  pw.Text(
-                    "${invoice['total']}",
-                    style: pw.TextStyle(
-                      fontSize: 8,
-                      fontWeight: pw.FontWeight.bold,
+                    pw.Text(
+                      totalDiscount.toStringAsFixed(2),
+                      style: const pw.TextStyle(fontSize: 8),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              if (InvoiceTemplateConfig.showProductDiscount)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      "Total - Discount:",
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Text(
+                      "${invoice['total']}",
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
@@ -2367,37 +2390,36 @@ class PdfService {
                         ],
                       ),
                       pw.Row(
-                          children: [
-                            pw.Expanded(
-                              child: pw.Container(
-                                padding: const pw.EdgeInsets.all(4),
-                                decoration: const pw.BoxDecoration(
-                                  border: pw.Border(right: pw.BorderSide()),
-                                ),
-                                child: pw.Column(
-                                  crossAxisAlignment:
-                                      pw.CrossAxisAlignment.start,
-                                  children: [
-                                    pw.Text(
-                                      "Salesman",
-                                      style: const pw.TextStyle(fontSize: 7),
-                                    ),
-                                    pw.Text(
-                                      salesman,
-                                      style: const pw.TextStyle(fontSize: 9),
-                                    ),
-                                  ],
-                                ),
+                        children: [
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              decoration: const pw.BoxDecoration(
+                                border: pw.Border(right: pw.BorderSide()),
+                              ),
+                              child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text(
+                                    "Salesman",
+                                    style: const pw.TextStyle(fontSize: 7),
+                                  ),
+                                  pw.Text(
+                                    salesman,
+                                    style: const pw.TextStyle(fontSize: 9),
+                                  ),
+                                ],
                               ),
                             ),
-                            pw.Expanded(
-                              child: pw.Container(
-                                padding: const pw.EdgeInsets.all(4),
-                                child: pw.Text(""),
-                              ),
+                          ),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(4),
+                              child: pw.Text(""),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -2416,7 +2438,10 @@ class PdfService {
                     pw.SizedBox(height: 2),
                     pw.Text(
                       partyName.toUpperCase(),
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 10,
+                      ),
                     ),
                   ],
                 ),
@@ -2437,7 +2462,10 @@ class PdfService {
                 fontSize: 8,
               ),
               cellStyle: const pw.TextStyle(fontSize: 8),
-              cellPadding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+              cellPadding: const pw.EdgeInsets.symmetric(
+                vertical: 2,
+                horizontal: 4,
+              ),
               headerDecoration: const pw.BoxDecoration(
                 color: PdfColors.grey200,
               ),
@@ -2610,7 +2638,8 @@ class PdfService {
                           _buildKhanbazSummaryRow("Previous Balance", prevBal),
                         if (hasPrev)
                           _buildKhanbazSummaryRow("Sub Total", invTotal),
-                        _buildKhanbazSummaryRow(discountLabel, totalDiscount),
+                        if (InvoiceTemplateConfig.showProductDiscount)
+                          _buildKhanbazSummaryRow(discountLabel, totalDiscount),
                         _buildKhanbazSummaryRow("Total", finalTotal),
                         _buildKhanbazSummaryRow("Received", invReceived),
                         _buildKhanbazSummaryRow("Balance", finalBalance),
@@ -2985,7 +3014,9 @@ class PdfService {
       if (remaining <= maxFirstPageWithFooter) {
         chunks.add(items);
       } else {
-        int takeFirst = remaining > maxFirstPageNoFooter ? maxFirstPageNoFooter : maxFirstPageWithFooter;
+        int takeFirst = remaining > maxFirstPageNoFooter
+            ? maxFirstPageNoFooter
+            : maxFirstPageWithFooter;
         chunks.add(items.sublist(0, takeFirst));
         offset += takeFirst;
         remaining -= takeFirst;
@@ -2996,7 +3027,9 @@ class PdfService {
             offset += remaining;
             remaining = 0;
           } else {
-            int takeNext = remaining > maxNextPageNoFooter ? maxNextPageNoFooter : maxNextPageWithFooter;
+            int takeNext = remaining > maxNextPageNoFooter
+                ? maxNextPageNoFooter
+                : maxNextPageWithFooter;
             chunks.add(items.sublist(offset, offset + takeNext));
             offset += takeNext;
             remaining -= takeNext;
@@ -3046,10 +3079,15 @@ class PdfService {
         final qty = double.tryParse(item['quantity']?.toString() ?? '1') ?? 1.0;
         final price = double.tryParse(item['price']?.toString() ?? '0') ?? 0.0;
         final amount = qty * price;
-        final code = item['product_code']?.toString() ?? item['sku']?.toString() ?? item['item_code']?.toString() ?? '';
+        final code =
+            item['product_code']?.toString() ??
+            item['sku']?.toString() ??
+            item['item_code']?.toString() ??
+            '';
         final name = item['product_name']?.toString() ?? '';
         final productName = code.isNotEmpty ? '$code - $name' : name;
-        final unit = item['base_unit']?.toString() ?? item['unit']?.toString() ?? 'Set';
+        final unit =
+            item['base_unit']?.toString() ?? item['unit']?.toString() ?? 'Set';
 
         tableData.add([
           idx.toString(),
@@ -3149,7 +3187,10 @@ class PdfService {
                   // ── ACCOUNT DETAIL BOX ───────────────────────────────────────────
                   pw.Container(
                     decoration: pw.BoxDecoration(
-                      border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                      border: pw.Border.all(
+                        width: 0.5,
+                        color: PdfColors.grey600,
+                      ),
                     ),
                     child: pw.Column(
                       children: [
@@ -3161,7 +3202,8 @@ class PdfService {
                             vertical: 3,
                           ),
                           child: pw.Row(
-                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
                             children: [
                               pw.Text(
                                 'Account Detail',
@@ -3192,7 +3234,8 @@ class PdfService {
                             vertical: 3,
                           ),
                           child: pw.Row(
-                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
                             children: [
                               pw.Row(
                                 children: [
@@ -3224,7 +3267,8 @@ class PdfService {
                                   vertical: 2,
                                 ),
                                 child: pw.Column(
-                                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                                  crossAxisAlignment:
+                                      pw.CrossAxisAlignment.center,
                                   children: [
                                     pw.Text(
                                       'Bill Type:',
@@ -3276,7 +3320,8 @@ class PdfService {
                             vertical: 3,
                           ),
                           child: pw.Row(
-                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
                             children: [
                               pw.Row(
                                 children: [
@@ -3333,7 +3378,10 @@ class PdfService {
 
                 // ── ITEMS TABLE ──────────────────────────────────────────────────
                 pw.TableHelper.fromTextArray(
-                  border: pw.TableBorder.all(width: 0.5, color: PdfColors.grey600),
+                  border: pw.TableBorder.all(
+                    width: 0.5,
+                    color: PdfColors.grey600,
+                  ),
                   columnWidths: {
                     0: const pw.FixedColumnWidth(28), // Sr#
                     1: const pw.FlexColumnWidth(4.5), // Product Name
@@ -3367,7 +3415,14 @@ class PdfService {
                     4: pw.Alignment.centerRight,
                     5: pw.Alignment.centerRight,
                   },
-                  headers: ['Sr#', 'Product Name', 'Qty', 'Unit', 'Rate', 'Total'],
+                  headers: [
+                    'Sr#',
+                    'Product Name',
+                    'Qty',
+                    'Unit',
+                    'Rate',
+                    'Total',
+                  ],
                   data: tableData,
                 ),
 
@@ -3411,7 +3466,10 @@ class PdfService {
                                 thickness: 0.5,
                                 color: PdfColors.grey600,
                               ),
-                              _buildMasterAutoTransportRow('Transporter Name', ''),
+                              _buildMasterAutoTransportRow(
+                                'Transporter Name',
+                                '',
+                              ),
                               pw.Divider(
                                 height: 0,
                                 thickness: 0.5,
@@ -3426,7 +3484,10 @@ class PdfService {
                                   mainAxisAlignment:
                                       pw.MainAxisAlignment.spaceBetween,
                                   children: [
-                                    _buildMasterAutoLabelValue('Deliver Date', date),
+                                    _buildMasterAutoLabelValue(
+                                      'Deliver Date',
+                                      date,
+                                    ),
                                     _buildMasterAutoLabelValue('TR #', ''),
                                   ],
                                 ),
@@ -3462,11 +3523,12 @@ class PdfService {
                                 'Rs ${fmt.format(subtotal)}',
                                 isBold: false,
                               ),
-                              _buildMasterAutoSummaryRow(
-                                discountLabel,
-                                'Rs ${fmt.format(totalDiscount)}',
-                                isBold: false,
-                              ),
+                              if (InvoiceTemplateConfig.showProductDiscount)
+                                _buildMasterAutoSummaryRow(
+                                  discountLabel,
+                                  'Rs ${fmt.format(totalDiscount)}',
+                                  isBold: false,
+                                ),
                               if (totalCharges > 0)
                                 _buildMasterAutoSummaryRow(
                                   'Total Charges',
@@ -3474,7 +3536,9 @@ class PdfService {
                                   isBold: false,
                                 ),
                               _buildMasterAutoSummaryRow(
-                                'Total - Discount',
+                                InvoiceTemplateConfig.showProductDiscount
+                                    ? 'Total - Discount'
+                                    : 'Total',
                                 'Rs ${fmt.format(invTotal)}',
                                 isBold: true,
                               ),
@@ -3514,7 +3578,10 @@ class PdfService {
                     pw.Container(
                       width: double.infinity,
                       decoration: pw.BoxDecoration(
-                        border: pw.Border.all(width: 0.5, color: PdfColors.grey600),
+                        border: pw.Border.all(
+                          width: 0.5,
+                          color: PdfColors.grey600,
+                        ),
                       ),
                       padding: const pw.EdgeInsets.symmetric(
                         horizontal: 6,
@@ -3561,7 +3628,7 @@ class PdfService {
                         ],
                       ),
                     ),
-                ]
+                ],
               ],
             );
           },
@@ -3691,13 +3758,16 @@ class PdfService {
       _subtotal += qty * price;
     }
     final _total = double.tryParse(invoice['total']?.toString() ?? '0') ?? 0.0;
-    double totalDiscount = double.tryParse(invoice['discount']?.toString() ?? '0') ?? 0.0;
+    double totalDiscount =
+        double.tryParse(invoice['discount']?.toString() ?? '0') ?? 0.0;
     if (totalDiscount == 0.0 && _subtotal > _total) {
       totalDiscount = _subtotal - _total;
     }
-    double discountPercent = double.tryParse(invoice['discount_percent']?.toString() ?? '0') ?? 0.0;
+    double discountPercent =
+        double.tryParse(invoice['discount_percent']?.toString() ?? '0') ?? 0.0;
     if (discountPercent == 0.0 && invoice['discount_type'] == 'percent') {
-      discountPercent = double.tryParse(invoice['discount_value']?.toString() ?? '0') ?? 0.0;
+      discountPercent =
+          double.tryParse(invoice['discount_value']?.toString() ?? '0') ?? 0.0;
     }
     if (discountPercent == 0.0 && _subtotal > 0 && totalDiscount > 0) {
       // Calculate it dynamically if the database didn't save the percentage explicitly
@@ -3707,8 +3777,8 @@ class PdfService {
     if (discountPercent > 0) {
       // Round to 2 decimal places to avoid floating point precision issues, then format
       double roundedPercent = double.parse(discountPercent.toStringAsFixed(2));
-      String formattedPercent = roundedPercent == roundedPercent.toInt() 
-          ? roundedPercent.toInt().toString() 
+      String formattedPercent = roundedPercent == roundedPercent.toInt()
+          ? roundedPercent.toInt().toString()
           : roundedPercent.toStringAsFixed(2);
       discountLabel = 'Discount ($formattedPercent%)';
     } else {
@@ -3734,7 +3804,11 @@ class PdfService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a5,
         margin: const pw.EdgeInsets.all(16),
-        theme: pw.ThemeData.withFont(base: font, bold: font, fontFallback: fallbackFont),
+        theme: pw.ThemeData.withFont(
+          base: font,
+          bold: font,
+          fontFallback: fallbackFont,
+        ),
         build: (pw.Context context) => [
           // Header
           pw.Column(
@@ -4016,45 +4090,49 @@ class PdfService {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Row(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Container(
-                        width: 75,
-                        padding: const pw.EdgeInsets.all(2),
-                        decoration: pw.BoxDecoration(
-                          color: lightRed,
-                          border: pw.Border.all(color: primaryRed, width: 1),
-                        ),
-                        child: pw.Text(
-                          discountLabel,
-                          style: pw.TextStyle(
-                            color: primaryRed,
-                            fontSize: 10,
-                            fontWeight: pw.FontWeight.bold,
+                  if (InvoiceTemplateConfig.showProductDiscount)
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Container(
+                          width: 75,
+                          padding: const pw.EdgeInsets.all(2),
+                          decoration: pw.BoxDecoration(
+                            color: lightRed,
+                            border: pw.Border.all(color: primaryRed, width: 1),
                           ),
-                          textAlign: pw.TextAlign.center,
-                        ),
-                      ),
-                      pw.Container(
-                        width: 80,
-                        padding: const pw.EdgeInsets.all(2),
-                        decoration: pw.BoxDecoration(
-                          border: pw.Border.all(color: primaryRed, width: 1),
-                        ),
-                        child: pw.Text(
-                          formatCurrency(totalDiscount),
-                          style: pw.TextStyle(
-                            color: primaryRed,
-                            fontSize: 10,
-                            fontWeight: pw.FontWeight.bold,
+                          child: pw.Text(
+                            discountLabel,
+                            style: pw.TextStyle(
+                              color: primaryRed,
+                              fontSize: 10,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            textAlign: pw.TextAlign.center,
                           ),
-                          textAlign: pw.TextAlign.center,
                         ),
-                      ),
-                    ],
-                  ),
-                  if (party['name'] != null && party['name'] != 'Walking Customer') ...[
+                        pw.Container(
+                          width: 80,
+                          padding: const pw.EdgeInsets.all(2),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: primaryRed, width: 1),
+                          ),
+                          child: pw.Text(
+                            formatCurrency(totalDiscount),
+                            style: pw.TextStyle(
+                              color: primaryRed,
+                              fontSize: 10,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (InvoiceTemplateConfig.showProductDiscount)
+                    pw.SizedBox(height: 4),
+                  if (party['name'] != null &&
+                      party['name'] != 'Walking Customer') ...[
                     pw.SizedBox(height: 4),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -4125,11 +4203,28 @@ class PdfService {
                           ),
                           child: pw.Text(
                             formatCurrency(
-                              invoice.containsKey('previous_balance') && invoice['previous_balance'] != null
-                                ? (double.tryParse(invoice['previous_balance'].toString()) ?? 0.0)
-                                : (((party['balance'] as num?)?.toDouble() ?? 0.0) - 
-                                  ((invoice['total'] as num?)?.toDouble() ?? 0.0) +
-                                  (double.tryParse(invoice['received']?.toString() ?? invoice['cash_received']?.toString() ?? invoice['paid_amount']?.toString() ?? invoice['paid']?.toString() ?? '0') ?? 0.0))
+                              invoice.containsKey('previous_balance') &&
+                                      invoice['previous_balance'] != null
+                                  ? (double.tryParse(
+                                          invoice['previous_balance']
+                                              .toString(),
+                                        ) ??
+                                        0.0)
+                                  : (((party['balance'] as num?)?.toDouble() ??
+                                            0.0) -
+                                        ((invoice['total'] as num?)
+                                                ?.toDouble() ??
+                                            0.0) +
+                                        (double.tryParse(
+                                              invoice['received']?.toString() ??
+                                                  invoice['cash_received']
+                                                      ?.toString() ??
+                                                  invoice['paid_amount']
+                                                      ?.toString() ??
+                                                  invoice['paid']?.toString() ??
+                                                  '0',
+                                            ) ??
+                                            0.0)),
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
@@ -4170,9 +4265,14 @@ class PdfService {
                           ),
                           child: pw.Text(
                             formatCurrency(
-                              invoice.containsKey('current_balance') && invoice['current_balance'] != null
-                                ? (double.tryParse(invoice['current_balance'].toString()) ?? 0.0)
-                                : ((party['balance'] as num?)?.toDouble() ?? 0.0),
+                              invoice.containsKey('current_balance') &&
+                                      invoice['current_balance'] != null
+                                  ? (double.tryParse(
+                                          invoice['current_balance'].toString(),
+                                        ) ??
+                                        0.0)
+                                  : ((party['balance'] as num?)?.toDouble() ??
+                                        0.0),
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
@@ -4187,47 +4287,47 @@ class PdfService {
                   ] else ...[
                     pw.SizedBox(height: 4),
                     pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Container(
-                      width: 75,
-                      padding: const pw.EdgeInsets.all(2),
-                      decoration: pw.BoxDecoration(
-                        color: lightRed,
-                        border: pw.Border.all(color: primaryRed, width: 1),
-                      ),
-                      child: pw.Text(
-                        'Total - Discount',
-                        style: pw.TextStyle(
-                          color: primaryRed,
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.bold,
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Container(
+                          width: 75,
+                          padding: const pw.EdgeInsets.all(2),
+                          decoration: pw.BoxDecoration(
+                            color: lightRed,
+                            border: pw.Border.all(color: primaryRed, width: 1),
+                          ),
+                          child: pw.Text(
+                            'Total - Discount',
+                            style: pw.TextStyle(
+                              color: primaryRed,
+                              fontSize: 10,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            textAlign: pw.TextAlign.center,
+                          ),
                         ),
-                        textAlign: pw.TextAlign.center,
-                      ),
-                    ),
-                    pw.Container(
-                      width: 80,
-                      padding: const pw.EdgeInsets.all(2),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(color: primaryRed, width: 1),
-                      ),
-                      child: pw.Text(
-                        formatCurrency(
-                          (invoice['total'] as num?)?.toDouble() ?? 0.0,
+                        pw.Container(
+                          width: 80,
+                          padding: const pw.EdgeInsets.all(2),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: primaryRed, width: 1),
+                          ),
+                          child: pw.Text(
+                            formatCurrency(
+                              (invoice['total'] as num?)?.toDouble() ?? 0.0,
+                            ),
+                            style: pw.TextStyle(
+                              color: primaryRed,
+                              fontSize: 10,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            textAlign: pw.TextAlign.center,
+                          ),
                         ),
-                        style: pw.TextStyle(
-                          color: primaryRed,
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                        textAlign: pw.TextAlign.center,
-                      ),
+                      ],
                     ),
                   ],
-                ),
-                ]
-              ],
+                ],
               ),
               // Signature Line
               pw.Row(
@@ -4821,7 +4921,8 @@ class PdfService {
                     child: pw.Column(
                       children: [
                         _buildHassanSummaryRow('Gross Amount', grossAmount),
-                        _buildHassanSummaryRow(discountLabel, discount),
+                        if (InvoiceTemplateConfig.showProductDiscount)
+                          _buildHassanSummaryRow(discountLabel, discount),
                         _buildHassanSummaryRow('Sales Tax', salesTax),
                         _buildHassanSummaryRow('Further Tax', furtherTax),
                         _buildHassanSummaryRow('Total', total),
@@ -5185,7 +5286,10 @@ class PdfService {
                   children: [
                     _recoveryCell(''), // S.#
                     _recoveryCell(''), // CODE
-                    _recoveryCell('TOTAL RECEIVABLE', isHeader: true), // COMPANY NAME
+                    _recoveryCell(
+                      'TOTAL RECEIVABLE',
+                      isHeader: true,
+                    ), // COMPANY NAME
                     _recoveryCell(''), // ADDRESS
                     _recoveryCell(
                       'Rs ${grandTotalPending.toStringAsFixed(0)}',
@@ -5249,9 +5353,10 @@ class PdfService {
     );
   }
 
-
   static Map<String, dynamic> _getDiscountDetails(
-      Map<String, dynamic> invoice, List<Map<String, dynamic>> items) {
+    Map<String, dynamic> invoice,
+    List<Map<String, dynamic>> items,
+  ) {
     double subtotal = 0.0;
     for (var item in items) {
       final qty = double.tryParse(item['quantity']?.toString() ?? '0') ?? 0.0;
@@ -5259,29 +5364,32 @@ class PdfService {
       subtotal += qty * price;
     }
     final total = double.tryParse(invoice['total']?.toString() ?? '0') ?? 0.0;
-    
-    double totalDiscount = double.tryParse(invoice['discount']?.toString() ?? '0') ?? 0.0;
+
+    double totalDiscount =
+        double.tryParse(invoice['discount']?.toString() ?? '0') ?? 0.0;
     if (totalDiscount == 0.0 && subtotal > total) {
       totalDiscount = subtotal - total;
     }
-    
-    double discountPercent = double.tryParse(invoice['discount_percent']?.toString() ?? '0') ?? 0.0;
+
+    double discountPercent =
+        double.tryParse(invoice['discount_percent']?.toString() ?? '0') ?? 0.0;
     if (discountPercent == 0.0 && invoice['discount_type'] == 'percent') {
-      discountPercent = double.tryParse(invoice['discount_value']?.toString() ?? '0') ?? 0.0;
+      discountPercent =
+          double.tryParse(invoice['discount_value']?.toString() ?? '0') ?? 0.0;
     }
     if (discountPercent == 0.0 && subtotal > 0 && totalDiscount > 0) {
       discountPercent = (totalDiscount / subtotal) * 100;
     }
-    
+
     String discountLabel = 'Discount';
     if (discountPercent > 0) {
       double roundedPercent = double.parse(discountPercent.toStringAsFixed(2));
-      String formattedPercent = roundedPercent == roundedPercent.toInt() 
-          ? roundedPercent.toInt().toString() 
+      String formattedPercent = roundedPercent == roundedPercent.toInt()
+          ? roundedPercent.toInt().toString()
           : roundedPercent.toStringAsFixed(2);
       discountLabel = 'Discount ($formattedPercent%)';
     }
-    
+
     return {
       'amount': totalDiscount,
       'label': discountLabel,

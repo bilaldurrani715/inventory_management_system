@@ -12,6 +12,7 @@ import 'package:inventory_management_system/data/models/edit_item_row.dart';
 import 'package:inventory_management_system/data/models/transaction_charge.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
@@ -74,6 +75,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   }
 
   double get calculatedDiscount {
+    if (!InvoiceTemplateConfig.showProductDiscount) return 0.0;
     final d = double.tryParse(discountCtrl.text) ?? 0;
     if (d <= 0) return 0;
     if (isDiscountPercent) {
@@ -120,7 +122,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     final discountVal = (tx['discount'] as num?)?.toDouble() ?? 0.0;
     final discountPerc = (tx['discount_percent'] as num?)?.toDouble() ?? 0.0;
-    
+
     if (discountPerc > 0) {
       isDiscountPercent = true;
       discountCtrl.text = discountPerc.toString();
@@ -416,7 +418,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         newItems: newItems,
         newTotal: newTotal,
         discount: calculatedDiscount,
-        discountPercent: isDiscountPercent ? (double.tryParse(discountCtrl.text) ?? 0.0) : 0.0,
+        discountPercent: isDiscountPercent
+            ? (double.tryParse(discountCtrl.text) ?? 0.0)
+            : 0.0,
         newBillNo: billNoCtrl.text.trim(),
         newPartyId: selectedPartyId!,
         charges: charges,
@@ -545,7 +549,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               ? null
               : AppBar(
                   title: Text(
-                    (AppLocalizations.of(context)?.editTransaction ?? 'Edit Transaction'),
+                    (AppLocalizations.of(context)?.editTransaction ??
+                        'Edit Transaction'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
@@ -573,7 +578,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               onPressed: () => Navigator.pop(context),
                             ),
                             Text(
-                              (AppLocalizations.of(context)?.editTransaction ?? 'Edit Transaction'),
+                              (AppLocalizations.of(context)?.editTransaction ??
+                                  'Edit Transaction'),
                               style: Theme.of(context).textTheme.headlineMedium
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
@@ -597,7 +603,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                         },
                         child: InputDecorator(
                           decoration: InputDecoration(
-                            labelText: (AppLocalizations.of(context)?.transactionDate ?? 'Transaction Date'),
+                            labelText:
+                                (AppLocalizations.of(
+                                  context,
+                                )?.transactionDate ??
+                                'Transaction Date'),
                             prefixIcon: const Icon(Icons.calendar_today),
                           ),
                           child: Text(
@@ -613,7 +623,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       InkWell(
                         onTap: () async {
                           final result = await _searchDialog(
-                            label: txType == 'sale' ? (AppLocalizations.of(context)?.customer ?? 'Customer') : (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
+                            label: txType == 'sale'
+                                ? (AppLocalizations.of(context)?.customer ??
+                                      'Customer')
+                                : (AppLocalizations.of(context)?.supplier ??
+                                      'Supplier'),
                             items: parties,
                           );
 
@@ -624,8 +638,10 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                         child: InputDecorator(
                           decoration: InputDecoration(
                             labelText: txType == 'sale'
-                                ? (AppLocalizations.of(context)?.customer ?? 'Customer')
-                                : (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
+                                ? (AppLocalizations.of(context)?.customer ??
+                                      'Customer')
+                                : (AppLocalizations.of(context)?.supplier ??
+                                      'Supplier'),
                           ),
                           child: Text(
                             selectedPartyId == null
@@ -652,7 +668,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       AppTextField(
                         controller: billNoCtrl,
                         label: txType == 'sale'
-                            ? (AppLocalizations.of(context)?.billNumber ?? 'Bill Number')
+                            ? (AppLocalizations.of(context)?.billNumber ??
+                                  'Bill Number')
                             : 'Container Number',
                       ),
 
@@ -666,13 +683,21 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               children: [
                                 AppTextField(
                                   controller: transportCtrl,
-                                  label: (AppLocalizations.of(context)?.transportCharges ?? 'Transport Charges'),
+                                  label:
+                                      (AppLocalizations.of(
+                                        context,
+                                      )?.transportCharges ??
+                                      'Transport Charges'),
                                   keyboardType: TextInputType.number,
                                 ),
                                 const SizedBox(height: 12),
                                 AppTextField(
                                   controller: labourCtrl,
-                                  label: (AppLocalizations.of(context)?.labourCharges ?? 'Labour Charges'),
+                                  label:
+                                      (AppLocalizations.of(
+                                        context,
+                                      )?.labourCharges ??
+                                      'Labour Charges'),
                                   keyboardType: TextInputType.number,
                                 ),
                               ],
@@ -683,7 +708,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               Expanded(
                                 child: AppTextField(
                                   controller: transportCtrl,
-                                  label: (AppLocalizations.of(context)?.transportCharges ?? 'Transport Charges'),
+                                  label:
+                                      (AppLocalizations.of(
+                                        context,
+                                      )?.transportCharges ??
+                                      'Transport Charges'),
                                   keyboardType: TextInputType.number,
                                 ),
                               ),
@@ -691,7 +720,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                               Expanded(
                                 child: AppTextField(
                                   controller: labourCtrl,
-                                  label: (AppLocalizations.of(context)?.labourCharges ?? 'Labour Charges'),
+                                  label:
+                                      (AppLocalizations.of(
+                                        context,
+                                      )?.labourCharges ??
+                                      'Labour Charges'),
                                   keyboardType: TextInputType.number,
                                 ),
                               ),
@@ -704,7 +737,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                       AppTextField(
                         controller: paidCtrl,
-                        label: (AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount'),
+                        label:
+                            (AppLocalizations.of(context)?.paidAmount ??
+                            'Paid Amount'),
                         keyboardType: TextInputType.number,
                       ),
 
@@ -745,8 +780,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       ),
 
                       const SizedBox(height: 24),
-                      if (txType == 'sale') _discountSection(),
-                      if (txType == 'sale' && calculatedDiscount > 0)
+                      if (txType == 'sale' &&
+                          InvoiceTemplateConfig.showProductDiscount)
+                        _discountSection(),
+                      if (txType == 'sale' &&
+                          InvoiceTemplateConfig.showProductDiscount &&
+                          calculatedDiscount > 0)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8.0),
                           child: Align(
@@ -754,13 +793,20 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                             child: Text(
                               'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
                               style: const TextStyle(
-                                  color: Colors.red, fontWeight: FontWeight.bold),
+                                color: Colors.red,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ),
                       const SizedBox(height: 24),
 
-                      AppButton(text: (AppLocalizations.of(context)?.updateTransaction ?? 'Update Transaction'), onPressed: _save),
+                      AppButton(
+                        text:
+                            (AppLocalizations.of(context)?.updateTransaction ??
+                            'Update Transaction'),
+                        onPressed: _save,
+                      ),
                     ],
                   ),
                 ),
@@ -851,7 +897,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 },
               ),
             ),
-            
+
           if (row.isReleased)
             const Padding(
               padding: EdgeInsets.only(bottom: 8.0),
@@ -859,55 +905,67 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 alignment: Alignment.centerRight,
                 child: Text(
                   'Item Released (Locked)',
-                  style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 12),
+                  style: TextStyle(
+                    color: Colors.orange,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),
 
           /// PRODUCT
           InkWell(
-            onTap: row.isReleased ? null : () async {
-              final result = await _searchDialog(
-                label: 'Product',
-                items: products,
-              );
+            onTap: row.isReleased
+                ? null
+                : () async {
+                    final result = await _searchDialog(
+                      label: 'Product',
+                      items: products,
+                    );
 
-              if (result != null) {
-                final v = result['id'] as int?;
-                row.productId = v;
-                row.supplierId = null;
-                row.batchId = null;
+                    if (result != null) {
+                      final v = result['id'] as int?;
+                      row.productId = v;
+                      row.supplierId = null;
+                      row.batchId = null;
 
-                row.baseUnit = result['unit'] ?? 'PCS';
+                      row.baseUnit = result['unit'] ?? 'PCS';
 
-                final isSale = txType == 'sale';
-                final p = (isSale ? result['sale_price'] : result['cost_price'] as num).toDouble();
-                row.priceCtrl.text = p > 0 ? p.toStringAsFixed(0) : '';
+                      final isSale = txType == 'sale';
+                      final p =
+                          (isSale
+                                  ? result['sale_price']
+                                  : result['cost_price'] as num)
+                              .toDouble();
+                      row.priceCtrl.text = p > 0 ? p.toStringAsFixed(0) : '';
 
-                // Default qty to 1 if not already set
-                if ((double.tryParse(row.qtyCtrl.text) ?? 0) <= 0) {
-                  row.qtyCtrl.text = '1';
-                }
+                      // Default qty to 1 if not already set
+                      if ((double.tryParse(row.qtyCtrl.text) ?? 0) <= 0) {
+                        row.qtyCtrl.text = '1';
+                      }
 
-                row.suppliers.clear();
-                row.batches.clear();
+                      row.suppliers.clear();
+                      row.batches.clear();
 
-                /// SALE → load suppliers
-                if (txType == 'sale' && v != null) {
-                  row.suppliers = List<Map<String, dynamic>>.from(
-                    await StockBatchDao.getSuppliersByProduct(productId: v),
-                  );
-                }
+                      /// SALE → load suppliers
+                      if (txType == 'sale' && v != null) {
+                        row.suppliers = List<Map<String, dynamic>>.from(
+                          await StockBatchDao.getSuppliersByProduct(
+                            productId: v,
+                          ),
+                        );
+                      }
 
-                setState(() {});
-              }
-
-            },
+                      setState(() {});
+                    }
+                  },
             child: InputDecorator(
               decoration: const InputDecoration(labelText: 'Product'),
               child: Text(
                 row.productId == null
-                    ? (AppLocalizations.of(context)?.selectProduct ?? 'Select Product')
+                    ? (AppLocalizations.of(context)?.selectProduct ??
+                          'Select Product')
                     : (products.firstWhere(
                             (p) => p['id'] == row.productId,
                             orElse: () => {'name': 'Unknown Product'},
@@ -984,7 +1042,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             SwitchListTile(
               title: const Text('Use Unit Conversion / Calculator'),
               value: row.useConversion,
-              onChanged: row.isReleased ? null : (v) => setState(() => row.useConversion = v),
+              onChanged: row.isReleased
+                  ? null
+                  : (v) => setState(() => row.useConversion = v),
             ),
             if (row.useConversion) ...[
               Row(
@@ -996,10 +1056,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
                       // ignore: deprecated_member_use
-                      onChanged: row.isReleased ? null : (v) => setState(() {
-                        row.isIronMode = true;
-                        row.isTRMode = false;
-                      }),
+                      onChanged: row.isReleased
+                          ? null
+                          : (v) => setState(() {
+                              row.isIronMode = true;
+                              row.isTRMode = false;
+                            }),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -1013,10 +1075,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
                       // ignore: deprecated_member_use
-                      onChanged: row.isReleased ? null : (v) => setState(() {
-                        row.isIronMode = false;
-                        row.isTRMode = true;
-                      }),
+                      onChanged: row.isReleased
+                          ? null
+                          : (v) => setState(() {
+                              row.isIronMode = false;
+                              row.isTRMode = true;
+                            }),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
