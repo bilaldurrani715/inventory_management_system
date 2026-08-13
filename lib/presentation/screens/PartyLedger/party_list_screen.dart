@@ -107,6 +107,10 @@ class _PartyListScreenState extends State<PartyListScreen>
         return;
       }
       if (!mounted) return;
+      // Stop the loading spinner before launching the PDF print dialog,
+      // as Printing.layoutPdf will block until the dialog is closed.
+      setState(() => loading = false);
+      
       await PdfService.generateDailyRecoveryReportPdf(
         context: context,
         date: date,
@@ -118,7 +122,7 @@ class _PartyListScreenState extends State<PartyListScreen>
         SnackBar(content: Text('Error: \$e')),
       );
     } finally {
-      if (mounted) {
+      if (mounted && loading) {
         setState(() => loading = false);
       }
     }
