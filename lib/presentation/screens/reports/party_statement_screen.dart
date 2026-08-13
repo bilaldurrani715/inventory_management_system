@@ -124,10 +124,12 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         runningBalance += amount;
         entry['current_balance'] = runningBalance;
       } else {
+        entry['previous_balance'] = runningBalance;
         payments.add(entry);
         totalPaidAmount += amount;
 
         runningBalance -= amount;
+        entry['current_balance'] = runningBalance;
       }
 
       entry['running_balance'] = runningBalance;
@@ -683,25 +685,54 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ListTile(
-            title: Text(
-              "Payment: Rs ${pay['total']}",
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.green,
-              ),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  "Date: ${formatDateTime((pay['payment_date'] ?? pay['created_at']) as String)}",
-                ),
-                Text("Against Bill #${pay['bill_no'] ?? '-'}"),
-                if (isBank)
-                  Text(
-                    "Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}",
+                  "Received: Rs ${pay['total']}",
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green,
                   ),
+                ),
+                Text(
+                  formatDateTime((pay['payment_date'] ?? pay['created_at']) as String),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
               ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text("Previous Balance:"),
+                      Text("Rs ${pay['previous_balance'] ?? 0}"),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text("Balance Left:"),
+                      Text("Rs ${pay['current_balance'] ?? 0}", style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  if (pay['bill_no'] != null && pay['bill_no'] != '-') ...[
+                    const Divider(height: 12),
+                    Text("Against Bill #${pay['bill_no']}"),
+                  ],
+                  if (isBank) ...[
+                    const Divider(height: 12),
+                    Text(
+                      "Bank: ${pay['bank_name'] ?? '-'} | Ref: ${pay['transaction_ref'] ?? '-'}",
+                    ),
+                  ],
+                ],
+              ),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
