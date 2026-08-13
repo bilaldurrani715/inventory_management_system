@@ -5497,100 +5497,145 @@ class PdfService {
             pw.SizedBox(height: 10),
             
             // Title & Date
+            // HEADER
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text(
-                  'Daily Recovery Report',
-                  style: pw.TextStyle(
-                    fontSize: 18,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      businessName,
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    if (businessAddress.isNotEmpty)
+                      pw.Text(
+                        businessAddress,
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (businessPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: $businessPhone',
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
                 ),
-                pw.Text(
-                  'Date: $dateStr',
-                  style: pw.TextStyle(
-                    fontSize: 12,
-                    color: PdfColors.grey700,
-                  ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      'DAILY RECOVERY REPORT',
+                      style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue800,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Date: $dateStr',
+                      style: const pw.TextStyle(
+                        fontSize: 8,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            pw.SizedBox(height: 20),
-
-            // Table
-            pw.TableHelper.fromTextArray(
-              headers: [
-                'Time',
-                'Customer',
-                'Previous Bal',
-                'Received',
-                'Left Bal'
-              ],
-              data: recoveries.map((r) {
-                final dtStr = (r['payment_date'] ?? r['created_at'])?.toString() ?? '';
-                final timeStr = dtStr.length > 10 ? DateFormat('hh:mm a').format(DateTime.parse(dtStr)) : '';
-                
-                final partyName = r['party_name']?.toString() ?? 'Unknown';
-                final prevBal = (r['previous_balance'] as num?)?.toDouble() ?? 0.0;
-                final amount = (r['total'] as num?)?.toDouble() ?? 0.0;
-                final currentBal = (r['current_balance'] as num?)?.toDouble() ?? 0.0;
-
-                return [
-                  timeStr,
-                  partyName,
-                  'Rs ${prevBal.toStringAsFixed(0)}',
-                  'Rs ${amount.toStringAsFixed(0)}',
-                  'Rs ${currentBal.toStringAsFixed(0)}',
-                ];
-              }).toList(),
-              border: pw.TableBorder.all(color: PdfColors.grey300),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-              ),
-              headerDecoration: const pw.BoxDecoration(
-                color: PdfColors.blue800,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 10),
-              cellAlignment: pw.Alignment.centerLeft,
-              cellAlignments: {
-                0: pw.Alignment.centerLeft,
-                1: pw.Alignment.centerLeft,
-                2: pw.Alignment.centerRight,
-                3: pw.Alignment.centerRight,
-                4: pw.Alignment.centerRight,
-              },
-              columnWidths: {
-                0: const pw.FlexColumnWidth(1),
-                1: const pw.FlexColumnWidth(2),
-                2: const pw.FlexColumnWidth(1.2),
-                3: const pw.FlexColumnWidth(1.2),
-                4: const pw.FlexColumnWidth(1.2),
-              },
-            ),
-            
-            pw.SizedBox(height: 20),
+            pw.SizedBox(height: 16),
             pw.Divider(),
-            
-            // Total Row
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.end,
+            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 20),
+
+            // TABLE
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(25), // S.No
+                1: const pw.FixedColumnWidth(50), // TIME
+                2: const pw.FlexColumnWidth(3.0), // CUSTOMER NAME
+                3: const pw.FlexColumnWidth(1.5), // PREV BAL
+                4: const pw.FlexColumnWidth(1.5), // RECEIVED
+                5: const pw.FlexColumnWidth(1.5), // LEFT BAL
+                6: const pw.FlexColumnWidth(1.5), // SIGN
+              },
               children: [
-                pw.Text(
-                  'Total Recovered: ',
-                  style: pw.TextStyle(
-                    fontSize: 14,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
+                // TABLE HEADER
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    _recoveryCell('S.#', isHeader: true),
+                    _recoveryCell('TIME', isHeader: true),
+                    _recoveryCell('CUSTOMER NAME', isHeader: true),
+                    _recoveryCell('PREV BAL', isHeader: true, alignRight: true),
+                    _recoveryCell('RECEIVED', isHeader: true, alignRight: true),
+                    _recoveryCell('LEFT BAL', isHeader: true, alignRight: true),
+                    _recoveryCell('SIGN', isHeader: true),
+                  ],
                 ),
-                pw.Text(
-                  'Rs ${totalRecovered.toStringAsFixed(0)}',
-                  style: pw.TextStyle(
-                    fontSize: 14,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.green700,
-                  ),
+                // DATA ROWS
+                for (int i = 0; i < recoveries.length; i++)
+                  () {
+                    final r = recoveries[i];
+                    final dtStr = (r['payment_date'] ?? r['created_at'])?.toString() ?? '';
+                    final timeStr = dtStr.length > 10 ? DateFormat('hh:mm a').format(DateTime.parse(dtStr)) : '';
+                    
+                    final partyName = r['party_name']?.toString() ?? 'Unknown';
+                    final prevBal = (r['previous_balance'] as num?)?.toDouble() ?? 0.0;
+                    final amount = (r['total'] as num?)?.toDouble() ?? 0.0;
+                    final currentBal = (r['current_balance'] as num?)?.toDouble() ?? 0.0;
+
+                    return pw.TableRow(
+                      children: [
+                        _recoveryCell('${i + 1}'),
+                        _recoveryCell(timeStr),
+                        _recoveryCell(partyName),
+                        _recoveryCell(
+                          'Rs ${prevBal.toStringAsFixed(0)}',
+                          alignRight: true,
+                        ),
+                        _recoveryCell(
+                          'Rs ${amount.toStringAsFixed(0)}',
+                          alignRight: true,
+                        ),
+                        _recoveryCell(
+                          'Rs ${currentBal.toStringAsFixed(0)}',
+                          alignRight: true,
+                        ),
+                        _recoveryCell(''), // Sign
+                      ],
+                    );
+                  }(),
+                // TOTAL ROW
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    _recoveryCell(''), // S.#
+                    _recoveryCell(''), // TIME
+                    _recoveryCell(
+                      'TOTAL RECOVERED',
+                      isHeader: true,
+                    ), // CUSTOMER NAME
+                    _recoveryCell(''), // PREV BAL
+                    _recoveryCell(
+                      'Rs ${totalRecovered.toStringAsFixed(0)}',
+                      isHeader: true,
+                      alignRight: true,
+                    ), // RECEIVED
+                    _recoveryCell(''), // LEFT BAL
+                    _recoveryCell(''), // SIGN
+                  ],
                 ),
               ],
             ),
