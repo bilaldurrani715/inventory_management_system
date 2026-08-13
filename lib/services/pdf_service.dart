@@ -104,6 +104,29 @@ class PdfService {
       }
     }
 
+    if (!normalizedInvoice.containsKey('previous_balance') &&
+        normalizedParty['balance'] != null) {
+      final currentBalance = (normalizedParty['balance'] as num).toDouble();
+      final total = (normalizedInvoice['total'] as num?)?.toDouble() ?? 0.0;
+      final received =
+          (normalizedInvoice['received'] as num?)?.toDouble() ?? 0.0;
+      final type =
+          normalizedInvoice['type']?.toString().toLowerCase() ?? 'sale';
+
+      double prevBal = currentBalance;
+      if (type == 'sale') {
+        prevBal = currentBalance - (total - received);
+      } else if (type == 'purchase') {
+        prevBal = currentBalance + (total - received);
+      } else if (type == 'sale_return') {
+        prevBal = currentBalance + (total - received);
+      } else if (type == 'purchase_return') {
+        prevBal = currentBalance - (total - received);
+      }
+
+      normalizedInvoice['previous_balance'] = prevBal;
+    }
+
     if (template == 'Khanbaz' && InvoiceTemplateConfig.showKhanbazTemplate) {
       return generateKhanbazInvoicePdf(
         party: normalizedParty,
@@ -166,7 +189,7 @@ class PdfService {
     } else if (template == 'Master Auto' &&
         InvoiceTemplateConfig.showMasterAutoTemplate) {
       return generateMasterAutoInvoicePdf(
-        party: party,
+        party: normalizedParty,
         invoice: normalizedInvoice,
         items: items,
         share: share,
@@ -187,7 +210,7 @@ class PdfService {
       );
     } else {
       return generateStandardInvoicePdf(
-        party: party,
+        party: normalizedParty,
         invoice: normalizedInvoice,
         items: items,
         share: share,
@@ -5474,27 +5497,7 @@ class PdfService {
         margin: const pw.EdgeInsets.all(32),
         build: (pw.Context context) {
           return [
-            // Header
-            pw.Center(
-              child: pw.Text(
-                businessName,
-                style: pw.TextStyle(
-                  fontSize: 24,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.blue900,
-                ),
-              ),
-            ),
-            if (businessPhone.isNotEmpty || businessAddress.isNotEmpty)
-              pw.Center(
-                child: pw.Text(
-                  "$businessAddress ${businessPhone.isNotEmpty ? ' | Ph: $businessPhone' : ''}",
-                  style: const pw.TextStyle(fontSize: 10),
-                ),
-              ),
-            pw.SizedBox(height: 15),
-            pw.Divider(),
-            pw.SizedBox(height: 10),
+            // HEADER
             
             // Title & Date
             // HEADER

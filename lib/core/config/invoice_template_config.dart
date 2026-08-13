@@ -56,8 +56,8 @@ class InvoiceTemplateConfig {
   static const bool showHassanTemplate = false;
 
   /// Set to false to hide the "Master Auto (Sale Invoice)" template.
-  static const bool showMasterAutoTemplate = false;
+  static const bool showMasterAutoTemplate = true;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
-  static const bool showSufyanTemplate = true;
+  static const bool showSufyanTemplate = false;
 }
