@@ -5621,16 +5621,11 @@ class PdfService {
       ),
     );
 
-    if (share) {
-      await Printing.sharePdf(
-        bytes: await pdf.save(),
-        filename: 'Daily_Recovery_$dateStr.pdf',
-      );
-    } else {
-      await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async => pdf.save(),
-        name: 'Daily_Recovery_$dateStr.pdf',
-      );
-    }
+    await _handleOutput(
+      pdf,
+      share,
+      'Daily_Recovery_$dateStr.pdf',
+      context: context,
+    );
   }
 }
