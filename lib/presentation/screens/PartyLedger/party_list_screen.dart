@@ -124,10 +124,20 @@ class _PartyListScreenState extends State<PartyListScreen>
     }
   }
 
-  Widget _buildRecoveryReportButton() {
-    return IconButton(
-      icon: const Icon(Icons.picture_as_pdf),
-      tooltip: 'Daily Recovery Report',
+  Widget _buildRecoveryReportButton({bool isMobile = false}) {
+    return ElevatedButton.icon(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.green, // A distinct cool color
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 10,
+        ),
+      ),
+      icon: const Icon(Icons.picture_as_pdf, size: 20),
+      label: Text(
+        isMobile ? 'Daily PDF' : 'Daily Recovery Report',
+      ),
       onPressed: _showRecoveryDatePicker,
     );
   }
@@ -162,7 +172,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                   elevation: 0,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
-                  actions: [_buildRecoveryReportButton()],
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
+                      child: _buildRecoveryReportButton(isMobile: true),
+                    )
+                  ],
                 ),
           drawer: showSidebar
               ? null
@@ -202,7 +217,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              _buildRecoveryReportButton(),
+              _buildRecoveryReportButton(isMobile: false),
             ],
           ),
           const SizedBox(height: 16),
