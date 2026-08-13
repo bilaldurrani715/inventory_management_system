@@ -301,8 +301,10 @@ class PdfService {
           pw.SizedBox(height: 20),
 
           pw.TableHelper.fromTextArray(
-            headers: ["Product", "Qty", "Unit Price", "Total"],
-            data: items.map((item) {
+            headers: ["Sr #", "Product", "Qty", "Unit Price", "Total"],
+            data: items.asMap().entries.map((entry) {
+              final index = entry.key;
+              final item = entry.value;
               final qty = (item['quantity'] as num).toDouble();
               final bQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
               final price = (item['price'] as num).toDouble();
@@ -314,6 +316,7 @@ class PdfService {
                   '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
 
               return [
+                (index + 1).toString(),
                 item['product_name'],
                 qtyStr,
                 price.toStringAsFixed(2),
@@ -329,7 +332,8 @@ class PdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                if (invoice.containsKey('previous_balance'))
+                if (invoice.containsKey('previous_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Previous Balance: ${invoice['previous_balance']}",
                     style: pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
@@ -353,7 +357,8 @@ class PdfService {
                     "Received: ${invoice['received']}",
                     style: pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
                   ),
-                if (invoice.containsKey('current_balance'))
+                if (invoice.containsKey('current_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Remaining: ${invoice['current_balance']}",
                     style: pw.TextStyle(
@@ -591,7 +596,7 @@ class PdfService {
             border: const pw.TableBorder(
               bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5),
             ),
-            headers: ["Product", "Qty", "Unit Price", "Total"],
+            headers: ["Sr #", "Product", "Qty", "Unit Price", "Total"],
             data: items.map((item) {
               final qty = (item['quantity'] as num).toDouble();
               final bQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
@@ -620,7 +625,8 @@ class PdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                if (invoice.containsKey('previous_balance'))
+                if (invoice.containsKey('previous_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Previous Balance: ${invoice['previous_balance']}",
                     style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
@@ -655,7 +661,8 @@ class PdfService {
                     "Received: ${invoice['received']}",
                     style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
                   ),
-                if (invoice.containsKey('current_balance'))
+                if (invoice.containsKey('current_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Remaining: ${invoice['current_balance']}",
                     style: pw.TextStyle(
@@ -910,7 +917,8 @@ class PdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                if (invoice.containsKey('previous_balance'))
+                if (invoice.containsKey('previous_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.end,
                     children: [
@@ -982,7 +990,8 @@ class PdfService {
                       ),
                     ],
                   ),
-                if (invoice.containsKey('current_balance'))
+                if (invoice.containsKey('current_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.end,
                     children: [
@@ -1571,16 +1580,28 @@ class PdfService {
             pw.Table(
               border: pw.TableBorder.all(color: PdfColors.black, width: 2),
               columnWidths: {
-                0: const pw.FlexColumnWidth(1), // تعداد
-                1: const pw.FlexColumnWidth(4), // تفصیل
-                2: const pw.FlexColumnWidth(2), // نرخ
-                3: const pw.FlexColumnWidth(2), // ٹوٹل
+                0: const pw.FlexColumnWidth(0.8), // Sr No
+                1: const pw.FlexColumnWidth(1), // تعداد
+                2: const pw.FlexColumnWidth(4), // تفصیل
+                3: const pw.FlexColumnWidth(2), // نرخ
+                4: const pw.FlexColumnWidth(2), // ٹوٹل
               },
               children: [
                 // Table Header
                 pw.TableRow(
                   decoration: const pw.BoxDecoration(color: PdfColors.grey600),
                   children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(8),
+                      child: pw.Text(
+                        "Sr #",
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(8),
                       child: pw.Text(
@@ -1684,7 +1705,8 @@ class PdfService {
                     ],
                   ),
                 // Total Section
-                if (invoice.containsKey('previous_balance'))
+                if (invoice.containsKey('previous_balance') &&
+                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.TableRow(
                     children: [
                       pw.Container(),
@@ -2079,7 +2101,8 @@ class PdfService {
               pw.SizedBox(height: 8),
 
               // Totals
-              if (invoice.containsKey('previous_balance'))
+              if (invoice.containsKey('previous_balance') &&
+                  InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
@@ -3968,10 +3991,11 @@ class PdfService {
           pw.Table(
             border: pw.TableBorder.all(color: primaryRed, width: 1),
             columnWidths: {
-              0: const pw.FlexColumnWidth(2), // Amount (Rupees)
-              1: const pw.FlexColumnWidth(1.5), // Rate
+              0: const pw.FlexColumnWidth(1), // Sr No#
+              1: const pw.FlexColumnWidth(1.5), // Quantity
               2: const pw.FlexColumnWidth(4), // Description
-              3: const pw.FlexColumnWidth(1.5), // Quantity
+              3: const pw.FlexColumnWidth(1.5), // Rate
+              4: const pw.FlexColumnWidth(2), // Amount (Rupees)
             },
             children: [
               // Table Header
@@ -3981,7 +4005,7 @@ class PdfService {
                   pw.Padding(
                     padding: const pw.EdgeInsets.all(2),
                     child: pw.Text(
-                      'Amount',
+                      'Sr No#',
                       style: pw.TextStyle(
                         color: primaryRed,
                         fontSize: 9,
@@ -3993,7 +4017,7 @@ class PdfService {
                   pw.Padding(
                     padding: const pw.EdgeInsets.all(2),
                     child: pw.Text(
-                      'Rate',
+                      'Qty',
                       style: pw.TextStyle(
                         color: primaryRed,
                         fontSize: 9,
@@ -4017,7 +4041,19 @@ class PdfService {
                   pw.Padding(
                     padding: const pw.EdgeInsets.all(2),
                     child: pw.Text(
-                      'Qty',
+                      'Rate',
+                      style: pw.TextStyle(
+                        color: primaryRed,
+                        fontSize: 9,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(2),
+                    child: pw.Text(
+                      'Amount',
                       style: pw.TextStyle(
                         color: primaryRed,
                         fontSize: 9,
@@ -4029,7 +4065,9 @@ class PdfService {
                 ],
               ),
               // Table Rows
-              ...items.map((item) {
+              ...items.asMap().entries.map((entry) {
+                final index = entry.key;
+                final item = entry.value;
                 final qty = (item['quantity'] as num?)?.toDouble() ?? 0;
                 final price = (item['price'] as num?)?.toDouble() ?? 0;
 
@@ -4040,7 +4078,7 @@ class PdfService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(2),
                       child: pw.Text(
-                        formatCurrency(amount),
+                        '${index + 1}',
                         style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -4048,7 +4086,10 @@ class PdfService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(2),
                       child: pw.Text(
-                        formatCurrency(price),
+                        formatQuantity(qty) +
+                            (item['base_unit'] != null
+                                ? ' ${item['base_unit']}'
+                                : ''),
                         style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -4064,10 +4105,15 @@ class PdfService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(2),
                       child: pw.Text(
-                        formatQuantity(qty) +
-                            (item['base_unit'] != null
-                                ? ' ${item['base_unit']}'
-                                : ''),
+                        formatCurrency(price),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        textAlign: pw.TextAlign.center,
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(2),
+                      child: pw.Text(
+                        formatCurrency(amount),
                         style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -4936,7 +4982,8 @@ class PdfService {
                           isBold: true,
                           borderTop: true,
                         ),
-                        if (invoice.containsKey('previous_balance'))
+                        if (invoice.containsKey('previous_balance') &&
+                            InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                           _buildHassanSummaryRow(
                             'Previous Balance',
                             invoice['previous_balance'],

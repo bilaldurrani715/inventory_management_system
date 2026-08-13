@@ -171,7 +171,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
               setDialog(() {
                 filtered = items.where((e) {
                   final text = (e[nameField] ?? '').toString().toLowerCase();
-                  return text.contains(value.toLowerCase());
+                  final idStr = (e['id'] ?? '').toString().toLowerCase();
+                  return text.contains(value.toLowerCase()) || 
+                         idStr.contains(value.toLowerCase());
                 }).toList();
               });
             }

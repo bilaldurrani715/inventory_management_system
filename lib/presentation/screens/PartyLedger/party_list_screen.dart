@@ -63,7 +63,9 @@ class _PartyListScreenState extends State<PartyListScreen>
     setState(() {
       filteredCustomers = customers.where((p) {
         final name = (p['name'] ?? '').toString().toLowerCase();
-        return name.contains(value.toLowerCase());
+        final idStr = (p['id'] ?? '').toString().toLowerCase();
+        return name.contains(value.toLowerCase()) || 
+               idStr.contains(value.toLowerCase());
       }).toList();
     });
   }
@@ -72,7 +74,9 @@ class _PartyListScreenState extends State<PartyListScreen>
     setState(() {
       filteredSuppliers = suppliers.where((p) {
         final name = (p['name'] ?? '').toString().toLowerCase();
-        return name.contains(value.toLowerCase());
+        final idStr = (p['id'] ?? '').toString().toLowerCase();
+        return name.contains(value.toLowerCase()) || 
+               idStr.contains(value.toLowerCase());
       }).toList();
     });
   }

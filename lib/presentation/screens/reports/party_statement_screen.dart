@@ -75,7 +75,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
     final lower = query.toLowerCase();
     setState(() {
       _filteredParties = _allParties
-          .where((p) => p['name'].toString().toLowerCase().contains(lower))
+          .where((p) {
+            final name = p['name'].toString().toLowerCase();
+            final id = p['id'].toString().toLowerCase();
+            return name.contains(lower) || id.contains(lower);
+          })
           .toList();
     });
   }
