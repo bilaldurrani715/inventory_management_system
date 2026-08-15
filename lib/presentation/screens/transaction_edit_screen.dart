@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
@@ -552,6 +553,30 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                           return ListTile(
                             title: Text(item[nameField]),
+                            subtitle:
+                                label == 'Product' && item['stock'] != null
+                                ? () {
+                                    final stock = (item['stock'] as num)
+                                        .toDouble();
+                                    final formattedStock =
+                                        StockFormatter.format(
+                                          stock,
+                                          item['unit'] ?? 'PCS',
+                                          isSubUnitEnabled: item['is_sub_unit_enabled'] == 1,
+                                          conversionRate: (item['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                                          subUnit: item['sub_unit'] ?? '',
+                                        );
+                                    return Text(
+                                      'Stock: $formattedStock',
+                                      style: TextStyle(
+                                        color: stock <= 0
+                                            ? Colors.red
+                                            : Colors.green,
+                                        fontSize: 12,
+                                      ),
+                                    );
+                                  }()
+                                : null,
                             onTap: () {
                               Navigator.pop(context, item);
                             },
@@ -1011,11 +1036,26 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 row.productId == null
                     ? (AppLocalizations.of(context)?.selectProduct ??
                           'Select Product')
-                    : (products.firstWhere(
-                            (p) => p['id'] == row.productId,
-                            orElse: () => {'name': 'Unknown Product'},
-                          )['name'] ??
-                          'Unknown Product'),
+                    : () {
+                        final p = products.firstWhere(
+                          (p) => p['id'] == row.productId,
+                          orElse: () => {'name': 'Unknown Product'},
+                        );
+                        final name = p['name'] ?? 'Unknown Product';
+                        final stock = p['stock'];
+
+                        if (stock != null) {
+                          final formattedStock = StockFormatter.format(
+                            (stock as num).toDouble(),
+                            p['unit'] ?? 'PCS',
+                            isSubUnitEnabled: p['is_sub_unit_enabled'] == 1,
+                            conversionRate: (p['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                            subUnit: p['sub_unit'] ?? '',
+                          );
+                          return '$name (Stock: $formattedStock)';
+                        }
+                        return name;
+                      }(),
               ),
             ),
           ),

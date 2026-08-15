@@ -61,17 +61,18 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       if (_template == 'najid_urdu' || _template == 'Najid Urdu') _template = 'Najid Fancy Showroom';
       
       final validTemplates = [
-        'Standard',
-        'Modern',
-        'Minimal',
-        'Thermal 80mm',
+        if (InvoiceTemplateConfig.showDefaultTemplates) 'Standard',
+        if (InvoiceTemplateConfig.showDefaultTemplates) 'Modern',
+        if (InvoiceTemplateConfig.showDefaultTemplates) 'Minimal',
+        if (InvoiceTemplateConfig.showDefaultTemplates) 'Thermal 80mm',
         if (InvoiceTemplateConfig.showNajidTemplate) 'Najid Fancy Showroom',
         if (InvoiceTemplateConfig.showKhanbazTemplate) 'Khanbaz',
         if (InvoiceTemplateConfig.showHassanTemplate) 'Hassan Enterprises',
         if (InvoiceTemplateConfig.showMasterAutoTemplate) 'Master Auto',
+        if (InvoiceTemplateConfig.showSufyanTemplate) 'Sufyan and Brothers',
       ];
       if (!validTemplates.contains(_template)) {
-        _template = 'Standard';
+        _template = validTemplates.isNotEmpty ? validTemplates.first : 'Sufyan and Brothers';
       }
       _taxEnabled = (settings['tax_enabled'] ?? 0) == 1;
       _taxPercentage = (settings['tax_percentage'] ?? 0.0) as double;
@@ -406,34 +407,38 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         DropdownButtonFormField<String>(
           initialValue: _template,
           items: [
-            DropdownMenuItem(
-              value: 'Standard',
-              child: Text(
-                AppLocalizations.of(context)?.standardClassic ??
-                    'Standard (Classic)',
+            if (InvoiceTemplateConfig.showDefaultTemplates)
+              DropdownMenuItem(
+                value: 'Standard',
+                child: Text(
+                  AppLocalizations.of(context)?.standardClassic ??
+                      'Standard (Classic)',
+                ),
               ),
-            ),
-            DropdownMenuItem(
-              value: 'Modern',
-              child: Text(
-                AppLocalizations.of(context)?.modernColoredStylish ??
-                    'Modern (Colored & Stylish)',
+            if (InvoiceTemplateConfig.showDefaultTemplates)
+              DropdownMenuItem(
+                value: 'Modern',
+                child: Text(
+                  AppLocalizations.of(context)?.modernColoredStylish ??
+                      'Modern (Colored & Stylish)',
+                ),
               ),
-            ),
-            DropdownMenuItem(
-              value: 'Minimal',
-              child: Text(
-                AppLocalizations.of(context)?.minimalCleanSimple ??
-                    'Minimal (Clean & Simple)',
+            if (InvoiceTemplateConfig.showDefaultTemplates)
+              DropdownMenuItem(
+                value: 'Minimal',
+                child: Text(
+                  AppLocalizations.of(context)?.minimalCleanSimple ??
+                      'Minimal (Clean & Simple)',
+                ),
               ),
-            ),
-            DropdownMenuItem(
-              value: 'Thermal 80mm',
-              child: Text(
-                AppLocalizations.of(context)?.thermal80mmPos ??
-                    'Thermal 80mm (POS)',
+            if (InvoiceTemplateConfig.showDefaultTemplates)
+              DropdownMenuItem(
+                value: 'Thermal 80mm',
+                child: Text(
+                  AppLocalizations.of(context)?.thermal80mmPos ??
+                      'Thermal 80mm (POS)',
+                ),
               ),
-            ),
             if (InvoiceTemplateConfig.showNajidTemplate)
               DropdownMenuItem(
                 value: 'Najid Fancy Showroom',
@@ -467,7 +472,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           ),
         ),
         const SizedBox(height: 16),
-        if (_template == 'Standard')
+        if (_template == 'Standard' && InvoiceTemplateConfig.showDefaultTemplates)
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
@@ -508,7 +513,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
-        if (_template == 'Modern')
+        if (_template == 'Modern' && InvoiceTemplateConfig.showDefaultTemplates)
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
@@ -549,7 +554,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
-        if (_template == 'Minimal')
+        if (_template == 'Minimal' && InvoiceTemplateConfig.showDefaultTemplates)
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
@@ -626,7 +631,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
-        if (_template == 'Thermal 80mm')
+        if (_template == 'Thermal 80mm' && InvoiceTemplateConfig.showDefaultTemplates)
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(

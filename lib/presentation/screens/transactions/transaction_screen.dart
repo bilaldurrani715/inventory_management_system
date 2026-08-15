@@ -14,6 +14,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
+import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -203,6 +204,25 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
                           return ListTile(
                             title: Text(item[nameField]),
+                            subtitle: label == 'Product' && item['stock'] != null
+                                ? () {
+                                    final stock = (item['stock'] as num).toDouble();
+                                    final formattedStock = StockFormatter.format(
+                                      stock,
+                                      item['unit'] ?? 'PCS',
+                                      isSubUnitEnabled: item['is_sub_unit_enabled'] == 1,
+                                      conversionRate: (item['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                                      subUnit: item['sub_unit'] ?? '',
+                                    );
+                                    return Text(
+                                      'Stock: $formattedStock',
+                                      style: TextStyle(
+                                        color: stock <= 0 ? Colors.red : Colors.green,
+                                        fontSize: 12,
+                                      ),
+                                    );
+                                  }()
+                                : null,
                             onTap: () {
                               Navigator.pop(context, item);
                             },
@@ -1166,11 +1186,26 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 row.productId == null
                     ? (AppLocalizations.of(context)?.selectProduct ??
                           'Select Product')
-                    : (products.firstWhere(
-                            (p) => p['id'] == row.productId,
-                            orElse: () => {'display_name': 'Unknown Product'},
-                          )['display_name'] ??
-                          'Unknown Product'),
+                    : () {
+                        final p = products.firstWhere(
+                          (p) => p['id'] == row.productId,
+                          orElse: () => {'display_name': 'Unknown Product'},
+                        );
+                        final name = p['display_name'] ?? 'Unknown Product';
+                        final stock = p['stock'];
+                        
+                        if (stock != null) {
+                          final formattedStock = StockFormatter.format(
+                            (stock as num).toDouble(),
+                            p['unit'] ?? 'PCS',
+                            isSubUnitEnabled: p['is_sub_unit_enabled'] == 1,
+                            conversionRate: (p['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                            subUnit: p['sub_unit'] ?? '',
+                          );
+                          return '$name (Stock: $formattedStock)';
+                        }
+                        return name;
+                      }(),
               ),
             ),
           ),

@@ -37,7 +37,7 @@ class PartyDao {
       'phone': phone,
       'address': address,
       'type': type,
-      'balance': 0,
+      'balance': previousBalance ?? 0,
     });
 
     if (previousBalance != null && previousBalance > 0) {

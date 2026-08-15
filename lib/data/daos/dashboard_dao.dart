@@ -350,6 +350,7 @@ class DashboardDao {
       pr.name                 AS party_name,
       pr.phone                AS party_phone,
       pr.address              AS party_address,
+      pr.balance              AS party_balance,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -419,6 +420,7 @@ class DashboardDao {
       pr.name                 AS party_name,
       pr.phone                AS party_phone,
       pr.address              AS party_address,
+      pr.balance              AS party_balance,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,

@@ -54,6 +54,52 @@ class DatabaseHelper {
       SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = cash_entries.transaction_id)
       WHERE business_id IS NULL AND transaction_id IS NOT NULL
     ''');
+
+    // 🔥 CRITICAL HOTFIX: Automatically recalculate all party balances from ledger
+    final parties = await db.query('parties', where: 'is_deleted = 0');
+    for (var party in parties) {
+      final id = party['id'] as int;
+      final type = party['type'] as String;
+
+      final txs = await db.rawQuery('''
+        SELECT type, SUM(total) as sum_total 
+        FROM transactions 
+        WHERE party_id = ? AND is_deleted = 0 
+        GROUP BY type
+      ''', [id]);
+
+      double balance = 0.0;
+      for (var tx in txs) {
+        final txType = tx['type'] as String;
+        final sumTotal = (tx['sum_total'] as num).toDouble();
+        
+        if (type == 'customer') {
+          if (txType == 'sale' || txType == 'purchase_return') {
+            balance += sumTotal;
+          } else if (txType == 'purchase' || txType == 'sale_return') {
+            balance -= sumTotal;
+          }
+        } else {
+          if (txType == 'purchase' || txType == 'sale_return') {
+            balance += sumTotal;
+          } else if (txType == 'sale' || txType == 'purchase_return') {
+            balance -= sumTotal;
+          }
+        }
+      }
+
+      final cashSum = await db.rawQuery('''
+        SELECT SUM(c.amount) as sum_amount
+        FROM cash_entries c
+        JOIN transactions t ON t.id = c.transaction_id
+        WHERE t.party_id = ? AND c.is_deleted = 0 AND t.is_deleted = 0
+      ''', [id]);
+
+      final totalCash = (cashSum.first['sum_amount'] as num?)?.toDouble() ?? 0.0;
+      balance -= totalCash;
+
+      await db.update('parties', {'balance': balance}, where: 'id = ?', whereArgs: [id]);
+    }
   }
 
   /* =========================================================

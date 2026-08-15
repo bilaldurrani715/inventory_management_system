@@ -108,8 +108,11 @@ class PdfService {
         normalizedParty['balance'] != null) {
       final currentBalance = (normalizedParty['balance'] as num).toDouble();
       final total = (normalizedInvoice['total'] as num?)?.toDouble() ?? 0.0;
-      final received =
-          (normalizedInvoice['received'] as num?)?.toDouble() ?? 0.0;
+      final received = (normalizedInvoice['received'] as num?)?.toDouble() ??
+          (normalizedInvoice['cash_received'] as num?)?.toDouble() ??
+          (normalizedInvoice['paid_amount'] as num?)?.toDouble() ??
+          (normalizedInvoice['paid'] as num?)?.toDouble() ??
+          0.0;
       final type =
           normalizedInvoice['type']?.toString().toLowerCase() ?? 'sale';
 
@@ -4004,6 +4007,32 @@ class PdfService {
                       ),
                     ],
                   ),
+                  if (party['address'] != null && party['address'].toString().isNotEmpty) ...[
+                    pw.SizedBox(height: 4),
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'Address: ',
+                          style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                        ),
+                        pw.Container(
+                          width: 100,
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border(
+                              bottom: pw.BorderSide(color: primaryRed),
+                            ),
+                          ),
+                          child: pw.Text(
+                            party['address'].toString(),
+                            style: pw.TextStyle(color: primaryRed, fontSize: 10),
+                            textAlign: pw.TextAlign.center,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ],

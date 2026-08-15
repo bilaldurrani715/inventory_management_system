@@ -229,7 +229,9 @@ class TransactionService {
                   remainingToDeduct -= deductQty;
                 }
                 if (remainingToDeduct > 0) {
-                  throw Exception('Insufficient stock for product ${item.productId}');
+                  final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [item.productId]);
+                  final pName = pRes.isNotEmpty ? pRes.first['name'] : 'ID ${item.productId}';
+                  throw Exception('Insufficient stock for: $pName');
                 }
               }
 
@@ -668,7 +670,9 @@ class TransactionService {
                   remainingToDeduct -= deductQty;
                 }
                 if (remainingToDeduct > 0) {
-                  throw Exception('Insufficient stock for product $productId');
+                  final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [productId]);
+                  final pName = pRes.isNotEmpty ? pRes.first['name'] : 'ID $productId';
+                  throw Exception('Insufficient stock for: $pName');
                 }
               }
               await txn.rawUpdate(

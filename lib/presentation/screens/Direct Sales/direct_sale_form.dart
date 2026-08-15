@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
@@ -326,6 +327,25 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
                           return ListTile(
                             title: Text(item['name']),
+                            subtitle: label == 'Product' && item['stock'] != null
+                                ? () {
+                                    final stock = (item['stock'] as num).toDouble();
+                                    final formattedStock = StockFormatter.format(
+                                      stock,
+                                      item['unit'] ?? 'PCS',
+                                      isSubUnitEnabled: item['is_sub_unit_enabled'] == 1,
+                                      conversionRate: (item['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                                      subUnit: item['sub_unit'] ?? '',
+                                    );
+                                    return Text(
+                                      'Stock: $formattedStock',
+                                      style: TextStyle(
+                                        color: stock <= 0 ? Colors.red : Colors.green,
+                                        fontSize: 12,
+                                      ),
+                                    );
+                                  }()
+                                : null,
                             onTap: () {
                               Navigator.pop(context, item);
                             },
@@ -531,9 +551,23 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     required ValueChanged<int?> onChanged,
     required VoidCallback onAdd,
   }) {
-    final selectedName = items
-        .firstWhere((e) => e['id'] == value, orElse: () => {})
-        .putIfAbsent('name', () => '');
+    final selectedItem = items.firstWhere((e) => e['id'] == value, orElse: () => {});
+    final rawName = selectedItem['name'] ?? '';
+    
+    String stockText = '';
+    if (label == 'Product' && selectedItem['stock'] != null) {
+      final stock = (selectedItem['stock'] as num).toDouble();
+      final formattedStock = StockFormatter.format(
+        stock,
+        selectedItem['unit'] ?? 'PCS',
+        isSubUnitEnabled: selectedItem['is_sub_unit_enabled'] == 1,
+        conversionRate: (selectedItem['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+        subUnit: selectedItem['sub_unit'] ?? '',
+      );
+      stockText = ' (Stock: $formattedStock)';
+    }
+
+    final selectedName = rawName.isEmpty ? '' : '$rawName$stockText';
 
     return Row(
       children: [
