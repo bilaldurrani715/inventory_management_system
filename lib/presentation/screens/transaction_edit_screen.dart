@@ -66,6 +66,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final List<EditItemRow> items = [];
 
   bool _loaded = false;
+  double initialPaidAmount = 0.0;
+  double initialTotal = 0.0;
 
   double get totalAmount {
     return items.fold(0.0, (sum, row) {
@@ -117,7 +119,10 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     billNoCtrl.text = tx['bill_no'] ?? '';
 
-    paidCtrl.text = (tx['paid_amount'] ?? 0).toString();
+    initialPaidAmount = (tx['paid_amount'] as num?)?.toDouble() ?? 0.0;
+    initialTotal = (tx['total'] as num?)?.toDouble() ?? 0.0;
+
+    paidCtrl.text = initialPaidAmount.toString();
 
     paymentType = tx['payment_type'] ?? 'cash';
 
@@ -323,6 +328,20 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     }
 
     setState(() => loading = false);
+
+    if (initialPaidAmount >= initialTotal && initialTotal > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'This transaction is fully paid. You cannot lower the total below Rs ${initialPaidAmount.toStringAsFixed(0)}.',
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      });
+    }
   }
 
   /* ================= SAVE ================= */
@@ -446,6 +465,13 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           (double.tryParse(labourCtrl.text) ?? 0);
 
       final newTotal = itemTotal - calculatedDiscount;
+
+      if (newTotal < initialPaidAmount) {
+        throw Exception(
+          'New total (Rs $newTotal) cannot be less than the already paid amount (Rs $initialPaidAmount). '
+          'Please adjust payments in the party ledger first.',
+        );
+      }
 
       final paidAmount = double.tryParse(paidCtrl.text.trim()) ?? 0;
 
@@ -1347,25 +1373,55 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                       children: [
                         Row(
                           children: [
-                            Expanded(
-                              child: TextFormField(
-                                initialValue: row.baseUnit,
-                                enabled: false,
-                                decoration: const InputDecoration(
-                                  labelText: 'Base Unit',
+                            if (row.isSubUnitEnabled)
+                              Expanded(
+                                child: DropdownButtonFormField<bool>(
+                                  decoration: const InputDecoration(
+                                    labelText: 'Unit',
+                                  ),
+                                  value: row.sellInSubUnit,
+                                  items: [
+                                    DropdownMenuItem(value: false, child: Text(row.baseUnit)),
+                                    if (row.subUnit != null && row.subUnit!.isNotEmpty)
+                                      DropdownMenuItem(value: true, child: Text(row.subUnit!)),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null && v != row.sellInSubUnit) {
+                                      setState(() {
+                                        row.sellInSubUnit = v;
+                                        row.saleUnit = v ? (row.subUnit ?? '') : row.baseUnit;
+                                        
+                                        if (v) {
+                                          row.priceCtrl.text = (row.defaultBasePrice / row.subUnitConversionRate).toStringAsFixed(2);
+                                        } else {
+                                          row.priceCtrl.text = row.defaultBasePrice.toStringAsFixed(2);
+                                        }
+                                      });
+                                    }
+                                  },
+                                ),
+                              )
+                            else ...[
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: row.baseUnit,
+                                  enabled: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Base Unit',
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextFormField(
-                                initialValue: row.saleUnit,
-                                decoration: const InputDecoration(
-                                  labelText: 'Sale Unit',
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: row.saleUnit,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Sale Unit',
+                                  ),
+                                  onChanged: (v) => row.saleUnit = v,
                                 ),
-                                onChanged: (v) => row.saleUnit = v,
                               ),
-                            ),
+                            ],
                           ],
                         ),
                         Row(

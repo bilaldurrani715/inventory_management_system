@@ -1213,6 +1213,7 @@ class PdfService {
     required List<Map<String, dynamic>> payments,
     required double totalDebit,
     required double totalCredit,
+    double openingBalance = 0.0,
     bool share = false,
     BuildContext? context,
   }) async {
@@ -1223,6 +1224,15 @@ class PdfService {
     );
 
     final List<List<String>> rows = [];
+
+    if (openingBalance > 0) {
+      rows.add([
+        "",
+        "Opening Balance",
+        openingBalance.toString(),
+        "",
+      ]);
+    }
 
     for (final inv in invoices) {
       rows.add([
@@ -1320,8 +1330,10 @@ class PdfService {
               children: [
                 pw.Text("Total Debit: $totalDebit"),
                 pw.Text("Total Credit: $totalCredit"),
+                if (openingBalance > 0)
+                  pw.Text("Opening Balance: $openingBalance"),
                 pw.Text(
-                  "Remaining Balance: ${totalDebit - totalCredit}",
+                  "Remaining Balance: ${totalDebit - totalCredit + openingBalance}",
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     fontSize: 16,
@@ -5499,7 +5511,7 @@ class PdfService {
   /* ========================= DAILY RECOVERY REPORT PDF ========================= */
   static Future<void> generateDailyRecoveryReportPdf({
     BuildContext? context,
-    required DateTime date,
+    required DateTimeRange dateRange,
     required List<Map<String, dynamic>> recoveries,
     bool share = false,
   }) async {
@@ -5514,16 +5526,33 @@ class PdfService {
     final businessPhone = settings?['phone'] ?? '';
     final businessAddress = settings?['address'] ?? '';
 
-    final dateStr = DateFormat('dd MMM yyyy').format(date);
+    final startStr = DateFormat('dd MMM yyyy').format(dateRange.start);
+    final endStr = DateFormat('dd MMM yyyy').format(dateRange.end);
+    final dateStr = startStr == endStr ? startStr : '$startStr to $endStr';
     double totalRecovered = 0;
     for (var r in recoveries) {
       totalRecovered += (r['total'] as num?)?.toDouble() ?? 0.0;
     }
 
+    final englishFontData = await rootBundle.load("assets/fonts/Roboto-Regular.ttf");
+    final englishTtf = pw.Font.ttf(englishFontData);
+    
+    pw.Font? _fallback;
+    try {
+      _fallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+      );
+    } catch (_) {}
+    final _fallbackList = _fallback != null ? [_fallback] : <pw.Font>[];
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
+        theme: pw.ThemeData.withFont(
+          base: englishTtf,
+          fontFallback: _fallbackList,
+        ),
         build: (pw.Context context) {
           return [
             // HEADER
@@ -5595,7 +5624,7 @@ class PdfService {
               border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
               columnWidths: {
                 0: const pw.FixedColumnWidth(25), // S.No
-                1: const pw.FixedColumnWidth(50), // TIME
+                1: const pw.FixedColumnWidth(70), // DATE/TIME
                 2: const pw.FlexColumnWidth(3.0), // CUSTOMER NAME
                 3: const pw.FlexColumnWidth(1.5), // PREV BAL
                 4: const pw.FlexColumnWidth(1.5), // RECEIVED
@@ -5608,7 +5637,7 @@ class PdfService {
                   decoration: const pw.BoxDecoration(color: PdfColors.grey200),
                   children: [
                     _recoveryCell('S.#', isHeader: true),
-                    _recoveryCell('TIME', isHeader: true),
+                    _recoveryCell('DATE/TIME', isHeader: true),
                     _recoveryCell('CUSTOMER NAME', isHeader: true),
                     _recoveryCell('PREV BAL', isHeader: true, alignRight: true),
                     _recoveryCell('RECEIVED', isHeader: true, alignRight: true),
@@ -5621,7 +5650,7 @@ class PdfService {
                   () {
                     final r = recoveries[i];
                     final dtStr = (r['payment_date'] ?? r['created_at'])?.toString() ?? '';
-                    final timeStr = dtStr.length > 10 ? DateFormat('hh:mm a').format(DateTime.parse(dtStr)) : '';
+                    final timeStr = dtStr.length > 10 ? DateFormat('dd MMM, hh:mm a').format(DateTime.parse(dtStr)) : '';
                     
                     final partyName = r['party_name']?.toString() ?? 'Unknown';
                     final prevBal = (r['previous_balance'] as num?)?.toDouble() ?? 0.0;
@@ -5704,5 +5733,315 @@ class PdfService {
       'Daily_Recovery_$dateStr.pdf',
       context: context,
     );
+  }
+
+  static Future<void> generateSalesmanCustomerReportPdf({
+    required String salesman,
+    required List<Map<String, dynamic>> customers,
+    bool share = false,
+    BuildContext? context,
+  }) async {
+    final pdf = pw.Document();
+    
+    final businessId = await UserDao.getActiveBusinessId();
+    final settings = await BusinessSettingsDao.getSettings(businessId);
+    
+    final bName = settings?['business_name']?.toString() ?? 'Business Name';
+    final bPhone = settings?['phone']?.toString() ?? '';
+    final bAddress = settings?['address']?.toString() ?? '';
+    final bLogoStr = settings?['logo']?.toString() ?? '';
+    
+    final dateStr = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    
+    double totalSale = 0.0;
+    double totalReceived = 0.0;
+    double totalBalance = 0.0;
+
+    for (final c in customers) {
+      final sale = (c['total_sale'] as num?)?.toDouble() ?? 0.0;
+      final received = (c['received_amount'] as num?)?.toDouble() ?? 0.0;
+      final balance = sale - received;
+      
+      totalSale += sale;
+      totalReceived += received;
+      totalBalance += balance;
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context ctx) {
+          return [
+            // HEADER
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      bName,
+                      style: pw.TextStyle(
+                        fontSize: 20,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue800,
+                      ),
+                    ),
+                    if (bPhone.isNotEmpty) pw.Text('Phone: $bPhone'),
+                    if (bAddress.isNotEmpty) pw.Text('Address: $bAddress'),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      'SALESMAN REPORT',
+                      style: pw.TextStyle(
+                        fontSize: 18,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                    pw.Text('Salesman: $salesman', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 14)),
+                    pw.Text('Date: $dateStr'),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 20),
+
+            // TABLE
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(30), // S.No
+                1: const pw.FlexColumnWidth(3.0), // CUSTOMER NAME
+                2: const pw.FlexColumnWidth(1.5), // PHONE
+                3: const pw.FlexColumnWidth(1.5), // TOTAL SALE
+                4: const pw.FlexColumnWidth(1.5), // RECEIVED
+                5: const pw.FlexColumnWidth(1.5), // BALANCE
+              },
+              children: [
+                // TABLE HEADER
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    _recoveryCell('S.#', isHeader: true),
+                    _recoveryCell('CUSTOMER NAME', isHeader: true),
+                    _recoveryCell('PHONE', isHeader: true),
+                    _recoveryCell('TOTAL SALE', isHeader: true, alignRight: true),
+                    _recoveryCell('RECEIVED', isHeader: true, alignRight: true),
+                    _recoveryCell('BALANCE', isHeader: true, alignRight: true),
+                  ],
+                ),
+                // DATA ROWS
+                for (int i = 0; i < customers.length; i++)
+                  () {
+                    final c = customers[i];
+                    final name = c['customer_name']?.toString() ?? '-';
+                    final phone = c['customer_phone']?.toString() ?? '-';
+                    final sale = (c['total_sale'] as num?)?.toDouble() ?? 0.0;
+                    final received = (c['received_amount'] as num?)?.toDouble() ?? 0.0;
+                    final balance = sale - received;
+
+                    return pw.TableRow(
+                      children: [
+                        _recoveryCell('${i + 1}'),
+                        _recoveryCell(name),
+                        _recoveryCell(phone),
+                        _recoveryCell('Rs ${sale.toStringAsFixed(0)}', alignRight: true),
+                        _recoveryCell('Rs ${received.toStringAsFixed(0)}', alignRight: true),
+                        _recoveryCell('Rs ${balance.toStringAsFixed(0)}', alignRight: true),
+                      ],
+                    );
+                  }(),
+                // TOTAL ROW
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    _recoveryCell(''), // S.#
+                    _recoveryCell('TOTAL', isHeader: true), // CUSTOMER NAME
+                    _recoveryCell(''), // PHONE
+                    _recoveryCell('Rs ${totalSale.toStringAsFixed(0)}', isHeader: true, alignRight: true),
+                    _recoveryCell('Rs ${totalReceived.toStringAsFixed(0)}', isHeader: true, alignRight: true),
+                    _recoveryCell('Rs ${totalBalance.toStringAsFixed(0)}', isHeader: true, alignRight: true),
+                  ],
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    final cleanSalesmanName = salesman.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    await _handleOutput(
+      pdf,
+      share,
+      'Salesman_Report_$cleanSalesmanName.pdf',
+      context: context,
+    );
+  }
+  static Future<void> generateSupplierStockPdf({
+    required Map<String, dynamic> party,
+    required List<Map<String, dynamic>> stockData,
+    required BuildContext context,
+    bool share = false,
+  }) async {
+    final activeBusinessId = await UserDao.getActiveBusinessId();
+    final settings = await BusinessSettingsDao.getSettings(activeBusinessId);
+    final business = await BusinessDao.getById(activeBusinessId);
+    final businessName = settings?['name'] ?? business?['name'] ?? 'AL HAQ TRADERS';
+    final businessAddress = settings?['address']?.toString() ?? '';
+    final businessPhone = settings?['phone']?.toString() ?? '';
+
+    final pdf = pw.Document();
+    final partyName = party['name']?.toString() ?? 'Supplier';
+    final nowStr = DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // HEADER
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      businessName,
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    if (businessAddress.isNotEmpty)
+                      pw.Text(
+                        businessAddress,
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (businessPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: $businessPhone',
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      'SUPPLIER STOCK REPORT',
+                      style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue800,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Supplier: $partyName',
+                      style: const pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.black,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Date: $nowStr',
+                      style: const pw.TextStyle(
+                        fontSize: 8,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 16),
+            pw.Divider(),
+            pw.SizedBox(height: 16),
+
+            // TABLE
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(30), // S.No
+                1: const pw.FlexColumnWidth(3.0), // PRODUCT NAME
+                2: const pw.FlexColumnWidth(1.0), // UNIT
+                3: const pw.FlexColumnWidth(1.2), // PURCHASED
+                4: const pw.FlexColumnWidth(1.2), // SYSTEM STOCK
+              },
+              children: [
+                // TABLE HEADER
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    _recoveryCell('S.#', isHeader: true),
+                    _recoveryCell('PRODUCT NAME', isHeader: true),
+                    _recoveryCell('UNIT', isHeader: true),
+                    _recoveryCell('PURCHASED', isHeader: true, alignRight: true),
+                    _recoveryCell('SYSTEM STOCK', isHeader: true, alignRight: true),
+                  ],
+                ),
+                // DATA ROWS
+                for (int i = 0; i < stockData.length; i++)
+                  () {
+                    final item = stockData[i];
+                    return pw.TableRow(
+                      children: [
+                        _recoveryCell('${i + 1}'),
+                        _recoveryCell(item['product_name']?.toString() ?? ''),
+                        _recoveryCell(item['unit']?.toString() ?? ''),
+                        _recoveryCell(
+                          (item['total_bought'] as num).toStringAsFixed(2),
+                          alignRight: true,
+                        ),
+                        _recoveryCell(
+                          (item['current_stock'] as num).toStringAsFixed(2),
+                          alignRight: true,
+                        ),
+                      ],
+                    );
+                  }(),
+              ],
+            ),
+
+            pw.SizedBox(height: 24),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Total Products: ${stockData.length}',
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Signature: _______________________',
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    final safeName = partyName.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    await _handleOutput(pdf, share, 'SupplierStock_$safeName.pdf', context: context);
   }
 }

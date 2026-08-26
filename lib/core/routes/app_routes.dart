@@ -25,6 +25,10 @@ import 'package:inventory_management_system/presentation/screens/reports/batch_a
 import 'package:inventory_management_system/presentation/screens/settings/business_settings_screen.dart';
 import 'package:inventory_management_system/presentation/screens/settings/staff_screen.dart';
 import 'package:inventory_management_system/presentation/screens/quotation/quotation_screen.dart';
+import 'package:inventory_management_system/presentation/screens/bank/bank_accounts_screen.dart';
+import 'package:inventory_management_system/presentation/screens/bank/bank_reports_screen.dart';
+import 'package:inventory_management_system/presentation/screens/salesman/salesman_list_screen.dart';
+import 'package:inventory_management_system/presentation/screens/salesman/salesman_detail_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 class AppRoutes {
@@ -38,6 +42,8 @@ class AppRoutes {
   static const String partyLedger = '/party-ledger';
   static const String cashBook = '/cash-book';
   static const String reports = '/reports';
+  static const String bankAccounts = '/bank-accounts';
+  static const String bankReports = '/bank-reports';
   static const String settings = '/settings';
   static const String transaction = '/transaction';
   static const String expenses = '/expenses';
@@ -55,6 +61,8 @@ class AppRoutes {
   static const businessSettings = '/business-settings';
   static const staff = '/staff';
   static const quotation = '/quotation';
+  static const salesmen = '/salesmen';
+  static const salesmanDetail = '/salesman-detail';
   // ==========================
   // MODERN CUSTOM TRANSITION
   // ==========================
@@ -117,6 +125,12 @@ class AppRoutes {
       case reports:
         page = const ReportsHomeScreen();
         break;
+      case bankAccounts:
+        page = const BankAccountsScreen();
+        break;
+      case bankReports:
+        page = const BankReportsScreen();
+        break;
       case AppRoutes.settings:
         page = const SettingsScreen();
         break;
@@ -132,9 +146,9 @@ class AppRoutes {
       case partyOutstandingReport:
         page = const PartyOutstandingReportScreen();
         break;
-      case transactionEdit:
-        page = const TransactionEditScreen();
-        break;
+      case AppRoutes.transactionEdit:
+        return _buildModernRoute(
+            const TransactionEditScreen(), settings);
       case directSales:
         page = const DirectSalesDashboardScreen();
         break;
@@ -169,6 +183,15 @@ class AppRoutes {
         break;
       case staff:
         page = const StaffScreen();
+        break;
+      case salesmen:
+        page = const SalesmanListScreen();
+        break;
+      case salesmanDetail:
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        page = SalesmanDetailScreen(
+          salesman: args['salesman'] ?? '',
+        );
         break;
       default:
         page = const LoginScreen(); // Fallback

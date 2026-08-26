@@ -10,6 +10,7 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/data/daos/dashboard_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 
@@ -69,6 +70,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _selectedTab = 0; // 0 = Sales, 1 = Purchases
   String _searchQuery = '';
   String _userRole = 'SUPER_ADMIN';
+  String businessName = 'Dashboard';
 
   @override
   void initState() {
@@ -133,6 +135,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final businessId = await UserDao.getActiveBusinessId();
     await InvoiceTemplateConfig.initialize(businessId);
     _userRole = await UserDao.getUserRole();
+
+    final b = await BusinessDao.getById(businessId);
+    if (b != null && b['name'] != null) {
+      businessName = b['name'].toString();
+    } else {
+      businessName = 'Dashboard';
+    }
 
     totalProducts = await DashboardDao.totalProducts(businessId);
     totalReceivable = await DashboardDao.totalReceivable(businessId);
@@ -239,6 +248,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: ListView(
                       children: [
                         _Header(
+                          businessName: businessName,
                           selectedFilter: _selectedFilter,
                           onFilterChanged: _applyFilter,
                         ),
@@ -362,10 +372,15 @@ class _SectionHeader extends StatelessWidget {
 /* ========================= HEADER ========================= */
 
 class _Header extends StatelessWidget {
+  final String businessName;
   final String selectedFilter;
   final ValueChanged<String> onFilterChanged;
 
-  const _Header({required this.selectedFilter, required this.onFilterChanged});
+  const _Header({
+    required this.businessName,
+    required this.selectedFilter,
+    required this.onFilterChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +394,7 @@ class _Header extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              loc?.dashboard ?? 'Dashboard',
+              businessName.isNotEmpty ? businessName : (loc?.dashboard ?? 'Dashboard'),
               style: textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),

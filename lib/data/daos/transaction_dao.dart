@@ -20,6 +20,7 @@ class TransactionDao {
     String saleMode = 'DIRECT',
     String saleStatus = 'COMPLETED',
     DateTime? transactionDate,
+    int isReturn = 0,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
@@ -36,6 +37,7 @@ class TransactionDao {
       'sale_status': saleStatus,
       'transaction_date': transactionDate?.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
+      'is_return': isReturn,
     }, executor: executor);
   }
 
@@ -166,11 +168,11 @@ class TransactionDao {
       t.bill_no,
       t.type,
       t.total,
+      t.is_return,
       t.salesman,
-      COALESCE(t.transaction_date, pd.payment_date, t.created_at) as created_at,
+      COALESCE(t.transaction_date, t.created_at) as created_at,
       'transaction' as entry_type
     FROM transactions t
-    LEFT JOIN payment_details pd ON pd.transaction_id = t.id AND pd.is_deleted = 0
     WHERE t.party_id = ?
       AND t.type IN ('sale','purchase')
       AND t.is_deleted = 0
@@ -186,7 +188,8 @@ class TransactionDao {
   t.bill_no,
   ce.type,
   ce.amount as total,
-  ce.created_at as payment_date,
+  COALESCE(pd.payment_date, ce.created_at) as payment_date,
+  ce.created_at as actual_created_at,
   pd.payment_type,
   pd.bank_name,
   pd.account,
@@ -227,6 +230,16 @@ WHERE t.party_id = ?
     });
 
     return combined;
+  }
+
+  static Future<List<Map<String, dynamic>>> getInvoicesForParty(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+    return await db.rawQuery('''
+      SELECT id, bill_no, total, created_at, type, transaction_date 
+      FROM transactions 
+      WHERE party_id = ? AND is_deleted = 0 AND is_return = 0
+      ORDER BY id DESC
+    ''', [partyId]);
   }
 
   Future<List<Map<String, dynamic>>> fetchLedger({
@@ -1007,22 +1020,24 @@ WHERE t.party_id = ?
   }
 
   
-  static Future<List<Map<String, dynamic>>> fetchDailyRecoveries(DateTime date) async {
+  static Future<List<Map<String, dynamic>>> fetchDailyRecoveries(DateTime startDate, DateTime endDate) async {
     final db = await DatabaseHelper.instance.database;
-    final dateStr = date.toIso8601String().split('T')[0];
+    final startStr = startDate.toIso8601String().split('T')[0];
+    final endStr = endDate.toIso8601String().split('T')[0];
     
-    // Find all customers that had a cash entry 'in' on this date
+    // Find all customers that had a cash entry 'in' on this date range
     final parties = await db.rawQuery('''
-      SELECT DISTINCT t.party_id, p.name as party_name, p.type as party_type
+      SELECT DISTINCT p.id as party_id, p.name as party_name, p.type as party_type
       FROM cash_entries ce
       JOIN transactions t ON ce.transaction_id = t.id
       JOIN parties p ON t.party_id = p.id
-      LEFT JOIN payment_details pd ON ce.payment_detail_id = pd.id
       WHERE ce.type = 'in' 
         AND p.type = 'customer'
         AND ce.is_deleted = 0
-        AND date(COALESCE(pd.payment_date, ce.created_at)) = date(?)
-    ''', [dateStr]);
+        AND t.is_deleted = 0
+        AND date(ce.created_at) >= date(?)
+        AND date(ce.created_at) <= date(?)
+    ''', [startStr, endStr]);
 
     List<Map<String, dynamic>> dailyRecoveries = [];
 
@@ -1041,22 +1056,43 @@ WHERE t.party_id = ?
         final entry = Map<String, dynamic>.from(row);
         final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
         final entryType = entry['entry_type'];
-        final entryDateStr = (entry['payment_date'] ?? entry['created_at'])?.toString() ?? '';
-        final isSelectedDate = entryDateStr.startsWith(dateStr);
+        final ceType = entry['type'];
+        final actualCreatedAt = entry['actual_created_at']?.toString() ?? entry['payment_date']?.toString() ?? '';
+        bool isSelectedDate = false;
+        if (actualCreatedAt.isNotEmpty) {
+           try {
+             final dt = DateTime.parse(actualCreatedAt);
+             final dateStr = dt.toIso8601String().split('T')[0];
+             isSelectedDate = dateStr.compareTo(startStr) >= 0 && dateStr.compareTo(endStr) <= 0;
+           } catch (_) {
+             final entryDateOnly = actualCreatedAt.length >= 10 ? actualCreatedAt.substring(0, 10) : actualCreatedAt;
+             isSelectedDate = entryDateOnly.compareTo(startStr) >= 0 && entryDateOnly.compareTo(endStr) <= 0;
+           }
+        }
         
         double prevBalance = runningBalance;
         double currentBalance = runningBalance;
         
+        if (entry['bill_no'] == 'Opening Balance' && entryType == 'transaction') {
+          runningBalance += amount;
+          continue;
+        }
+
         if (entryType == 'transaction') {
-          currentBalance += amount;
+          final isReturn = entry['is_return'] == 1;
+          if (isReturn) {
+            currentBalance -= amount;
+          } else {
+            currentBalance += amount;
+          }
         } else {
           currentBalance -= amount;
         }
         
         runningBalance = currentBalance;
         
-        // If it's a payment ON the selected date, add it to our report list
-        if (entryType == 'cash' && isSelectedDate) {
+        // If it's a payment ON the selected date range, add it to our report list
+        if (entryType == 'cash' && ceType == 'in' && isSelectedDate) {
            entry['party_name'] = partyName;
            entry['previous_balance'] = prevBalance;
            entry['current_balance'] = currentBalance;
@@ -1086,5 +1122,22 @@ WHERE t.party_id = ?
 
     final maxNo = result.first['max_no'] as int?;
     return ((maxNo ?? 0) + 1).toString();
+  }
+
+  static Future<Map<int, double>> getReturnedQuantities(String originalBillNo) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.rawQuery('''
+      SELECT ti.product_id, SUM(ti.base_quantity) as returned_qty
+      FROM transactions t
+      JOIN transaction_items ti ON t.id = ti.transaction_id
+      WHERE t.bill_no = ? AND t.is_deleted = 0 AND t.is_return = 1
+      GROUP BY ti.product_id
+    ''', ['RET-$originalBillNo']);
+
+    final Map<int, double> map = {};
+    for (var row in res) {
+      map[row['product_id'] as int] = (row['returned_qty'] as num).toDouble();
+    }
+    return map;
   }
 }

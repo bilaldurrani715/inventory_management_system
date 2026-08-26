@@ -3,6 +3,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -267,6 +268,14 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.transaction,
                     ),
 
+                    if (InvoiceTemplateConfig.showSalesmanInInvoice)
+                      _navItem(
+                        context,
+                        icon: Icons.badge,
+                        title: loc?.salesman ?? 'Salesman Tracking',
+                        route: AppRoutes.salesmen,
+                      ),
+
                     _navItem(
                       context,
                       icon: Icons.receipt_long,
@@ -289,6 +298,13 @@ class _SidebarState extends State<Sidebar> {
                       icon: Icons.payments,
                       title: loc?.cashBook ?? 'Cash Book',
                       route: AppRoutes.cashBook,
+                    ),
+
+                    _navItem(
+                      context,
+                      icon: Icons.account_balance,
+                      title: 'Bank Accounts',
+                      route: AppRoutes.bankAccounts,
                     ),
 
                     if (kAllowDirectSale)

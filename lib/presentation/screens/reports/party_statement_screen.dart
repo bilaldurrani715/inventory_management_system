@@ -38,6 +38,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
   double totalDebit = 0;
   double totalCredit = 0;
+  double openingBalance = 0;
   bool _loading = false;
 
   @override
@@ -104,11 +105,18 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
 
     final List<Map<String, dynamic>> invoices = [];
     final List<Map<String, dynamic>> payments = [];
+    double _localOpeningBalance = 0;
 
     for (final row in entries) {
       final entry = Map<String, dynamic>.from(row);
 
       final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
+      
+      if (entry['bill_no'] == 'Opening Balance' && entry['entry_type'] == 'transaction') {
+        _localOpeningBalance = amount;
+        runningBalance += amount;
+        continue;
+      }
 
       if (entry['entry_type'] == 'transaction') {
         final items = await TransactionDao.fetchInvoiceItemsFromBatch(
@@ -142,6 +150,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       _payments = payments.reversed.toList();
       totalDebit = totalInvoiceAmount;
       totalCredit = totalPaidAmount;
+      openingBalance = _localOpeningBalance;
       _loading = false;
     });
   }
@@ -366,6 +375,24 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
+          if (openingBalance > 0) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Opening Balance',
+                  style: TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+                Text(
+                  'Rs ${openingBalance.toStringAsFixed(0)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Divider(),
+            const SizedBox(height: 8),
+          ],
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -424,11 +451,11 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       ),
                     ),
                     Text(
-                      'Rs ${(totalDebit - totalCredit).toStringAsFixed(0)}',
+                      'Rs ${(totalDebit - totalCredit + openingBalance).toStringAsFixed(0)}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
-                        color: (totalDebit - totalCredit) > 0
+                        color: (totalDebit - totalCredit + openingBalance) > 0
                             ? Colors.red
                             : Colors.blue,
                       ),
@@ -452,6 +479,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       payments: _payments,
                       totalDebit: totalDebit,
                       totalCredit: totalCredit,
+                      openingBalance: openingBalance,
                     );
                   },
                 ),
@@ -469,6 +497,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       payments: _payments,
                       totalDebit: totalDebit,
                       totalCredit: totalCredit,
+                      openingBalance: openingBalance,
                       share: true,
                     );
                   },

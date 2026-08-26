@@ -84,9 +84,8 @@ class _PartyListScreenState extends State<PartyListScreen>
 
 
   Future<void> _showRecoveryDatePicker() async {
-    final DateTime? picked = await showDatePicker(
+    final picked = await showDateRangePicker(
       context: context,
-      initialDate: DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
@@ -95,14 +94,14 @@ class _PartyListScreenState extends State<PartyListScreen>
     }
   }
 
-  Future<void> _generateDailyRecoveryReport(DateTime date) async {
+  Future<void> _generateDailyRecoveryReport(DateTimeRange range) async {
     setState(() => loading = true);
     try {
-      final recoveries = await TransactionDao.fetchDailyRecoveries(date);
+      final recoveries = await TransactionDao.fetchDailyRecoveries(range.start, range.end);
       if (recoveries.isEmpty) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No recoveries found for selected date.')),
+          const SnackBar(content: Text('No recoveries found for selected period.')),
         );
         return;
       }
@@ -113,7 +112,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       
       await PdfService.generateDailyRecoveryReportPdf(
         context: context,
-        date: date,
+        dateRange: range,
         recoveries: recoveries,
       );
     } catch (e) {
@@ -140,7 +139,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       ),
       icon: const Icon(Icons.picture_as_pdf, size: 20),
       label: Text(
-        isMobile ? 'Daily PDF' : 'Daily Recovery Report',
+        isMobile ? 'Recovery PDF (Range)' : 'Recovery Report (Period)',
       ),
       onPressed: _showRecoveryDatePicker,
     );

@@ -112,6 +112,68 @@ class PartyDao {
     return (res.first['count'] as int?) ?? 0;
   }
 
+  static Future<double> getOpeningBalance(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query(
+      'transactions',
+      columns: ['total'],
+      where: 'party_id = ? AND bill_no = ? AND is_deleted = 0',
+      whereArgs: [partyId, 'Opening Balance'],
+      limit: 1,
+    );
+    if (res.isNotEmpty) {
+      return (res.first['total'] as num).toDouble();
+    }
+    return 0.0;
+  }
+
+  static Future<void> updateOpeningBalance({
+    required int partyId,
+    required int businessId,
+    required String type,
+    required double newBalance,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    
+    final existingTx = await db.query(
+      'transactions',
+      where: 'party_id = ? AND bill_no = ? AND is_deleted = 0',
+      whereArgs: [partyId, 'Opening Balance'],
+      limit: 1,
+    );
+    
+    if (newBalance > 0) {
+      if (existingTx.isNotEmpty) {
+        await DatabaseHelper.instance.updateSync(
+          'transactions',
+          {'total': newBalance},
+          where: 'id = ?',
+          whereArgs: [existingTx.first['id']],
+        );
+      } else {
+        await DatabaseHelper.instance.insertSync('transactions', {
+          'business_id': businessId,
+          'party_id': partyId,
+          'type': type == 'customer' ? 'sale' : 'purchase',
+          'total': newBalance,
+          'bill_no': 'Opening Balance',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+    } else {
+      if (existingTx.isNotEmpty) {
+        await DatabaseHelper.instance.updateSync(
+          'transactions',
+          {'is_deleted': 1},
+          where: 'id = ?',
+          whereArgs: [existingTx.first['id']],
+        );
+      }
+    }
+    
+    await reconcileBalance(partyId);
+  }
+
   static Future<Map<String, List<Map<String, dynamic>>>> ledgerDetailed(
     int partyId,
   ) async {
@@ -129,6 +191,9 @@ class PartyDao {
       t.type,
       t.bill_no,
       t.salesman AS salesman,
+      t.sale_mode,
+      t.sale_status,
+      t.is_return,
       t.created_at,
       ti.quantity,
       ti.price,
@@ -151,8 +216,11 @@ class PartyDao {
     final cash = await db.rawQuery(
       '''
 SELECT
-    t.id,
+    c.id,
+    t.id AS transaction_id,
     t.bill_no,
+    t.sale_status,
+    t.is_return,
     c.type AS cash_type,
     c.amount AS cash_amount,
     c.created_at,
@@ -220,30 +288,59 @@ ORDER BY c.created_at DESC
     }
   }
 
-  static Future<void> deleteCashEntryByTransaction(int transactionId) async {
+  static Future<void> deleteCashEntryById(int cashEntryId) async {
     final db = await DatabaseHelper.instance.database;
 
+    // Fetch the cash entry to find associated details
+    final entryResult = await db.query(
+      'cash_entries',
+      where: 'id = ?',
+      whereArgs: [cashEntryId],
+      limit: 1,
+    );
+
+    if (entryResult.isEmpty) return;
+    
+    final cashEntry = entryResult.first;
+    final transactionId = cashEntry['transaction_id'] as int?;
+    final paymentDetailId = cashEntry['payment_detail_id'] as int?;
+
+    // Soft delete the specific cash entry
     await DatabaseHelper.instance.deleteSync(
       'cash_entries',
-      where: 'transaction_id = ?',
-      whereArgs: [transactionId],
+      where: 'id = ?',
+      whereArgs: [cashEntryId],
       executor: db,
     );
 
-    await DatabaseHelper.instance.deleteSync(
-      'payment_details',
-      where: 'transaction_id = ?',
-      whereArgs: [transactionId],
-      executor: db,
-    );
+    // Soft delete associated payment_details (if any)
+    if (paymentDetailId != null) {
+      await DatabaseHelper.instance.deleteSync(
+        'payment_details',
+        where: 'id = ?',
+        whereArgs: [paymentDetailId],
+        executor: db,
+      );
+    }
 
-    // 🔥 Only settlement transaction
-    await DatabaseHelper.instance.deleteSync(
-      'transactions',
-      where: 'id = ? AND total = 0',
-      whereArgs: [transactionId],
-      executor: db,
-    );
+    // Check if this was a dummy settlement transaction with no other active cash entries
+    if (transactionId != null) {
+      final otherCashEntries = await db.query(
+        'cash_entries',
+        where: 'transaction_id = ? AND is_deleted = 0',
+        whereArgs: [transactionId],
+      );
+
+      if (otherCashEntries.isEmpty) {
+        // 🔥 Only settlement transaction (total = 0)
+        await DatabaseHelper.instance.deleteSync(
+          'transactions',
+          where: 'id = ? AND total = 0',
+          whereArgs: [transactionId],
+          executor: db,
+        );
+      }
+    }
   }
 
   static Future<Map<String, dynamic>?> getById(int partyId) async {
@@ -434,6 +531,7 @@ ORDER BY c.created_at DESC
       t.type,
       t.total,
       t.created_at,
+      t.is_return,
 
       ti.quantity,
       ti.price,
@@ -567,8 +665,9 @@ ORDER BY c.created_at DESC
           t.total - IFNULL(SUM(c.amount),0) AS pending
       FROM transactions t
       LEFT JOIN cash_entries c 
-          ON c.transaction_id = t.id
+          ON c.transaction_id = t.id AND c.is_deleted = 0
       WHERE t.party_id = ?
+      AND t.is_deleted = 0
       AND t.type IN ('sale','purchase')
       GROUP BY t.id
       HAVING pending > 0
@@ -690,7 +789,7 @@ ORDER BY c.created_at DESC
 
       -- Total Sale or Purchase
       IFNULL((
-        SELECT ROUND(SUM(t.total), 4)
+        SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
         FROM transactions t
         WHERE t.party_id = p.id
           AND t.is_deleted = 0
@@ -702,16 +801,17 @@ ORDER BY c.created_at DESC
 
       -- Total Cash In / Out
       IFNULL((
-        SELECT ROUND(SUM(c.amount), 4)
+        SELECT ROUND(SUM(
+          CASE 
+            WHEN c.type = (CASE WHEN ? = 'customer' THEN 'in' ELSE 'out' END) THEN c.amount 
+            ELSE -c.amount 
+          END
+        ), 4)
         FROM cash_entries c
         JOIN transactions t ON t.id = c.transaction_id
         WHERE t.party_id = p.id
         AND t.is_deleted = 0
         AND c.is_deleted = 0
-        AND c.type = CASE
-          WHEN ? = 'customer' THEN 'in'
-          ELSE 'out'
-        END
       ), 0) AS settled_amount
 
     FROM parties p
@@ -725,10 +825,14 @@ ORDER BY c.created_at DESC
   static Future<Map<String, double>> partySummaryByItems(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
+    // Get party type to determine cash flow direction
+    final pRes = await db.rawQuery('SELECT type FROM parties WHERE id = ?', [partyId]);
+    final pType = pRes.isNotEmpty ? pRes.first['type'] as String : 'customer';
+
     // TOTAL BUSINESS (SALE / PURCHASE) — ITEM BASED
     final totalRes = await db.rawQuery(
       '''
-    SELECT ROUND(IFNULL(SUM(total), 0), 4) AS total
+    SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
     FROM transactions
     WHERE party_id = ?
       AND type IN ('sale','purchase')
@@ -742,14 +846,19 @@ ORDER BY c.created_at DESC
     // TOTAL CASH (PAID / RECEIVED)
     final cashRes = await db.rawQuery(
       '''
-    SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS cash
+    SELECT ROUND(IFNULL(SUM(
+      CASE 
+        WHEN c.type = (CASE WHEN ? = 'customer' THEN 'in' ELSE 'out' END) THEN c.amount 
+        ELSE -c.amount 
+      END
+    ), 0), 4) AS cash
     FROM cash_entries c
     JOIN transactions t ON t.id = c.transaction_id
     WHERE t.party_id = ?
       AND t.is_deleted = 0
       AND c.is_deleted = 0
   ''',
-      [partyId],
+      [pType, partyId],
     );
 
     final double cash = (cashRes.first['cash'] as num).toDouble();
@@ -769,12 +878,11 @@ ORDER BY c.created_at DESC
   ROUND(IFNULL(SUM(c.amount), 0), 4) AS pending
 FROM transactions t
 LEFT JOIN cash_entries c
-  ON c.transaction_id = t.id
+  ON c.transaction_id = t.id AND c.is_deleted = 0
 WHERE t.party_id = ?
   AND t.is_deleted = 0
   AND t.bill_no IS NOT NULL
   AND t.type IN ('sale','purchase')
-  AND (c.is_deleted = 0 OR c.id IS NULL)
 GROUP BY t.id, t.bill_no, t.total
 HAVING pending > 0.01
 ORDER BY t.created_at;
@@ -838,5 +946,23 @@ ORDER BY t.created_at;
     for (final p in parties) {
       await reconcileBalance(p['id'] as int);
     }
+  }
+
+  static Future<List<Map<String, dynamic>>> getSupplierPurchasedStock(int partyId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.rawQuery('''
+      SELECT 
+        p.name as product_name,
+        p.unit as unit,
+        SUM(CASE WHEN t.is_return = 0 THEN ti.base_quantity ELSE -ti.base_quantity END) as total_bought,
+        p.stock as current_stock
+      FROM transaction_items ti
+      JOIN transactions t ON ti.transaction_id = t.id
+      JOIN products p ON ti.product_id = p.id
+      WHERE t.party_id = ? AND t.type = 'purchase'
+      GROUP BY p.id
+      HAVING total_bought > 0
+    ''', [partyId]);
+    return res;
   }
 }

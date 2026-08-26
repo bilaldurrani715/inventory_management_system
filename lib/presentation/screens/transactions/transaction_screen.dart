@@ -22,8 +22,9 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
-import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/presentation/screens/transaction_return_screen.dart';
+import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -41,6 +42,7 @@ class TransactionScreen extends StatefulWidget {
 class _TransactionScreenState extends State<TransactionScreen> {
   int currentBusinessId = 1;
   bool simpleSalesMode = false;
+  bool isReturnTab = false;
 
   CashFlow flow = CashFlow.cashIn;
   PaymentType payment = PaymentType.cash;
@@ -128,18 +130,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
         loadedSalesmen.addAll(
           sListStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
         );
-      }
-      final db = await DatabaseHelper.instance.database;
-      final staffRows = await db.query(
-        'users',
-        where: 'assigned_business_id = ? AND role = ? AND is_deleted = 0',
-        whereArgs: [currentBusinessId, 'SALESMAN'],
-      );
-      for (var r in staffRows) {
-        final sName = r['name']?.toString().trim() ?? '';
-        if (sName.isNotEmpty && !loadedSalesmen.contains(sName)) {
-          loadedSalesmen.add(sName);
-        }
       }
       salesmenList = loadedSalesmen;
       if (salesmenList.isNotEmpty && selectedSalesman == null) {
@@ -814,14 +804,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     horizontal: 16,
                     vertical: 24,
                   ),
-                  child: ListView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        flow == CashFlow.cashIn
-                            ? (AppLocalizations.of(context)?.newSale ??
-                                  'New Sale')
-                            : (AppLocalizations.of(context)?.newPurchase ??
-                                  'New Purchase'),
+                        isReturnTab 
+                            ? 'Product Returns'
+                            : (flow == CashFlow.cashIn
+                                ? (AppLocalizations.of(context)?.newSale ?? 'New Sale')
+                                : (AppLocalizations.of(context)?.newPurchase ?? 'New Purchase')),
                         style: const TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.bold,
@@ -830,6 +821,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       const SizedBox(height: 16),
                       _flowSelector(),
                       const SizedBox(height: 16),
+                      if (isReturnTab)
+                        const Expanded(child: TransactionReturnTab())
+                      else
+                        Expanded(
+                          child: ListView(
+                            children: [
+
 
                       /// 📅 TRANSACTION DATE PICKER (MOVING TO TOP)
                       InkWell(
@@ -988,46 +986,59 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         ),
                       ),
                       SizedBox(height: 20),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+                            ], // closes inner ListView children
+                          ), // closes inner ListView
+                        ), // closes Expanded
+                    ], // closes Column children
+                  ), // closes Column
+                ), // closes Padding
+              ), // closes outer Expanded
+            ], // closes Row children
+          ), // closes Row
+        ); // closes Scaffold
+      }, // closes builder
+    ); // closes LayoutBuilder
   }
 
   /* ========================= WIDGETS ========================= */
 
   Widget _flowSelector() {
-    return AppSegmentedButton<CashFlow>(
-      selected: {flow},
+    return AppSegmentedButton<String>(
+      selected: {isReturnTab ? 'returns' : (flow == CashFlow.cashIn ? 'sale' : 'purchase')},
       segments: [
         ButtonSegment(
-          value: CashFlow.cashIn,
+          value: 'sale',
           label: Text((AppLocalizations.of(context)?.sale ?? 'Sale')),
           icon: const Icon(Icons.arrow_downward),
         ),
         ButtonSegment(
-          value: CashFlow.cashOut,
+          value: 'purchase',
           label: Text((AppLocalizations.of(context)?.purchase ?? 'Purchase')),
           icon: const Icon(Icons.arrow_upward),
         ),
+        const ButtonSegment(
+          value: 'returns',
+          label: Text('Returns'),
+          icon: Icon(Icons.assignment_return),
+        ),
       ],
       onSelectionChanged: (value) async {
-        flow = value;
-        await _loadParties();
-
-        if (flow == CashFlow.cashIn) {
-          billNoCtrl.text = await TransactionDao.getNextSaleBillNo(
-            currentBusinessId,
-          );
+        if (value == 'returns') {
+           isReturnTab = true;
         } else {
-          billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo(
-            currentBusinessId,
-          );
+           isReturnTab = false;
+           flow = (value == 'sale') ? CashFlow.cashIn : CashFlow.cashOut;
+           await _loadParties();
+   
+           if (flow == CashFlow.cashIn) {
+             billNoCtrl.text = await TransactionDao.getNextSaleBillNo(
+               currentBusinessId,
+             );
+           } else {
+             billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo(
+               currentBusinessId,
+             );
+           }
         }
 
         setState(() {});

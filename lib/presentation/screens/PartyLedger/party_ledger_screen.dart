@@ -65,7 +65,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     await _load();
   }
 
-  Future<void> _deleteSingleCashEntry(int transactionId) async {
+  Future<void> _deleteSingleCashEntry(int cashEntryId) async {
     final loc = AppLocalizations.of(context);
     final confirm = await AppConfirmDialog.danger(
       context,
@@ -75,7 +75,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
     if (!confirm) return;
 
-    await PartyDao.deleteCashEntryByTransaction(transactionId);
+    await PartyDao.deleteCashEntryById(cashEntryId);
 
     loading = true;
     await _load();
@@ -88,6 +88,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     final nameCtrl = TextEditingController(text: party!['name']);
     final phoneCtrl = TextEditingController(text: party!['phone'] ?? '');
     final addressCtrl = TextEditingController(text: party!['address'] ?? '');
+    
+    final double currentOpeningBalance = await PartyDao.getOpeningBalance(party!['id']);
+    final openingBalanceCtrl = TextEditingController(text: currentOpeningBalance > 0 ? currentOpeningBalance.toStringAsFixed(0) : '');
+
+    if (!mounted) return;
 
     await showDialog(
       context: context,
@@ -97,55 +102,76 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         ),
         content: Form(
           key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: loc?.name ?? 'Name'),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return loc?.nameRequired ?? 'Name is required';
-                  }
-                  return null;
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              TextFormField(
-                controller: phoneCtrl,
-                decoration: InputDecoration(
-                  labelText: loc?.phoneOptional ?? 'Phone (optional)',
-                  hintText: loc?.phoneHint ?? 'e.g. 03000000000',
-                ),
-                keyboardType: TextInputType.phone,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: loc?.name ?? 'Name'),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return loc?.nameRequired ?? 'Name is required';
+                    }
                     return null;
-                  }
-
-                  final value = v.trim();
-                  final phoneRegex = RegExp(r'^\+?\d{10,15}$');
-
-                  if (!phoneRegex.hasMatch(value)) {
-                    return loc?.validPhone ?? 'Enter a valid phone number';
-                  }
-
-                  return null;
-                },
-              ),
-              
-              const SizedBox(height: 12),
-
-              TextFormField(
-                controller: addressCtrl,
-                decoration: InputDecoration(
-                  labelText: loc?.addressOptional ?? 'Address (optional)',
+                  },
                 ),
-                maxLines: 2,
-              ),
-            ],
+  
+                const SizedBox(height: 12),
+  
+                TextFormField(
+                  controller: phoneCtrl,
+                  decoration: InputDecoration(
+                    labelText: loc?.phoneOptional ?? 'Phone (optional)',
+                    hintText: loc?.phoneHint ?? 'e.g. 03000000000',
+                  ),
+                  keyboardType: TextInputType.phone,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return null;
+                    }
+  
+                    final value = v.trim();
+                    final phoneRegex = RegExp(r'^\+?\d{10,15}$');
+  
+                    if (!phoneRegex.hasMatch(value)) {
+                      return loc?.validPhone ?? 'Enter a valid phone number';
+                    }
+  
+                    return null;
+                  },
+                ),
+                
+                const SizedBox(height: 12),
+  
+                TextFormField(
+                  controller: addressCtrl,
+                  decoration: InputDecoration(
+                    labelText: loc?.addressOptional ?? 'Address (optional)',
+                  ),
+                  maxLines: 2,
+                ),
+                
+                const SizedBox(height: 12),
+                
+                TextFormField(
+                  controller: openingBalanceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Opening Balance (optional)',
+                    hintText: 'e.g. 5000',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    if (v != null && v.trim().isNotEmpty) {
+                      if (double.tryParse(v.trim()) == null) {
+                        return 'Enter a valid number';
+                      }
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -168,6 +194,14 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     ? null
                     : addressCtrl.text.trim(),
               );
+              
+              final double newOpeningBalance = double.tryParse(openingBalanceCtrl.text.trim()) ?? 0;
+              await PartyDao.updateOpeningBalance(
+                partyId: party!['id'],
+                businessId: party!['business_id'],
+                type: party!['type'],
+                newBalance: newOpeningBalance,
+              );
 
               final freshParty = await PartyDao.getById(party!['id']);
               if (freshParty != null) {
@@ -188,6 +222,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     nameCtrl.dispose();
     phoneCtrl.dispose();
     addressCtrl.dispose();
+    openingBalanceCtrl.dispose();
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
@@ -398,6 +433,28 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       icon: const Icon(Icons.edit, size: 20),
                       onPressed: _showEditPartyDialog,
                     ),
+                    if (!isCustomer)
+                      IconButton(
+                        tooltip: 'Print Stock Report',
+                        icon: const Icon(Icons.print, size: 20, color: Colors.blueGrey),
+                        onPressed: () async {
+                          final stockData = await PartyDao.getSupplierPurchasedStock(party!['id']);
+                          if (stockData.isEmpty && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('No purchased products found for this supplier.')),
+                            );
+                            return;
+                          }
+                          if (context.mounted) {
+                            await PdfService.generateSupplierStockPdf(
+                              party: party!,
+                              stockData: stockData,
+                              context: context,
+                              share: true,
+                            );
+                          }
+                        },
+                      ),
                     IconButton(
                       tooltip: 'Share Statement',
                       icon: const Icon(
@@ -512,10 +569,37 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(
-                    tooltip: isCustomer ? (loc?.editCustomer ?? 'Edit Customer') : (loc?.editSupplier ?? 'Edit Supplier'),
-                    icon: const Icon(Icons.edit, size: 20),
-                    onPressed: _showEditPartyDialog,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: isCustomer ? (loc?.editCustomer ?? 'Edit Customer') : (loc?.editSupplier ?? 'Edit Supplier'),
+                        icon: const Icon(Icons.edit, size: 20),
+                        onPressed: _showEditPartyDialog,
+                      ),
+                      if (!isCustomer)
+                        IconButton(
+                          tooltip: 'Print Stock Report',
+                          icon: const Icon(Icons.print, size: 20, color: Colors.blueGrey),
+                          onPressed: () async {
+                            final stockData = await PartyDao.getSupplierPurchasedStock(party!['id']);
+                            if (stockData.isEmpty && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('No purchased products found for this supplier.')),
+                              );
+                              return;
+                            }
+                            if (context.mounted) {
+                              await PdfService.generateSupplierStockPdf(
+                                party: party!,
+                                stockData: stockData,
+                                context: context,
+                                share: true,
+                              );
+                            }
+                          },
+                        ),
+                    ],
                   ),
                   Text(
                     isCustomer

@@ -57,6 +57,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _loadProducts() async {
+    if (mounted) setState(() => loading = true);
     final businessId = await UserDao.getActiveBusinessId();
     final settings = await BusinessSettingsDao.getSettings(businessId);
     _showCustomDetails = (settings?['show_custom_details'] ?? 1) == 1;
@@ -76,6 +77,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       modData.add(m);
     }
 
+    if (!mounted) return;
     setState(() {
       _allProducts = modData;
       _filteredProducts = modData;
@@ -86,6 +88,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
   bool _showCustomDetails = true;
 
   void _applyFilters() {
+    if (!mounted) return;
+    
     final query = _searchCtrl.text.toLowerCase();
 
     setState(() {

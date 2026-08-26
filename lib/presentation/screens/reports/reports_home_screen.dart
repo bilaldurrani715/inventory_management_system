@@ -122,6 +122,14 @@ class ReportsHomeScreen extends StatelessWidget {
       subtitle: AppLocalizations.of(context)?.customerSupplierFullHistory ?? 'Customer & Supplier full history',
       route: AppRoutes.partyStatementReport,
     ),
+    
+    _tile(
+      context: context,
+      icon: Icons.account_balance,
+      title: 'Bank Reports',
+      subtitle: 'Daily, Weekly, Monthly bank summaries',
+      route: AppRoutes.bankReports,
+    ),
     // _tile(
     //   context: context,
     //   icon: Icons.group,

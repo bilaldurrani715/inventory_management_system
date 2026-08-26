@@ -107,6 +107,7 @@ class TransactionService {
     String? account,
     String? ref,
     String? salesman,
+    bool isReturn = false,
   }) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -130,6 +131,7 @@ class TransactionService {
           saleMode: saleMode,
           saleStatus: saleStatus,
           transactionDate: paymentDate,
+          isReturn: isReturn ? 1 : 0,
         );
 
         for (final charge in charges) {
@@ -165,7 +167,10 @@ class TransactionService {
         for (final item in items) {
           int? batchId = item.batchId;
 
-          if (flow == CashFlow.cashOut) {
+          // If standard purchase, or sale return (which acts like a purchase regarding stock in)
+          final bool isStockIn = (flow == CashFlow.cashOut && !isReturn) || (flow == CashFlow.cashIn && isReturn);
+
+          if (isStockIn) {
             batchId = await StockBatchDao.createBatch(
               db: txn,
               businessId: businessId,
@@ -189,6 +194,21 @@ class TransactionService {
                 item.productId,
               ],
             );
+
+            await TransactionDao.addItem(
+              db: txn,
+              transactionId: txId,
+              productId: item.productId,
+              saleQty: item.saleQty,
+              baseQty: item.baseQty,
+              price: item.price,
+              costRate: item.price,
+              saleUnit: item.saleUnit,
+              baseUnit: item.baseUnit,
+              unitLength: item.unitLength,
+              weightPerUnit: item.weightPerUnit,
+              batchId: batchId,
+            );
           } else {
             // 🔥 NEW: If reserved, don't deduct stock or update products.stock column yet.
             if (isReservedSale) {
@@ -196,6 +216,22 @@ class TransactionService {
                 db: txn,
                 productId: item.productId,
                 quantity: item.baseQty,
+              );
+
+              final itemCostRate = await _resolveItemCostRate(txn, item.productId, null);
+              await TransactionDao.addItem(
+                db: txn,
+                transactionId: txId,
+                productId: item.productId,
+                saleQty: item.saleQty,
+                baseQty: item.baseQty,
+                price: item.price,
+                costRate: itemCostRate,
+                saleUnit: item.saleUnit,
+                baseUnit: item.baseUnit,
+                unitLength: item.unitLength,
+                weightPerUnit: item.weightPerUnit,
+                batchId: null,
               );
             } else {
               if (batchId != null) {
@@ -205,9 +241,27 @@ class TransactionService {
                   batchId: batchId,
                   quantityBaseUnit: item.baseQty,
                 );
+
+                final itemCostRate = await _resolveItemCostRate(txn, item.productId, batchId);
+                await TransactionDao.addItem(
+                  db: txn,
+                  transactionId: txId,
+                  productId: item.productId,
+                  saleQty: item.saleQty,
+                  baseQty: item.baseQty,
+                  price: item.price,
+                  costRate: itemCostRate,
+                  saleUnit: item.saleUnit,
+                  baseUnit: item.baseUnit,
+                  unitLength: item.unitLength,
+                  weightPerUnit: item.weightPerUnit,
+                  batchId: batchId,
+                );
               } else {
                 // FIFO Auto-deduct
                 double remainingToDeduct = item.baseQty;
+                double remainingSaleQtyToDeduct = item.saleQty;
+                
                 final batches = await txn.query(
                   'stock_batches',
                   where: 'product_id = ? AND remaining_qty > 0 AND is_deleted = 0',
@@ -227,6 +281,28 @@ class TransactionService {
                     quantityBaseUnit: deductQty,
                   );
                   remainingToDeduct -= deductQty;
+
+                  final double ratio = item.baseQty > 0 ? (deductQty / item.baseQty) : 0.0;
+                  final double partSaleQty = remainingToDeduct <= 0 
+                      ? remainingSaleQtyToDeduct 
+                      : item.saleQty * ratio;
+                  remainingSaleQtyToDeduct -= partSaleQty;
+
+                  final itemCostRate = await _resolveItemCostRate(txn, item.productId, bId);
+                  await TransactionDao.addItem(
+                    db: txn,
+                    transactionId: txId,
+                    productId: item.productId,
+                    saleQty: partSaleQty,
+                    baseQty: deductQty,
+                    price: item.price,
+                    costRate: itemCostRate,
+                    saleUnit: item.saleUnit,
+                    baseUnit: item.baseUnit,
+                    unitLength: item.unitLength,
+                    weightPerUnit: item.weightPerUnit,
+                    batchId: bId,
+                  );
                 }
                 if (remainingToDeduct > 0) {
                   final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [item.productId]);
@@ -246,25 +322,6 @@ class TransactionService {
               );
             }
           }
-
-          final itemCostRate = flow == CashFlow.cashIn
-              ? await _resolveItemCostRate(txn, item.productId, batchId)
-              : item.price;
-
-          await TransactionDao.addItem(
-            db: txn,
-            transactionId: txId,
-            productId: item.productId,
-            saleQty: item.saleQty,
-            baseQty: item.baseQty,
-            price: item.price,
-            costRate: itemCostRate,
-            saleUnit: item.saleUnit,
-            baseUnit: item.baseUnit,
-            unitLength: item.unitLength,
-            weightPerUnit: item.weightPerUnit,
-            batchId: batchId,
-          );
         }
 
         int? paymentId;
@@ -288,7 +345,9 @@ class TransactionService {
             businessId: businessId,
             transactionId: txId,
             paymentDetailId: paymentId,
-            type: flow == CashFlow.cashIn ? 'in' : 'out', // Use flow direction
+            type: (flow == CashFlow.cashIn) 
+                ? (isReturn ? 'out' : 'in') 
+                : (isReturn ? 'in' : 'out'),
             amount: paidAmount,
             source: 'bill',
           );
@@ -299,11 +358,18 @@ class TransactionService {
         );
         if (remaining.abs() > 0.0001) {
           // 0.0001 instead of 0 to handle tiny floats
+          bool increaseBalance;
+          if (flow == CashFlow.cashIn) {
+            increaseBalance = isReturn ? (remaining < 0) : (remaining > 0);
+          } else {
+            increaseBalance = isReturn ? (remaining > 0) : (remaining < 0);
+          }
+
           await TransactionDao.updatePartyBalance(
             db: txn,
             partyId: partyId,
             amount: remaining.abs(),
-            increase: flow == CashFlow.cashIn ? remaining > 0 : remaining < 0,
+            increase: increaseBalance,
           );
         }
 
@@ -407,13 +473,33 @@ class TransactionService {
 
         final oldCashEntries = await txn.query(
           'cash_entries',
-          where: 'transaction_id = ?',
+          where: 'transaction_id = ? AND is_deleted = 0',
           whereArgs: [transactionId],
         );
         double oldPaid = oldCashEntries.fold(
           0,
           (sum, row) => sum + (row['amount'] as num).toDouble(),
         );
+
+        // Calculate how much was paid via vouchers (subsequent payments)
+        final otherCashEntries = await txn.query(
+          'cash_entries',
+          where: 'transaction_id = ? AND source != ? AND is_deleted = 0',
+          whereArgs: [transactionId, 'bill'],
+        );
+        double otherPaid = otherCashEntries.fold(
+          0,
+          (sum, row) => sum + (row['amount'] as num).toDouble(),
+        );
+
+        // The final total of the invoice includes items and charges
+        final finalTotal = newTotal + charges.fold<double>(0, (sum, c) => sum + c.amount);
+        // The total paid will be the existing vouchers plus the newly submitted bill paidAmount
+        final totalNewPaid = otherPaid + paidAmount;
+
+        if (finalTotal < totalNewPaid) {
+          throw Exception('New total (Rs $finalTotal) cannot be less than the already paid cash (Rs $totalNewPaid). Please delete or adjust the payments in the Party Ledger first.');
+        }
 
         final oldRemaining = _round(oldTotal - oldPaid);
         if (oldRemaining.abs() > 0.0001) {
@@ -646,9 +732,28 @@ class TransactionService {
                   batchId: batchId,
                   quantityBaseUnit: baseQty,
                 );
+
+                final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
+                await TransactionDao.addItem(
+                  db: txn,
+                  transactionId: transactionId,
+                  productId: productId,
+                  saleQty: saleQty,
+                  baseQty: baseQty,
+                  price: price,
+                  costRate: itemCostRate,
+                  saleUnit: n['sale_unit'] ?? '',
+                  baseUnit: n['base_unit'] ?? '',
+                  unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
+                  weightPerUnit:
+                      (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
+                  batchId: batchId,
+                );
               } else {
                 // FIFO Auto-deduct
                 double remainingToDeduct = baseQty;
+                double remainingSaleQtyToDeduct = saleQty;
+                
                 final batches = await txn.query(
                   'stock_batches',
                   where: 'product_id = ? AND remaining_qty > 0 AND is_deleted = 0',
@@ -668,6 +773,29 @@ class TransactionService {
                     quantityBaseUnit: deductQty,
                   );
                   remainingToDeduct -= deductQty;
+
+                  final double ratio = baseQty > 0 ? (deductQty / baseQty) : 0.0;
+                  final double partSaleQty = remainingToDeduct <= 0 
+                      ? remainingSaleQtyToDeduct 
+                      : saleQty * ratio;
+                  remainingSaleQtyToDeduct -= partSaleQty;
+
+                  final itemCostRate = await _resolveItemCostRate(txn, productId, bId);
+                  await TransactionDao.addItem(
+                    db: txn,
+                    transactionId: transactionId,
+                    productId: productId,
+                    saleQty: partSaleQty,
+                    baseQty: deductQty,
+                    price: price,
+                    costRate: itemCostRate,
+                    saleUnit: n['sale_unit'] ?? '',
+                    baseUnit: n['base_unit'] ?? '',
+                    unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
+                    weightPerUnit:
+                        (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
+                    batchId: bId,
+                  );
                 }
                 if (remainingToDeduct > 0) {
                   final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [productId]);
@@ -678,23 +806,6 @@ class TransactionService {
               await txn.rawUpdate(
                 'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
                 [baseQty, DateTime.now().toIso8601String(), productId],
-              );
-
-              final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
-              await TransactionDao.addItem(
-                db: txn,
-                transactionId: transactionId,
-                productId: productId,
-                saleQty: saleQty,
-                baseQty: baseQty,
-                price: price,
-                costRate: itemCostRate,
-                saleUnit: n['sale_unit'] ?? '',
-                baseUnit: n['base_unit'] ?? '',
-                unitLength: (n['unit_length'] as num?)?.toDouble() ?? 1.0,
-                weightPerUnit:
-                    (n['weight_per_unit'] as num?)?.toDouble() ?? 1.0,
-                batchId: batchId,
               );
             }
           } else {

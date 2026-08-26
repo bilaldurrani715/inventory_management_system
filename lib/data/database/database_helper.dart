@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 26;
+  static const int _dbVersion = 28;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -113,7 +113,8 @@ class DatabaseHelper {
       'products', 'product_custom_fields', 'product_custom_values', 'accounts',
       'transactions', 'stock_batches', 'transaction_items', 'stock_transactions',
       'payment_details', 'cash_entries', 'journal_entries', 'journal_lines',
-      'expenses', 'direct_sales', 'transaction_charges', 'product_units', 'cash_ledger'
+      'expenses', 'direct_sales', 'transaction_charges', 'product_units', 'cash_ledger',
+      'bank_accounts', 'bank_transactions'
     ];
     for (var table in tables) {
       await db.update(table, {'is_synced': 0});
@@ -195,11 +196,8 @@ class DatabaseHelper {
       'accounts',
       'journal_entries',
       'journal_lines',
-      'business_settings',
-      'business_features',
-      'product_custom_fields',
-      'product_custom_values',
-
+      'bank_accounts',
+      'bank_transactions',
     ];
 
     for (final table in tables) {
@@ -248,6 +246,8 @@ class DatabaseHelper {
       'cash_ledger',
       'direct_sales',
       'product_units',
+      'bank_transactions',
+      'bank_accounts',
       'expenses',
       'business_settings',
       'business_features',
@@ -412,6 +412,7 @@ class DatabaseHelper {
         transaction_date TEXT,
         edit_locked INTEGER DEFAULT 0,
         salesman TEXT,
+        is_return INTEGER DEFAULT 0,
         $_syncColumns
       )
     ''');
@@ -630,6 +631,32 @@ class DatabaseHelper {
         created_at TEXT NOT NULL,
         $_syncColumns,
         FOREIGN KEY(transaction_id) REFERENCES transactions(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE bank_accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        bank_name TEXT NOT NULL,
+        account_title TEXT NOT NULL,
+        account_number TEXT NOT NULL,
+        balance REAL NOT NULL DEFAULT 0.0,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE bank_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        account_id INTEGER NOT NULL,
+        type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL')),
+        amount REAL NOT NULL CHECK(amount > 0),
+        transaction_date TEXT NOT NULL,
+        description TEXT,
+        $_syncColumns,
+        FOREIGN KEY(account_id) REFERENCES bank_accounts(id)
       )
     ''');
   }
@@ -1107,6 +1134,46 @@ class DatabaseHelper {
       await _addColumnIfMissing(db, 'products', 'sub_unit', "TEXT");
       await _addColumnIfMissing(db, 'products', 'conversion_rate', "REAL DEFAULT 1.0");
       await _addColumnIfMissing(db, 'products', 'is_sub_unit_enabled', "INTEGER DEFAULT 0");
+    }
+
+    if (oldVersion < 27) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS bank_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          bank_name TEXT NOT NULL,
+          account_title TEXT NOT NULL,
+          account_number TEXT NOT NULL,
+          balance REAL NOT NULL DEFAULT 0.0,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS bank_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          account_id INTEGER NOT NULL,
+          type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL')),
+          amount REAL NOT NULL CHECK(amount > 0),
+          transaction_date TEXT NOT NULL,
+          description TEXT,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0,
+          uuid TEXT,
+          created_at TEXT,
+          updated_at TEXT,
+          FOREIGN KEY(account_id) REFERENCES bank_accounts(id)
+        )
+      ''');
+    }
+
+    if (oldVersion < 28) {
+      await _addColumnIfMissing(db, 'transactions', 'is_return', 'INTEGER DEFAULT 0');
     }
   }
 
