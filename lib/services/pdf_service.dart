@@ -79,6 +79,40 @@ class PdfService {
     return salesmanVal.isNotEmpty ? salesmanVal : '-';
   }
 
+  static List<Map<String, dynamic>> _mergeDuplicateItems(List<Map<String, dynamic>> items) {
+    final Map<String, Map<String, dynamic>> merged = {};
+    for (var item in items) {
+      final productId = item['product_id'] ?? item['product_name'] ?? 'unknown';
+      final price = item['price'] ?? 0;
+      final saleUnit = item['sale_unit'] ?? '';
+      final isReturn = item['is_return'] ?? 0;
+      final discount = item['discount'] ?? 0;
+      final discountPercent = item['discount_percent'] ?? 0;
+
+      final key = '${productId}_${price}_${saleUnit}_${isReturn}_${discount}_${discountPercent}';
+
+      if (merged.containsKey(key)) {
+        final existing = merged[key]!;
+        final currentQty = double.tryParse(existing['quantity']?.toString() ?? '0') ?? 0;
+        final newQty = double.tryParse(item['quantity']?.toString() ?? '0') ?? 0;
+        existing['quantity'] = currentQty + newQty;
+
+        final currentBaseQty = double.tryParse(existing['base_quantity']?.toString() ?? '0') ?? 0;
+        final newBaseQty = double.tryParse(item['base_quantity']?.toString() ?? '0') ?? 0;
+        existing['base_quantity'] = currentBaseQty + newBaseQty;
+        
+        final existingContainer = existing['container_no']?.toString() ?? '';
+        final newContainer = item['container_no']?.toString() ?? '';
+        if (newContainer.isNotEmpty && existingContainer != newContainer) {
+             existing['container_no'] = existingContainer.isEmpty ? newContainer : '$existingContainer, $newContainer';
+        }
+      } else {
+        merged[key] = Map<String, dynamic>.from(item);
+      }
+    }
+    return merged.values.toList();
+  }
+
   static Future<void> generateInvoicePdf({
     required Map<String, dynamic> party,
     required Map<String, dynamic> invoice,
@@ -86,6 +120,7 @@ class PdfService {
     bool share = false,
     BuildContext? context,
   }) async {
+    items = _mergeDuplicateItems(items);
     final businessId =
         invoice['business_id'] ?? await UserDao.getActiveBusinessId();
     final settings = await BusinessSettingsDao.getSettings(businessId);
@@ -2530,7 +2565,14 @@ class PdfService {
               headerDecoration: const pw.BoxDecoration(
                 color: PdfColors.grey200,
               ),
-              cellAlignment: pw.Alignment.centerRight,
+              cellAlignments: {
+                0: pw.Alignment.center,
+                1: pw.Alignment.centerLeft,
+                2: pw.Alignment.centerRight,
+                3: pw.Alignment.centerRight,
+                4: pw.Alignment.centerRight,
+                5: pw.Alignment.centerRight,
+              },
               headers: [
                 '#',
                 'Item name',
@@ -2719,6 +2761,7 @@ class PdfService {
               date: date,
               partyName: partyName,
               businessName: businessName,
+              invoiceAmount: invTotal,
               totalAmount: finalTotal,
               receivedAmount: invReceived,
               balanceAmount: finalBalance,
@@ -2762,6 +2805,7 @@ class PdfService {
     required String date,
     required String partyName,
     required String businessName,
+    required double invoiceAmount,
     required double totalAmount,
     required double receivedAmount,
     required double balanceAmount,
@@ -2852,24 +2896,31 @@ class PdfService {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
-                      "Total Amount: Rs ${totalAmount.toStringAsFixed(2)}",
+                      "Invoice Amount: Rs ${invoiceAmount.toStringAsFixed(2)}",
                       style: pw.TextStyle(
                         fontWeight: pw.FontWeight.bold,
-                        fontSize: 9,
+                        fontSize: 8,
+                      ),
+                    ),
+                    pw.Text(
+                      "Total Balance: Rs ${totalAmount.toStringAsFixed(2)}",
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 8,
                       ),
                     ),
                     pw.Text(
                       "Received: Rs ${receivedAmount.toStringAsFixed(2)}",
                       style: pw.TextStyle(
                         fontWeight: pw.FontWeight.bold,
-                        fontSize: 9,
+                        fontSize: 8,
                       ),
                     ),
                     pw.Text(
                       "Balance: Rs ${balanceAmount.toStringAsFixed(2)}",
                       style: pw.TextStyle(
                         fontWeight: pw.FontWeight.bold,
-                        fontSize: 9,
+                        fontSize: 8,
                       ),
                     ),
                   ],
