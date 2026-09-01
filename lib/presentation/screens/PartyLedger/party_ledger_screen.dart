@@ -500,18 +500,26 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Balance',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    Text(
+                      balance.abs() < 0.001
+                          ? 'Balance'
+                          : (isCustomer
+                              ? (balance > 0 ? 'Balance (To Receive)' : 'Balance (To Pay / Adv)')
+                              : (balance > 0 ? 'Balance (To Pay)' : 'Balance (To Receive / Adv)')),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     Text(
-                      'Rs ${balance.abs().toStringAsFixed(0)}',
+                      balance.abs() < 0.001
+                          ? 'Rs 0'
+                          : (balance < 0
+                              ? '- Rs ${balance.abs().toStringAsFixed(0)}'
+                              : 'Rs ${balance.abs().toStringAsFixed(0)}'),
                       style: TextStyle(
-                        color: balance == 0
+                        color: balance.abs() < 0.001
                             ? AppColors.textLight
-                            : isCustomer
-                            ? AppColors.success
-                            : Theme.of(context).colorScheme.error,
+                            : (isCustomer
+                                ? (balance > 0 ? AppColors.success : Theme.of(context).colorScheme.error)
+                                : (balance > 0 ? Theme.of(context).colorScheme.error : AppColors.success)),
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -522,6 +530,21 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             ),
           );
         }
+
+        final bool isZero = balance.abs() < 0.001;
+        final bool isReceivable = isCustomer ? balance > 0.001 : balance < -0.001;
+        final Color balanceColor = isZero
+            ? AppColors.textLight
+            : (isReceivable ? AppColors.success : Theme.of(context).colorScheme.error);
+        final String balanceText = isZero
+            ? '${loc?.balance ?? 'Balance'}: Rs 0'
+            : (isCustomer
+                ? (balance > 0
+                    ? '${loc?.balance ?? 'Balance'} (To Receive): Rs ${balance.abs().toStringAsFixed(0)}'
+                    : '${loc?.balance ?? 'Balance'} (To Pay / Adv): - Rs ${balance.abs().toStringAsFixed(0)}')
+                : (balance > 0
+                    ? '${loc?.balance ?? 'Balance'} (To Pay): Rs ${balance.abs().toStringAsFixed(0)}'
+                    : '${loc?.balance ?? 'Balance'} (To Receive / Adv): - Rs ${balance.abs().toStringAsFixed(0)}'));
 
         return AppCard(
           padding: const EdgeInsets.all(16),
@@ -613,13 +636,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${loc?.balance ?? 'Balance'}: Rs ${balance.abs().toStringAsFixed(0)}',
+                    balanceText,
                     style: TextStyle(
-                      color: balance == 0
-                          ? AppColors.textLight
-                          : isCustomer
-                          ? AppColors.success
-                          : Theme.of(context).colorScheme.error,
+                      color: balanceColor,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1037,11 +1056,34 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               final qty = (r['quantity'] as num).toDouble();
               final price = (r['price'] as num).toDouble();
               final total = qty * price;
+              final isSale = r['type'] == 'sale';
 
               return AppCard(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  title: Text(r['product_name']),
+                  title: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          isSale ? 'SALE' : 'PURCHASE',
+                          style: TextStyle(
+                            color: isSale ? Colors.green : Colors.orange.shade800,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(r['product_name'], style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
                   subtitle: Text(
                     'Qty: ${qty.toStringAsFixed(2)} | Rs ${price.toStringAsFixed(0)}',
                   ),
@@ -1081,9 +1123,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         return _ledgerTableContainer(
           context,
           child: AppPaginatedTable<Map<String, dynamic>>(
-            columnSpacing: 24,
+            columnSpacing: 20,
             items: productRows,
             columns: const [
+              DataColumn(label: Text('TYPE')),
               DataColumn(label: Text('PRODUCT')),
               DataColumn(label: Text('BILL')),
               DataColumn(label: Text('QTY')),
@@ -1099,9 +1142,27 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               final qty = (r['quantity'] as num).toDouble();
               final price = (r['price'] as num).toDouble();
               final total = qty * price;
+              final isSale = r['type'] == 'sale';
 
               return DataRow(
                 cells: [
+                  DataCell(
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        isSale ? 'SALE' : 'PURCHASE (CONTRA)',
+                        style: TextStyle(
+                          color: isSale ? Colors.green : Colors.orange.shade800,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ),
                   DataCell(Text(r['product_name'])),
                   DataCell(
                     Text(r['bill_no'] != null ? '${r['bill_no']}' : '-'),

@@ -9,9 +9,12 @@ class EditItemRow {
 
   int? batchId;
 
+  int? investorId;
+
   /// UI DATA
   List<Map<String, dynamic>> suppliers = [];
   List<Map<String, dynamic>> batches = [];
+  List<Map<String, dynamic>> investors = [];
 
   bool isSubUnitEnabled = false;
   String? subUnit;

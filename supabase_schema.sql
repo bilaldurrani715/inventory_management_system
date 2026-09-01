@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS stock_batches (
     received_at TEXT,
     created_at TEXT,
     updated_at TEXT,
+    investor_uuid TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0
 );
@@ -305,6 +306,35 @@ CREATE TABLE IF NOT EXISTS transaction_charges (
     charge_type TEXT NOT NULL,
     amount REAL NOT NULL,
     created_at TEXT NOT NULL,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- 21. INVESTORS
+CREATE TABLE IF NOT EXISTS investors (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT, -- Relationship to businesses
+    name TEXT NOT NULL,
+    phone TEXT,
+    balance REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- 22. INVESTOR_TRANSACTIONS
+CREATE TABLE IF NOT EXISTS investor_transactions (
+    uuid TEXT PRIMARY KEY,
+    investor_id INTEGER NOT NULL,
+    investor_uuid TEXT, -- Relationship to investors
+    type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL','PROFIT','LOSS')),
+    amount REAL NOT NULL,
+    transaction_date TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0

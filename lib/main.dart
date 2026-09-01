@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:inventory_management_system/providers/locale_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -96,6 +97,18 @@ void main() async {
 
   // 🔥 AWAIT DATABASE HERE
   final database = await DatabaseHelper.instance.database;
+
+  // 📡 SETUP CONNECTIVITY LISTENER FOR AUTO-SYNC
+  Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
+    if (results.contains(ConnectivityResult.mobile) || 
+        results.contains(ConnectivityResult.wifi) || 
+        results.contains(ConnectivityResult.ethernet)) {
+      AppLogger.i('Network Restored: Triggering Auto-Sync');
+      CloudSyncService().sync().catchError((e) {
+        AppLogger.e('Auto-Sync failed', e);
+      });
+    }
+  });
 
   runApp(
     MultiProvider(

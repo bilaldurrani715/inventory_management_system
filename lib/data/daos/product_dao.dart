@@ -13,8 +13,10 @@ class ProductDao {
     String? subUnit,
     double? conversionRate,
     bool isSubUnitEnabled = false,
+    double openingStock = 0.0,
+    bool isManufactured = false,
   }) async {
-    return DatabaseHelper.instance.insertSync('products', {
+    final productId = await DatabaseHelper.instance.insertSync('products', {
       'business_id': businessId,
       'name': name,
       'unit': saleUnit, // 👈 ONLY column that exists
@@ -23,8 +25,28 @@ class ProductDao {
       'sub_unit': subUnit,
       'conversion_rate': conversionRate ?? 1.0,
       'is_sub_unit_enabled': isSubUnitEnabled ? 1 : 0,
-      'stock': 0,
+      'is_manufactured': isManufactured ? 1 : 0,
+      'stock': openingStock,
     });
+
+    if (openingStock > 0) {
+      final now = DateTime.now().toIso8601String();
+      await DatabaseHelper.instance.insertSync('stock_batches', {
+        'business_id': businessId,
+        'product_id': productId,
+        'supplier_id': null,
+        'container_no': 'OPENING',
+        'received_qty': openingStock,
+        'remaining_qty': openingStock,
+        'purchase_rate': costPrice,
+        'received_at': now,
+        'created_at': now,
+        'source_transaction_id': 0,
+        'investor_id': null,
+      });
+    }
+
+    return productId;
   }
 
   static Future<bool> deleteProduct(int productId) async {
@@ -67,6 +89,7 @@ class ProductDao {
     String? subUnit,
     double? conversionRate,
     bool isSubUnitEnabled = false,
+    bool isManufactured = false,
   }) async {
     await DatabaseHelper.instance.updateSync(
       'products',
@@ -78,6 +101,7 @@ class ProductDao {
         'sub_unit': subUnit,
         'conversion_rate': conversionRate ?? 1.0,
         'is_sub_unit_enabled': isSubUnitEnabled ? 1 : 0,
+        'is_manufactured': isManufactured ? 1 : 0,
       },
       where: 'id = ?',
       whereArgs: [productId],

@@ -7,6 +7,7 @@ import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/core/utils/contact_helper.dart';
 
 class DirectSalesForm extends StatefulWidget {
   /// null = ADD, not null = EDIT
@@ -113,7 +114,22 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             children: [
               TextFormField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(
+                  labelText: 'Name',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.contacts),
+                    tooltip: 'Import from Contacts',
+                    onPressed: () async {
+                      final contact = await ContactHelper.pickContact();
+                      if (contact != null) {
+                        nameCtrl.text = contact['name'] ?? '';
+                        if (contact['phone']?.isNotEmpty ?? false) {
+                          phoneCtrl.text = contact['phone']!;
+                        }
+                      }
+                    },
+                  ),
+                ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Required' : null,
               ),

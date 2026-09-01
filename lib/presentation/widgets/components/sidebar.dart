@@ -263,6 +263,12 @@ class _SidebarState extends State<Sidebar> {
                     ),
                     _navItem(
                       context,
+                      icon: Icons.monetization_on,
+                      title: 'Investors',
+                      route: AppRoutes.investors,
+                    ),
+                    _navItem(
+                      context,
                       icon: Icons.add_circle,
                       title: loc?.newTransaction ?? 'New Transaction',
                       route: AppRoutes.transaction,

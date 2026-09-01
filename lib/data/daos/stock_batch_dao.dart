@@ -10,11 +10,12 @@ class StockBatchDao {
     DatabaseExecutor? db,
     required int businessId,
     required int productId,
-    required int supplierId,
+    int? supplierId,
     required String containerNo,
     required double quantityBaseUnit,
     required double purchaseRate,
     required int sourceTransactionId,
+    int? investorId,
     DateTime? receivedAt,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
@@ -32,7 +33,44 @@ class StockBatchDao {
       'received_at': dateStr,
       'created_at': now,
       'source_transaction_id': sourceTransactionId,
+      'investor_id': investorId,
     }, executor: executor);
+  }
+
+  static Future<int> addProductionStock({
+    required int businessId,
+    required int productId,
+    required double quantity,
+    required double costPrice,
+    String? note,
+  }) async {
+    final batchNo = await getNextBatchNo(productId);
+    final now = DateTime.now().toIso8601String();
+
+    final batchId = await DatabaseHelper.instance.insertSync('stock_batches', {
+      'business_id': businessId,
+      'product_id': productId,
+      'supplier_id': null,
+      'container_no': (note != null && note.trim().isNotEmpty) ? note.trim() : 'BATCH-$batchNo',
+      'received_qty': quantity,
+      'remaining_qty': quantity,
+      'purchase_rate': costPrice,
+      'received_at': now,
+      'created_at': now,
+      'source_transaction_id': 0,
+      'investor_id': null,
+    });
+
+    final db = await DatabaseHelper.instance.database;
+    await db.rawUpdate('''
+      UPDATE products 
+      SET stock = (SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) FROM stock_batches WHERE product_id = ? AND is_deleted = 0),
+          is_synced = 0,
+          updated_at = ?
+      WHERE id = ?
+    ''', [productId, now, productId]);
+
+    return batchId;
   }
 
   static Future<String> getNextBatchNo(

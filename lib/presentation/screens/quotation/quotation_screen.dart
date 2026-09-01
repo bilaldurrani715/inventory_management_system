@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/core/utils/contact_helper.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -181,7 +182,24 @@ class _QuotationScreenState extends State<QuotationScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Name'),
+                    decoration: InputDecoration(
+                      labelText: 'Name',
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.contacts),
+                        tooltip: 'Import from Contacts',
+                        onPressed: () async {
+                          final contact = await ContactHelper.pickContact();
+                          if (contact != null) {
+                            setDialog(() {
+                              nameCtrl.text = contact['name'] ?? '';
+                              if (contact['phone']?.isNotEmpty ?? false) {
+                                phoneCtrl.text = contact['phone']!;
+                              }
+                            });
+                          }
+                        },
+                      ),
+                    ),
                     validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),

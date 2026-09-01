@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
@@ -166,6 +167,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
 
     bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
+    bool isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
     final subUnitCtrl = TextEditingController(
       text: p['sub_unit']?.toString() ?? 'Bottle',
     );
@@ -259,16 +261,24 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val < 0)
+                        if (val == null || val < 0) {
                           return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
                         return null;
                       },
                     ),
                     const SizedBox(height: 12),
                     CheckboxListTile(
-                      title: const Text(
-                        'Enable Sub-Unit (e.g. Retail Box/Bottle)',
-                      ),
+                      title: const Text('Self-Manufactured (In-House)'),
+                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      value: isManufactured,
+                      onChanged: (v) =>
+                          setStateDialog(() => isManufactured = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      title: const Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
                       value: isSubUnitEnabled,
                       onChanged: (v) =>
                           setStateDialog(() => isSubUnitEnabled = v ?? false),
@@ -318,8 +328,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               keyboardType: TextInputType.number,
                               validator: (v) {
                                 final val = double.tryParse(v ?? '');
-                                if (val == null || val <= 0)
+                                if (val == null || val <= 0) {
                                   return 'Invalid rate';
+                                }
                                 return null;
                               },
                             ),
@@ -339,14 +350,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     TextFormField(
                       controller: buyPriceCtrl,
                       decoration: InputDecoration(
-                        labelText: loc?.buyPrice ?? 'Buy Price',
+                        labelText: loc?.buyPrice ?? 'Buy / Mfg Cost Price',
                         border: const OutlineInputBorder(),
                       ),
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val < 0)
+                        if (val == null || val < 0) {
                           return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
                         return null;
                       },
                     ),
@@ -400,6 +412,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     conversionRate: isSubUnitEnabled
                         ? (double.tryParse(convRateCtrl.text.trim()) ?? 1.0)
                         : 1.0,
+                    isManufactured: isManufactured,
                   );
 
                   final customValues = customCtrls.entries
@@ -428,8 +441,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final nameCtrl = TextEditingController();
     final salePriceCtrl = TextEditingController();
     final buyPriceCtrl = TextEditingController();
+    final openingStockCtrl = TextEditingController(text: '0');
     String unit = 'PCS';
     bool isSubUnitEnabled = false;
+    bool isManufactured = false;
     final subUnitCtrl = TextEditingController(text: 'Bottle');
     final convRateCtrl = TextEditingController(text: '12');
 
@@ -505,14 +520,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     TextFormField(
                       controller: buyPriceCtrl,
                       decoration: InputDecoration(
-                        labelText: loc?.buyPrice ?? 'Buy Price',
+                        labelText: loc?.buyPrice ?? 'Buy / Mfg Cost Price',
                         prefixText: 'Rs ',
                       ),
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val < 0)
+                        if (val == null || val < 0) {
                           return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
                         return null;
                       },
                     ),
@@ -526,11 +542,42 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       keyboardType: TextInputType.number,
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val < 0)
+                        if (val == null || val < 0) {
                           return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
                         return null;
                       },
                     ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      title: const Text('Self-Manufactured (In-House)'),
+                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      value: isManufactured,
+                      onChanged: (v) =>
+                          setStateDialog(() => isManufactured = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    if (isManufactured) ...[
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: openingStockCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Opening Stock / Initial Qty ($unit)',
+                          hintText: 'Initial manufactured qty in stock',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.inventory_2),
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final val = double.tryParse(v);
+                          if (val == null || val < 0) {
+                            return 'Enter valid quantity';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       title: Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
@@ -583,8 +630,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               keyboardType: TextInputType.number,
                               validator: (v) {
                                 final val = double.tryParse(v ?? '');
-                                if (val == null || val <= 0)
+                                if (val == null || val <= 0) {
                                   return 'Invalid rate';
+                                }
                                 return null;
                               },
                             ),
@@ -648,6 +696,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     conversionRate: isSubUnitEnabled
                         ? (double.tryParse(convRateCtrl.text.trim()) ?? 1.0)
                         : 1.0,
+                    openingStock: isManufactured
+                        ? (double.tryParse(openingStockCtrl.text.trim()) ?? 0.0)
+                        : 0.0,
+                    isManufactured: isManufactured,
                   );
 
                   final customValues = customCtrls.entries
@@ -666,6 +718,129 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _showAddStockDialog(Map<String, dynamic> p) async {
+    final formKey = GlobalKey<FormState>();
+    final qtyCtrl = TextEditingController();
+    final costCtrl = TextEditingController(
+      text: (p['cost_price'] as num?)?.toString() ?? '0',
+    );
+    final noteCtrl = TextEditingController();
+    final unit = p['unit'] ?? 'PCS';
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.add_box, color: Colors.green),
+            SizedBox(width: 8),
+            Text('Add Production / Stock'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p['name'] ?? '',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Current Stock: ${p['stock']} $unit',
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+                const Divider(height: 20),
+                TextFormField(
+                  controller: qtyCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Quantity to Add ($unit) *',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.inventory_2),
+                  ),
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val <= 0) {
+                      return 'Enter valid quantity (> 0)';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: costCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Mfg / Cost Price per Unit',
+                    prefixText: 'Rs ',
+                    border: OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final val = double.tryParse(v ?? '');
+                    if (val == null || val < 0) {
+                      return 'Enter valid cost price';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Batch / Note (Optional)',
+                    hintText: 'e.g. Batch 2 / Production today',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0;
+              final cost = double.tryParse(costCtrl.text.trim()) ?? 0;
+              final businessId = await UserDao.getActiveBusinessId();
+
+              await StockBatchDao.addProductionStock(
+                businessId: businessId,
+                productId: p['id'] as int,
+                quantity: qty,
+                costPrice: cost,
+                note: noteCtrl.text.trim(),
+              );
+
+              if (ctx.mounted) Navigator.pop(ctx);
+              await _loadProducts();
+
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Added $qty $unit to ${p['name']} stock!'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              }
+            },
+            child: const Text('Add Stock', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
@@ -917,6 +1092,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 onRefresh: _loadProducts,
                                 child: _ProductsListOrTable(
                                   products: _filteredProducts,
+                                  onAddStock: _showAddStockDialog,
                                   onEdit: _editProduct,
                                   onDelete: _deleteProduct,
                                   onInfo: _showSecretProductDetails,
@@ -1099,6 +1275,7 @@ class _FilterBar extends StatelessWidget {
 
 class _ProductsListOrTable extends StatelessWidget {
   final List<Map<String, dynamic>> products;
+  final void Function(Map<String, dynamic>) onAddStock;
   final void Function(Map<String, dynamic>) onEdit;
   final void Function(Map<String, dynamic>) onDelete;
   final void Function(Map<String, dynamic>) onInfo;
@@ -1107,6 +1284,7 @@ class _ProductsListOrTable extends StatelessWidget {
 
   const _ProductsListOrTable({
     required this.products,
+    required this.onAddStock,
     required this.onEdit,
     required this.onDelete,
     required this.onInfo,
@@ -1134,6 +1312,7 @@ class _ProductsListOrTable extends StatelessWidget {
           final p = products[index];
           final stock = (p['stock'] as num).toDouble();
           final price = (p['sale_price'] as num).toDouble();
+          final isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
 
           final bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
           final String? subUnit = p['sub_unit']?.toString();
@@ -1166,12 +1345,34 @@ class _ProductsListOrTable extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            p['name'],
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            children: [
+                              Text(
+                                p['name'],
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              if (isManufactured)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    'Self-Mfg',
+                                    style: TextStyle(
+                                      color: Colors.green,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           if (showCustomDetails &&
                               p['custom_details'] != null &&
@@ -1225,6 +1426,15 @@ class _ProductsListOrTable extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (isManufactured)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.add_box,
+                          color: Colors.green,
+                        ),
+                        tooltip: 'Add Production / Stock',
+                        onPressed: () => onAddStock(p),
+                      ),
                     IconButton(
                       icon: const Icon(
                         Icons.info_outline,
@@ -1268,6 +1478,7 @@ class _ProductsListOrTable extends StatelessWidget {
         buildRow: (p) {
           final stock = (p['stock'] as num).toDouble();
           final price = (p['sale_price'] as num).toDouble();
+          final isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
 
           final bool isSubUnitEnabled = p['is_sub_unit_enabled'] == 1;
           final String? subUnit = p['sub_unit']?.toString();
@@ -1302,9 +1513,32 @@ class _ProductsListOrTable extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      p['name'],
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          p['name'],
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        if (isManufactured) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'Self-Mfg',
+                              style: TextStyle(
+                                color: Colors.green,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     if (showCustomDetails &&
                         p['custom_details'] != null &&
@@ -1328,6 +1562,16 @@ class _ProductsListOrTable extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (isManufactured)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.add_box,
+                          size: 20,
+                          color: Colors.green,
+                        ),
+                        tooltip: 'Add Production / Stock',
+                        onPressed: () => onAddStock(p),
+                      ),
                     IconButton(
                       icon: const Icon(
                         Icons.info_outline,

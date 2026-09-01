@@ -357,9 +357,26 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           final double pending = total - settled;
 
-          final Color color = isCustomer
-              ? AppColors.success
-              : Theme.of(context).colorScheme.error;
+          final bool isZero = pending.abs() < 0.001;
+          final bool isReceivable = isCustomer ? pending > 0.001 : pending < -0.001;
+
+          final Color statusColor = isZero
+              ? Colors.grey
+              : isReceivable
+                  ? AppColors.success
+                  : Theme.of(context).colorScheme.error;
+
+          final String statusText = isZero
+              ? (loc?.settled ?? 'Settled')
+              : isReceivable
+                  ? (loc?.toReceive ?? 'To Receive')
+                  : (isCustomer ? 'To Pay (Advance)' : 'To Receive (Advance)');
+
+          final String pendingDisplay = isZero
+              ? 'Rs 0'
+              : pending < 0
+                  ? '- Rs ${pending.abs().toStringAsFixed(0)}'
+                  : 'Rs ${pending.abs().toStringAsFixed(0)}';
 
           return AppCard(
             padding: const EdgeInsets.all(16),
@@ -379,11 +396,9 @@ class _PartyListScreenState extends State<PartyListScreen>
                       ),
                     ),
                     Text(
-                      pending == 0
-                          ? (loc?.settled ?? 'Settled')
-                          : (isCustomer ? (loc?.toReceive ?? 'To Receive') : (loc?.toPay ?? 'To Pay')),
+                      statusText,
                       style: TextStyle(
-                        color: pending == 0 ? Colors.grey : color,
+                        color: statusColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -414,9 +429,9 @@ class _PartyListScreenState extends State<PartyListScreen>
                       ],
                     ),
                     Text(
-                      '${loc?.pending ?? 'Pending'}: Rs ${pending.abs().toStringAsFixed(0)}',
+                      '${loc?.pending ?? 'Pending'}: $pendingDisplay',
                       style: TextStyle(
-                        color: pending == 0 ? Colors.grey : color,
+                        color: statusColor,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -465,10 +480,6 @@ class _PartyListScreenState extends State<PartyListScreen>
       );
     }
 
-    final Color color = isCustomer
-        ? AppColors.success
-        : Theme.of(context).colorScheme.error;
-
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppPaginatedTable<Map<String, dynamic>>(
@@ -486,6 +497,27 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           final double pending = total - settled;
 
+          final bool isZero = pending.abs() < 0.001;
+          final bool isReceivable = isCustomer ? pending > 0.001 : pending < -0.001;
+
+          final Color statusColor = isZero
+              ? Colors.grey
+              : isReceivable
+                  ? AppColors.success
+                  : Theme.of(context).colorScheme.error;
+
+          final String statusText = isZero
+              ? (loc?.settled ?? 'Settled')
+              : isReceivable
+                  ? (loc?.toReceive ?? 'To Receive')
+                  : (isCustomer ? 'To Pay (Advance)' : 'To Receive (Advance)');
+
+          final String pendingDisplay = isZero
+              ? 'Rs 0'
+              : pending < 0
+                  ? '- Rs ${pending.abs().toStringAsFixed(0)}'
+                  : 'Rs ${pending.abs().toStringAsFixed(0)}';
+
           return DataRow(
             cells: [
               DataCell(Text(p['name'])),
@@ -498,22 +530,18 @@ class _PartyListScreenState extends State<PartyListScreen>
               ),
               DataCell(
                 Text(
-                  'Rs ${pending.abs().toStringAsFixed(0)}',
+                  pendingDisplay,
                   style: TextStyle(
-                    color: pending == 0 ? Colors.grey : color,
+                    color: statusColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
               DataCell(
                 Text(
-                  pending == 0
-                      ? (loc?.settled ?? 'Settled')
-                      : isCustomer
-                      ? (loc?.toReceive ?? 'To Receive')
-                      : (loc?.toPay ?? 'To Pay'),
+                  statusText,
                   style: TextStyle(
-                    color: pending == 0 ? Colors.grey : color,
+                    color: statusColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

@@ -779,6 +779,10 @@ ORDER BY c.created_at DESC
   }) async {
     final db = await DatabaseHelper.instance.database;
 
+    final String primaryType = type == 'customer' ? 'sale' : 'purchase';
+    final String contraType = type == 'customer' ? 'purchase' : 'sale';
+    final String directCashType = type == 'customer' ? 'in' : 'out';
+
     return await db.rawQuery(
       '''
     SELECT
@@ -786,24 +790,32 @@ ORDER BY c.created_at DESC
       p.name,
       p.phone,
       p.address,
+      p.type,
+      p.balance,
 
-      -- Total Sale or Purchase
+      -- Primary Total (Total Sales for customer, Total Purchases for supplier)
       IFNULL((
         SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
         FROM transactions t
         WHERE t.party_id = p.id
           AND t.is_deleted = 0
-          AND t.type = CASE
-            WHEN ? = 'customer' THEN 'sale'
-            ELSE 'purchase'
-          END
+          AND t.type = '$primaryType'
       ), 0) AS total_amount,
 
-      -- Total Cash In / Out
+      -- Contra Total (Purchases for customer, Sales for supplier)
+      IFNULL((
+        SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
+        FROM transactions t
+        WHERE t.party_id = p.id
+          AND t.is_deleted = 0
+          AND t.type = '$contraType'
+      ), 0) AS contra_amount,
+
+      -- Direct Cash In / Out
       IFNULL((
         SELECT ROUND(SUM(
           CASE 
-            WHEN c.type = (CASE WHEN ? = 'customer' THEN 'in' ELSE 'out' END) THEN c.amount 
+            WHEN c.type = '$directCashType' THEN c.amount 
             ELSE -c.amount 
           END
         ), 4)
@@ -812,13 +824,38 @@ ORDER BY c.created_at DESC
         WHERE t.party_id = p.id
         AND t.is_deleted = 0
         AND c.is_deleted = 0
-      ), 0) AS settled_amount
+      ), 0) AS direct_cash_settled,
+
+      -- Effective Settled Amount = Cash + Contra Purchases/Sales
+      (
+        IFNULL((
+          SELECT ROUND(SUM(
+            CASE 
+              WHEN c.type = '$directCashType' THEN c.amount 
+              ELSE -c.amount 
+            END
+          ), 4)
+          FROM cash_entries c
+          JOIN transactions t ON t.id = c.transaction_id
+          WHERE t.party_id = p.id
+          AND t.is_deleted = 0
+          AND c.is_deleted = 0
+        ), 0)
+        +
+        IFNULL((
+          SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
+          FROM transactions t
+          WHERE t.party_id = p.id
+            AND t.is_deleted = 0
+            AND t.type = '$contraType'
+        ), 0)
+      ) AS settled_amount
 
     FROM parties p
     WHERE p.type = ? AND p.is_deleted = 0 AND p.business_id = ?
     ORDER BY p.name
   ''',
-      [type, type, type, businessId],
+      [type, businessId],
     );
   }
 
@@ -828,42 +865,91 @@ ORDER BY c.created_at DESC
     // Get party type to determine cash flow direction
     final pRes = await db.rawQuery('SELECT type FROM parties WHERE id = ?', [partyId]);
     final pType = pRes.isNotEmpty ? pRes.first['type'] as String : 'customer';
+    final isCustomer = pType == 'customer';
 
-    // TOTAL BUSINESS (SALE / PURCHASE) — ITEM BASED
-    final totalRes = await db.rawQuery(
+    // 1. Total Sales (Net returns)
+    final saleRes = await db.rawQuery(
       '''
-    SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-    FROM transactions
-    WHERE party_id = ?
-      AND type IN ('sale','purchase')
-      AND is_deleted = 0
-  ''',
+      SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+      FROM transactions
+      WHERE party_id = ?
+        AND type = 'sale'
+        AND is_deleted = 0
+      ''',
       [partyId],
     );
+    final double sales = (saleRes.first['total'] as num).toDouble();
 
-    final double total = (totalRes.first['total'] as num).toDouble();
-
-    // TOTAL CASH (PAID / RECEIVED)
-    final cashRes = await db.rawQuery(
+    // 2. Total Purchases (Net returns)
+    final purRes = await db.rawQuery(
       '''
-    SELECT ROUND(IFNULL(SUM(
-      CASE 
-        WHEN c.type = (CASE WHEN ? = 'customer' THEN 'in' ELSE 'out' END) THEN c.amount 
-        ELSE -c.amount 
-      END
-    ), 0), 4) AS cash
-    FROM cash_entries c
-    JOIN transactions t ON t.id = c.transaction_id
-    WHERE t.party_id = ?
-      AND t.is_deleted = 0
-      AND c.is_deleted = 0
-  ''',
-      [pType, partyId],
+      SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+      FROM transactions
+      WHERE party_id = ?
+        AND type = 'purchase'
+        AND is_deleted = 0
+      ''',
+      [partyId],
     );
+    final double purchases = (purRes.first['total'] as num).toDouble();
 
-    final double cash = (cashRes.first['cash'] as num).toDouble();
+    // 3. Total Cash In
+    final cashInRes = await db.rawQuery(
+      '''
+      SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      WHERE t.party_id = ?
+        AND t.is_deleted = 0
+        AND c.is_deleted = 0
+        AND c.type = 'in'
+      ''',
+      [partyId],
+    );
+    final double cashIn = (cashInRes.first['total'] as num).toDouble();
 
-    return {'total': total, 'cash': cash, 'balance': total - cash};
+    // 4. Total Cash Out
+    final cashOutRes = await db.rawQuery(
+      '''
+      SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      WHERE t.party_id = ?
+        AND t.is_deleted = 0
+        AND c.is_deleted = 0
+        AND c.type = 'out'
+      ''',
+      [partyId],
+    );
+    final double cashOut = (cashOutRes.first['total'] as num).toDouble();
+
+    final double netBalance = sales - purchases - cashIn + cashOut;
+
+    if (isCustomer) {
+      final double totalBusiness = sales;
+      final double settled = cashIn + purchases - cashOut;
+      return {
+        'total': totalBusiness,
+        'cash': settled,
+        'balance': netBalance,
+        'sales': sales,
+        'purchases': purchases,
+        'cash_in': cashIn,
+        'cash_out': cashOut,
+      };
+    } else {
+      final double totalBusiness = purchases;
+      final double settled = cashOut + sales - cashIn;
+      return {
+        'total': totalBusiness,
+        'cash': settled,
+        'balance': -netBalance,
+        'sales': sales,
+        'purchases': purchases,
+        'cash_in': cashIn,
+        'cash_out': cashOut,
+      };
+    }
   }
 
   static Future<List<Map<String, dynamic>>> getPendingBills(int partyId) async {
@@ -899,14 +985,14 @@ ORDER BY t.created_at;
 
     // 1. Total Sale Bills
     final saleRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'sale' AND is_deleted = 0",
+      "SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'sale' AND is_deleted = 0",
       [partyId],
     );
     final sales = (saleRes.first['total'] as num).toDouble();
 
     // 2. Total Purchase Bills
     final purRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0",
+      "SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0",
       [partyId],
     );
     final purchases = (purRes.first['total'] as num).toDouble();

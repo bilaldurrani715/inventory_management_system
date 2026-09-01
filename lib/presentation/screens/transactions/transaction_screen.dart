@@ -5,6 +5,8 @@ import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+
+import 'package:inventory_management_system/core/utils/contact_helper.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
@@ -14,6 +16,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
+import 'package:inventory_management_system/data/daos/investor_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -61,6 +64,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
+  List<Map<String, dynamic>> globalInvestors = [];
   final List<_ItemRow> items = [_ItemRow()];
 
   String? selectedSalesman;
@@ -120,6 +124,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
       enrichedProducts.add({...p, 'display_name': displayName});
     }
     products = enrichedProducts;
+
+    globalInvestors = await InvestorDao.getAll(currentBusinessId);
 
     await _loadParties();
 
@@ -259,6 +265,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         context,
                       )?.enterCustomerSupplierName ??
                       'Enter customer / supplier name'),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.contacts),
+                    tooltip: 'Import from Contacts',
+                    onPressed: () async {
+                      final contact = await ContactHelper.pickContact();
+                      if (contact != null) {
+                        nameCtrl.text = contact['name'] ?? '';
+                        if (contact['phone']?.isNotEmpty ?? false) {
+                          phoneCtrl.text = contact['phone']!;
+                        }
+                      }
+                    },
+                  ),
                 ),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
@@ -524,10 +543,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Future<void> _loadParties() async {
-    parties = await PartyDao.getByType(
-      businessId: currentBusinessId,
-      type: flow == CashFlow.cashIn ? 'customer' : 'supplier',
-    );
+    parties = await PartyDao.getAll(currentBusinessId);
     selectedPartyId = null;
   }
 
@@ -567,10 +583,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Future<void> _saveTransaction() async {
     final charges = <TransactionCharge>[];
     try {
-      if (selectedPartyId == null) {
+      if (selectedPartyId == null && flow == CashFlow.cashIn) {
         _msg(
           (AppLocalizations.of(context)?.selectCustomerOrSupplier ??
-              'Select customer or supplier'),
+              'Select customer'),
         );
         return;
       }
@@ -667,6 +683,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             unitLength: (i.isIronMode || i.isTRMode) ? i.garderLength : 1.0,
             weightPerUnit: (i.isIronMode || i.isTRMode) ? i.garderRate : 1.0,
             batchId: i.batchId,
+            investorId: i.investorId,
           ),
         );
       }
@@ -1071,7 +1088,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               decoration: InputDecoration(
                 labelText: flow == CashFlow.cashIn
                     ? (AppLocalizations.of(context)?.customer ?? 'Customer')
-                    : (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
+                    : (AppLocalizations.of(context)?.supplier ?? 'Supplier (Optional for Self-Manufactured)'),
               ),
               child: Text(
                 selectedPartyId == null
@@ -1187,6 +1204,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   );
                   setState(() {
                     row.suppliers = suppliers;
+                  });
+                } else {
+                  setState(() {
+                    row.investors = globalInvestors;
                   });
                 }
               }
@@ -1506,6 +1527,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
           const SizedBox(height: 8),
 
+          if (flow == CashFlow.cashOut && row.investors.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: DropdownButtonFormField<int>(
+                decoration: InputDecoration(
+                  labelText: 'Funded By (Investor)',
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                value: row.investorId,
+                items: [
+                  DropdownMenuItem<int>(
+                    value: null,
+                    child: Text('Self (Business)'),
+                  ),
+                  ...row.investors.map((i) {
+                    return DropdownMenuItem<int>(
+                      value: i['id'] as int,
+                      child: Text(i['name'] as String),
+                    );
+                  }),
+                ],
+                onChanged: (v) => setState(() => row.investorId = v),
+              ),
+            ),
+
           if (row.productId != null && row.isSubUnitEnabled)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
@@ -1737,9 +1787,11 @@ class _ItemRow {
   // 🔥 NEW
   int? supplierId;
   int? batchId;
+  int? investorId;
 
   List<Map<String, dynamic>> suppliers = [];
   List<Map<String, dynamic>> batches = [];
+  List<Map<String, dynamic>> investors = [];
 
   bool useConversion = false;
   bool isIronMode = false;

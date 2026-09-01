@@ -27,6 +27,7 @@ class CloudSyncService {
     'business_features',
     'users',
     'parties',
+    'investors',
     'products',
     'product_custom_fields',
     'product_custom_values',
@@ -40,6 +41,7 @@ class CloudSyncService {
     'journal_entries',
     'journal_lines',
     'expenses',
+    'investor_transactions',
     'direct_sales',
     'transaction_charges',
     'product_units',
@@ -51,6 +53,8 @@ class CloudSyncService {
   static const Map<String, Map<String, String>> _tableRelations = {
     'users': {'assigned_business_id': 'businesses'},
     'parties': {'business_id': 'businesses'},
+    'investors': {'business_id': 'businesses'},
+    'investor_transactions': {'investor_id': 'investors'},
     'products': {'business_id': 'businesses'},
     'product_custom_fields': {'business_id': 'businesses'},
     'product_custom_values': {
@@ -62,6 +66,7 @@ class CloudSyncService {
       'business_id': 'businesses',
       'product_id': 'products',
       'supplier_id': 'parties',
+      'investor_id': 'investors',
       'source_transaction_id': 'transactions',
     },
     'transactions': {'business_id': 'businesses', 'party_id': 'parties'},

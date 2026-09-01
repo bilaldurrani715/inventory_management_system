@@ -7,10 +7,28 @@ import 'package:inventory_management_system/core/domain/enums/payment_type.dart'
 import 'package:inventory_management_system/services/account_service.dart';
 import 'package:inventory_management_system/services/journal_service.dart';
 import '../data/daos/stock_batch_dao.dart';
+import '../data/daos/investor_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 class TransactionService {
   TransactionService._();
+
+  static Future<void> _recordInvestorProfitLoss(DatabaseExecutor txn, int batchId, double qtySold, double revenue) async {
+    final batch = await txn.query('stock_batches', where: 'id = ?', whereArgs: [batchId]);
+    if (batch.isNotEmpty && batch.first['investor_id'] != null) {
+      final investorId = batch.first['investor_id'] as int;
+      final purchaseRate = (batch.first['purchase_rate'] as num).toDouble();
+      final cost = qtySold * purchaseRate;
+      final profit = revenue - cost;
+      await InvestorDao.addTransaction(
+        db: txn,
+        investorId: investorId,
+        type: profit > 0 ? 'PROFIT' : 'LOSS',
+        amount: profit.abs(),
+        note: 'Profit/Loss from Sale',
+      );
+    }
+  }
 
   static Future<void> _restorePhysicalStock(
     DatabaseExecutor txn,
@@ -180,6 +198,7 @@ class TransactionService {
               quantityBaseUnit: item.baseQty,
               purchaseRate: item.price,
               sourceTransactionId: txId,
+              investorId: item.investorId,
               receivedAt: paymentDate,
             );
 
@@ -242,6 +261,8 @@ class TransactionService {
                   quantityBaseUnit: item.baseQty,
                 );
 
+                await _recordInvestorProfitLoss(txn, batchId, item.baseQty, item.saleQty * item.price);
+
                 final itemCostRate = await _resolveItemCostRate(txn, item.productId, batchId);
                 await TransactionDao.addItem(
                   db: txn,
@@ -287,6 +308,8 @@ class TransactionService {
                       ? remainingSaleQtyToDeduct 
                       : item.saleQty * ratio;
                   remainingSaleQtyToDeduct -= partSaleQty;
+
+                  await _recordInvestorProfitLoss(txn, bId, deductQty, partSaleQty * item.price);
 
                   final itemCostRate = await _resolveItemCostRate(txn, item.productId, bId);
                   await TransactionDao.addItem(
@@ -357,6 +380,9 @@ class TransactionService {
           (grandTotal - paidAmount).toStringAsFixed(4),
         );
         if (remaining.abs() > 0.0001) {
+          if (partyId == null) {
+            throw Exception('Supplier/Customer is required for credit transactions.');
+          }
           // 0.0001 instead of 0 to handle tiny floats
           bool increaseBalance;
           if (flow == CashFlow.cashIn) {
@@ -377,21 +403,25 @@ class TransactionService {
           businessId,
           db: txn,
         );
-        final partyName =
-            (await txn.query(
-                  'parties',
-                  where: 'id = ?',
-                  whereArgs: [partyId],
-                )).first['name']
-                as String;
 
-        final partyAcc = await AccountService.getOrCreatePartyAccount(
-          db: txn,
-          businessId: businessId,
-          partyId: partyId,
-          partyName: partyName,
-          type: flow == CashFlow.cashIn ? 'asset' : 'liability',
-        );
+        int? partyAcc;
+        if (partyId != null) {
+          final partyName =
+              (await txn.query(
+                    'parties',
+                    where: 'id = ?',
+                    whereArgs: [partyId],
+                  )).first['name']
+                  as String;
+
+          partyAcc = await AccountService.getOrCreatePartyAccount(
+            db: txn,
+            businessId: businessId,
+            partyId: partyId,
+            partyName: partyName,
+            type: flow == CashFlow.cashIn ? 'asset' : 'liability',
+          );
+        }
 
         final lines = <JournalLine>[];
         if (flow == CashFlow.cashIn) {
@@ -400,7 +430,7 @@ class TransactionService {
               JournalLine(accountId: accounts['Cash']!, debit: paidAmount),
             );
           }
-          if (remaining > 0) {
+          if (remaining > 0 && partyAcc != null) {
             lines.add(JournalLine(accountId: partyAcc, debit: remaining));
           }
           lines.add(
@@ -415,8 +445,10 @@ class TransactionService {
               JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
             );
           }
-          if (remaining > 0) {
+          if (remaining > 0 && partyAcc != null) {
             lines.add(JournalLine(accountId: partyAcc, credit: remaining));
+          } else if (remaining > 0 && partyAcc == null) {
+            lines.add(JournalLine(accountId: accounts['Capital']!, credit: remaining));
           }
         }
 
@@ -1018,6 +1050,9 @@ class TransactionService {
 
         final newRemaining = _round(newTotal - paidAmount);
         if (newRemaining.abs() > 0.0001) {
+          if (newPartyId == null) {
+            throw Exception('Supplier/Customer is required for credit transactions.');
+          }
           await TransactionDao.updatePartyBalance(
             db: txn,
             partyId: newPartyId,
@@ -1052,20 +1087,22 @@ class TransactionService {
           businessId,
           db: txn,
         );
-        final partyName =
-            (await txn.query(
-                  'parties',
-                  where: 'id = ?',
-                  whereArgs: [newPartyId],
-                )).first['name']
-                as String;
-        final partyAcc = await AccountService.getOrCreatePartyAccount(
-          db: txn,
-          businessId: businessId,
-          partyId: newPartyId,
-          partyName: partyName,
-          type: oldType == 'sale' ? 'asset' : 'liability',
-        );
+
+        int? partyAcc;
+        if (newPartyId != null) {
+          final partyName = (await txn.query(
+                'parties',
+                where: 'id = ?',
+                whereArgs: [newPartyId],
+              )).first['name'] as String;
+          partyAcc = await AccountService.getOrCreatePartyAccount(
+            db: txn,
+            businessId: businessId,
+            partyId: newPartyId,
+            partyName: partyName,
+            type: oldType == 'sale' ? 'asset' : 'liability',
+          );
+        }
 
         final lines = <JournalLine>[];
         if (oldType == 'sale') {
@@ -1075,7 +1112,7 @@ class TransactionService {
               JournalLine(accountId: accounts['Cash']!, debit: paidAmount),
             );
           }
-          if (newRemaining > 0) {
+          if (newRemaining > 0 && partyAcc != null) {
             lines.add(JournalLine(accountId: partyAcc, debit: newRemaining));
           }
 
@@ -1083,7 +1120,7 @@ class TransactionService {
           lines.add(
             JournalLine(accountId: accounts['Sales']!, credit: newTotal),
           );
-          if (newRemaining < 0) {
+          if (newRemaining < 0 && partyAcc != null) {
             lines.add(
               JournalLine(accountId: partyAcc, credit: newRemaining.abs()),
             );
@@ -1093,7 +1130,7 @@ class TransactionService {
           lines.add(
             JournalLine(accountId: accounts['Purchases']!, debit: newTotal),
           );
-          if (newRemaining < 0) {
+          if (newRemaining < 0 && partyAcc != null) {
             lines.add(
               JournalLine(accountId: partyAcc, debit: newRemaining.abs()),
             );
@@ -1105,8 +1142,10 @@ class TransactionService {
               JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
             );
           }
-          if (newRemaining > 0) {
+          if (newRemaining > 0 && partyAcc != null) {
             lines.add(JournalLine(accountId: partyAcc, credit: newRemaining));
+          } else if (newRemaining > 0 && partyAcc == null) {
+            lines.add(JournalLine(accountId: accounts['Capital']!, credit: newRemaining));
           }
         }
 
@@ -1342,6 +1381,7 @@ class TransactionItemInput {
   final double price;
   final double unitLength;
   final double weightPerUnit;
+  final int? investorId;
 
   TransactionItemInput({
     required this.productId,
@@ -1354,6 +1394,7 @@ class TransactionItemInput {
     this.weightPerUnit = 1.0,
     this.supplierId,
     this.batchId,
+    this.investorId,
   });
 
   double get total => saleQty * price;

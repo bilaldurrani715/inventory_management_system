@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/screens/dashboard/dashb
 import 'package:inventory_management_system/presentation/screens/products/products_screen.dart';
 import 'package:inventory_management_system/presentation/screens/PartyLedger/party_list_screen.dart';
 import 'package:inventory_management_system/presentation/screens/PartyLedger/party_ledger_screen.dart';
+import 'package:inventory_management_system/presentation/screens/investors/investors_screen.dart';
 import 'package:inventory_management_system/presentation/screens/Cash Book/cash_book_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/cash_flow_report_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/party_outstanding_report_screen.dart';
@@ -47,6 +48,7 @@ class AppRoutes {
   static const String settings = '/settings';
   static const String transaction = '/transaction';
   static const String expenses = '/expenses';
+  static const String investors = '/investors';
   // REPORT ROUTES
   static const String salesVsPurchaseReport = '/reports/sales-vs-purchase';
   static const String cashFlowReport = '/reports/cash-flow';
@@ -118,6 +120,9 @@ class AppRoutes {
         break;
       case parties:
         page = const PartyListScreen();
+        break;
+      case investors:
+        page = const InvestorsScreen();
         break;
       case cashBook:
         page = const CashBookScreen();

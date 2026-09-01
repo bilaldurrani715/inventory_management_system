@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 28;
+  static const int _dbVersion = 31;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -42,6 +42,7 @@ class DatabaseHelper {
   }
 
   Future<void> _onOpen(Database db) async {
+    await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
     // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing cash_entries and payment_details
     await db.execute('''
       UPDATE payment_details 
@@ -114,7 +115,7 @@ class DatabaseHelper {
       'transactions', 'stock_batches', 'transaction_items', 'stock_transactions',
       'payment_details', 'cash_entries', 'journal_entries', 'journal_lines',
       'expenses', 'direct_sales', 'transaction_charges', 'product_units', 'cash_ledger',
-      'bank_accounts', 'bank_transactions'
+      'bank_accounts', 'bank_transactions', 'investors', 'investor_transactions'
     ];
     for (var table in tables) {
       await db.update(table, {'is_synced': 0});
@@ -198,6 +199,8 @@ class DatabaseHelper {
       'journal_lines',
       'bank_accounts',
       'bank_transactions',
+      'investors',
+      'investor_transactions',
     ];
 
     for (final table in tables) {
@@ -253,6 +256,8 @@ class DatabaseHelper {
       'business_features',
       'product_custom_fields',
       'product_custom_values',
+      'investors',
+      'investor_transactions',
 
     ];
 
@@ -389,6 +394,7 @@ class DatabaseHelper {
         sub_unit TEXT,
         conversion_rate REAL DEFAULT 1.0,
         is_sub_unit_enabled INTEGER DEFAULT 0,
+        is_manufactured INTEGER DEFAULT 0,
         stock REAL NOT NULL DEFAULT 0,
         reserved_qty REAL NOT NULL DEFAULT 0,
         $_syncColumns
@@ -527,7 +533,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         business_id INTEGER,
         product_id INTEGER NOT NULL,
-        supplier_id INTEGER NOT NULL,
+        supplier_id INTEGER,
+        investor_id INTEGER,
         container_no TEXT,
         received_qty REAL NOT NULL,
         remaining_qty REAL NOT NULL,
@@ -1175,6 +1182,71 @@ class DatabaseHelper {
     if (oldVersion < 28) {
       await _addColumnIfMissing(db, 'transactions', 'is_return', 'INTEGER DEFAULT 0');
     }
+
+    if (oldVersion < 29) {
+      await _addColumnIfMissing(db, 'stock_batches', 'investor_id', 'INTEGER');
+      
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS investors (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT UNIQUE,
+          business_id INTEGER,
+          name TEXT NOT NULL,
+          phone TEXT,
+          balance REAL NOT NULL DEFAULT 0.0,
+          created_at TEXT,
+          updated_at TEXT,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS investor_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT UNIQUE,
+          investor_id INTEGER NOT NULL,
+          type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL','PROFIT','LOSS')),
+          amount REAL NOT NULL,
+          transaction_date TEXT NOT NULL,
+          note TEXT,
+          created_at TEXT,
+          updated_at TEXT,
+          is_synced INTEGER DEFAULT 0,
+          is_deleted INTEGER DEFAULT 0
+        )
+      ''');
+    }
+
+    if (oldVersion < 30) {
+      await db.execute('''
+        CREATE TABLE stock_batches_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          business_id INTEGER,
+          product_id INTEGER NOT NULL,
+          supplier_id INTEGER,
+          investor_id INTEGER,
+          container_no TEXT,
+          received_qty REAL NOT NULL,
+          remaining_qty REAL NOT NULL,
+          purchase_rate REAL NOT NULL,
+          source_transaction_id INTEGER,
+          received_at TEXT,
+          created_at TEXT,
+          uuid TEXT UNIQUE, 
+          is_synced INTEGER DEFAULT 0, 
+          updated_at TEXT, 
+          is_deleted INTEGER DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        INSERT INTO stock_batches_new (id, business_id, product_id, supplier_id, investor_id, container_no, received_qty, remaining_qty, purchase_rate, source_transaction_id, received_at, created_at, uuid, is_synced, updated_at, is_deleted)
+        SELECT id, business_id, product_id, supplier_id, investor_id, container_no, received_qty, remaining_qty, purchase_rate, source_transaction_id, received_at, created_at, uuid, is_synced, updated_at, is_deleted
+        FROM stock_batches
+      ''');
+      await db.execute('DROP TABLE stock_batches');
+      await db.execute('ALTER TABLE stock_batches_new RENAME TO stock_batches');
+    }
   }
 
   Future<void> _addColumnIfMissing(
@@ -1215,6 +1287,8 @@ class DatabaseHelper {
       'business_features',
       'product_custom_fields',
       'product_custom_values',
+      'investors',
+      'investor_transactions',
 
     ];
 
