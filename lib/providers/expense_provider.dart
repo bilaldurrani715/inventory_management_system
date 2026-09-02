@@ -11,7 +11,7 @@ class ExpenseProvider extends ChangeNotifier {
   DateTime selectedDate = DateTime.now();
   DateTime? startDate;
   DateTime? endDate;
-  String selectedFilter = 'Today';
+  String selectedFilter = 'This Month';
   
   List<DailyExpense> expenses = [];
   double total = 0;
@@ -23,10 +23,10 @@ class ExpenseProvider extends ChangeNotifier {
 
     final businessId = await UserDao.getActiveBusinessId();
     
-    // For backwards compatibility before filter applied
-    if (startDate == null && endDate == null && selectedFilter == 'Today') {
-       startDate = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
-       endDate = startDate;
+    // Default to current month if not explicitly set
+    if (startDate == null && endDate == null && selectedFilter == 'This Month') {
+       startDate = DateTime(selectedDate.year, selectedDate.month, 1);
+       endDate = selectedDate;
     }
 
     expenses = await dao.fetchByDateRange(startDate, endDate, businessId);
@@ -70,6 +70,9 @@ class ExpenseProvider extends ChangeNotifier {
       endDate = now;
     } else if (filter == 'This Month') {
       startDate = DateTime(now.year, now.month, 1);
+      endDate = now;
+    } else if (filter == 'This Year') {
+      startDate = DateTime(now.year, 1, 1);
       endDate = now;
     } else if (filter == 'All Time') {
       startDate = null;

@@ -51,14 +51,14 @@ class DashboardDao {
 
     // 5. Sales (Flow)
     final salesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?$txDateFilter",
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ? AND LOWER(COALESCE(bill_no, '')) NOT LIKE '%opening%'$txDateFilter",
       [businessId, ...dateArgs],
     );
     final sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
     // 6. Purchases (Flow)
     final purchasesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?$txDateFilter",
+      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ? AND LOWER(COALESCE(bill_no, '')) NOT LIKE '%opening%'$txDateFilter",
       [businessId, ...dateArgs],
     );
     final purchases = (purchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
@@ -685,6 +685,7 @@ class DashboardDao {
       WHERE type = 'sale' 
         AND is_deleted = 0
         AND business_id = ?
+        AND LOWER(COALESCE(bill_no, '')) NOT LIKE '%opening%'
         AND created_at >= ?
       GROUP BY DATE(created_at)
       ORDER BY date ASC

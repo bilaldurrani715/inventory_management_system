@@ -20,6 +20,7 @@ class PartyLedgerScreen extends StatefulWidget {
 }
 
 class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
+  final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
   Map<String, dynamic>? party;
   bool loading = true;
   int? _expandedProductId;
@@ -666,6 +667,190 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         ],
       ),
     );
+  }  void _showLumpSumBreakdownDialog(Map<String, dynamic> r) {
+    final double totalAmount = (r['cash_amount'] as num?)?.toDouble() ?? 0.0;
+    final bool isIn = (r['cash_type']?.toString() ?? '') == 'in';
+    final String paymentType = (r['payment_type']?.toString() ?? 'cash').toUpperCase();
+    final String paymentDate = (r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? '';
+    final List settlementItems = (r['settlement_items'] as List?) ?? [];
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.receipt_long_rounded, color: Colors.blue, size: 24),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Lump Sum Settlement',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Total summary box
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (isIn ? AppColors.success : Theme.of(context).colorScheme.error).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (isIn ? AppColors.success : Theme.of(context).colorScheme.error).withOpacity(0.2),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              isIn ? 'Total Received' : 'Total Paid',
+                              style: const TextStyle(fontSize: 12, color: Colors.black54),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                paymentType,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Rs ${_currency.format(totalAmount)}',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: isIn ? AppColors.success : Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Date: $paymentDate  |  Party: ${party?['name'] ?? ''}',
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+                  Text(
+                    'Bills Paid Against This Payment (${settlementItems.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+
+                  if (settlementItems.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('No individual bill breakdown available.', style: TextStyle(color: Colors.grey)),
+                    )
+                  else
+                    ...settlementItems.map((item) {
+                      final itemMap = item as Map<String, dynamic>;
+                      final billNo = itemMap['bill_no']?.toString() ?? '-';
+                      final paidAmt = (itemMap['paid_amount'] as num?)?.toDouble() ?? 0.0;
+                      final billTotal = (itemMap['bill_total'] as num?)?.toDouble() ?? 0.0;
+                      final billDate = itemMap['bill_date']?.toString().split('T').first ?? '';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      billNo.startsWith('Bill') || billNo.startsWith('Invoice') || billNo.startsWith('Advance') ? billNo : 'Bill #$billNo',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    if (billTotal > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '(Total: Rs ${_currency.format(billTotal)})',
+                                        style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (billDate.isNotEmpty)
+                                  Text(
+                                    'Date: $billDate',
+                                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                  ),
+                              ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text('Paid Amount', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text(
+                                  'Rs ${_currency.format(paidAmt)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: AppColors.success,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _cashTable() {
@@ -687,42 +872,86 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   (r['payment_type']?.toString() ?? 'cash');
               final bool isSettlement =
                   ((r['total'] as num?)?.toDouble() ?? 0) == 0;
+              final bool isLumpSum = r['is_lump_sum'] == true;
 
               return AppCard(
                 margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  title: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(paymentType.toUpperCase()),
-                      Text(
-                        'Rs ${amount.toStringAsFixed(0)}',
-                        style: TextStyle(
-                          color: isIn ? Colors.green : Colors.red,
-                          fontWeight: FontWeight.bold,
+                child: InkWell(
+                  onTap: isLumpSum ? () => _showLumpSumBreakdownDialog(r) : null,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Text(paymentType.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                                if (isLumpSum) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text('Lump Sum', style: TextStyle(fontSize: 11, color: Colors.blue, fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            Text(
+                              'Rs ${_currency.format(amount)}',
+                              style: TextStyle(
+                                color: isIn ? Colors.green : Colors.red,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('${loc?.bill ?? 'Bill'}: ${r['bill_no'] ?? '-'}', style: const TextStyle(fontSize: 13)),
+                            Text(
+                              '${loc?.date ?? 'Date'}: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}',
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                        if (isLumpSum) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.info_outline, size: 14, color: Colors.blue),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Tap to view ${(r['settlement_items'] as List?)?.length ?? 1} settled bills breakdown',
+                                style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (isSettlement && (r['id'] as int? ?? 0) != 0 && _userRole != 'SALESMAN')
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                              onPressed: () async {
+                                final ok = await AppSecretPasswordDialog.confirm(context);
+                                if (!ok) return;
+                                await _deleteSingleCashEntry(r['id'] as int);
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${loc?.bill ?? 'Bill'}: ${r['bill_no'] ?? '-'}'),
-                      Text(
-                        '${loc?.date ?? 'Date'}: ${(r['payment_date'] ?? r['created_at'])?.toString().split('T').first ?? ''}',
-                      ),
-                    ],
-                  ),
-                  trailing: isSettlement && (r['id'] as int? ?? 0) != 0 && _userRole != 'SALESMAN'
-                      ? IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () async {
-                            final ok = await AppSecretPasswordDialog.confirm(context);
-                            if (!ok) return;
-                            await _deleteSingleCashEntry(r['id'] as int);
-                          },
-                        )
-                      : null,
                 ),
               );
             },
@@ -767,9 +996,47 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         (r['payment_type']?.toString() ?? 'cash');
                     final bool isSettlement =
                         ((r['total'] as num?)?.toDouble() ?? 0) == 0;
+                    final bool isLumpSum = r['is_lump_sum'] == true;
+
+                    Widget billWidget;
+                    if (isLumpSum) {
+                      billWidget = InkWell(
+                        onTap: () => _showLumpSumBreakdownDialog(r),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.blue.withOpacity(0.3)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.receipt_long_rounded, size: 14, color: Colors.blue),
+                              const SizedBox(width: 4),
+                              Text(
+                                (r['bill_no'] ?? 'Lump Sum').toString(),
+                                style: const TextStyle(
+                                  color: Colors.blue,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    } else {
+                      billWidget = Text((r['bill_no'] ?? '-').toString());
+                    }
 
                     String detail;
-                    if (paymentType == 'cash') {
+                    if (isLumpSum) {
+                      detail = paymentType == 'cash'
+                          ? 'Lump Sum (${(r['settlement_items'] as List?)?.length ?? 1} Bills)'
+                          : 'Lump Sum (Bank: ${r['bank_name'] ?? '-'})';
+                    } else if (paymentType == 'cash') {
                       detail = 'Cash';
                     } else {
                       final parts = <String>[];
@@ -797,11 +1064,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           ),
                         ),
                         DataCell(Text(paymentType.toUpperCase())),
-                        DataCell(Text((r['bill_no'] ?? '-').toString())),
+                        DataCell(billWidget),
                         DataCell(Text(detail)),
                         DataCell(
                           Text(
-                            'Rs ${amount.toStringAsFixed(0)}',
+                            'Rs ${_currency.format(amount)}',
                             style: TextStyle(
                               color: isIn ? Colors.green : Colors.red,
                               fontWeight: FontWeight.bold,
@@ -809,7 +1076,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           ),
                         ),
                         DataCell(
-                          isSettlement && transactionId != 0 && _userRole != 'SALESMAN'
+                          (isSettlement || isLumpSum) && transactionId != 0 && _userRole != 'SALESMAN'
                               ? IconButton(
                                   icon: const Icon(
                                     Icons.delete,

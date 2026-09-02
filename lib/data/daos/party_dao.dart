@@ -211,14 +211,18 @@ class PartyDao {
     );
 
     // -------------------------
-    // CASH LEDGER (NO ITEM JOIN)
+    // CASH LEDGER (GROUPED LUMP-SUM WITH BREAKDOWN)
     // -------------------------
-    final cash = await db.rawQuery(
+    final cashRaw = await db.rawQuery(
       '''
 SELECT
     c.id,
+    c.voucher_id,
+    c.source,
     t.id AS transaction_id,
     t.bill_no,
+    t.total AS bill_total,
+    t.created_at AS bill_date,
     t.sale_status,
     t.is_return,
     c.type AS cash_type,
@@ -244,6 +248,63 @@ ORDER BY c.created_at DESC
 ''',
       [partyId],
     );
+
+    final List<Map<String, dynamic>> cash = [];
+    final Map<String, Map<String, dynamic>> voucherGroups = {};
+
+    for (final row in cashRaw) {
+      final String? voucherId = row['voucher_id'] as String?;
+      if (voucherId != null && voucherId.isNotEmpty) {
+        final double itemAmt = (row['cash_amount'] as num?)?.toDouble() ?? 0.0;
+        final double itemBillTotal = (row['bill_total'] as num?)?.toDouble() ?? 0.0;
+        final String? itemBillNo = row['bill_no'] as String?;
+        final dynamic itemBillDate = row['bill_date'] ?? row['created_at'];
+        final int? itemTxnId = row['transaction_id'] as int?;
+        final int? itemCashId = row['id'] as int?;
+
+        final billDisplay = itemBillNo ?? (itemBillTotal == 0 ? 'Advance / Excess' : 'Invoice #$itemTxnId');
+
+        if (!voucherGroups.containsKey(voucherId)) {
+          final group = Map<String, dynamic>.from(row);
+          group['is_lump_sum'] = true;
+          group['cash_amount'] = itemAmt;
+          group['settlement_items'] = <Map<String, dynamic>>[
+            {
+              'bill_no': billDisplay,
+              'paid_amount': itemAmt,
+              'bill_total': itemBillTotal,
+              'bill_date': itemBillDate,
+              'transaction_id': itemTxnId,
+              'cash_entry_id': itemCashId,
+            }
+          ];
+          voucherGroups[voucherId] = group;
+          cash.add(group);
+        } else {
+          final group = voucherGroups[voucherId]!;
+          group['cash_amount'] = ((group['cash_amount'] as num?)?.toDouble() ?? 0.0) + itemAmt;
+          (group['settlement_items'] as List<Map<String, dynamic>>).add({
+            'bill_no': billDisplay,
+            'paid_amount': itemAmt,
+            'bill_total': itemBillTotal,
+            'bill_date': itemBillDate,
+            'transaction_id': itemTxnId,
+            'cash_entry_id': itemCashId,
+          });
+        }
+      } else {
+        final single = Map<String, dynamic>.from(row);
+        single['is_lump_sum'] = false;
+        cash.add(single);
+      }
+    }
+
+    for (final group in voucherGroups.values) {
+      final items = group['settlement_items'] as List<Map<String, dynamic>>;
+      group['bills_count'] = items.length;
+      group['bill_no'] = 'Lump Sum (${items.length} ${items.length == 1 ? 'Bill' : 'Bills'})';
+    }
+
     return {'products': products, 'cash': cash};
   }
 
@@ -302,10 +363,62 @@ ORDER BY c.created_at DESC
     if (entryResult.isEmpty) return;
     
     final cashEntry = entryResult.first;
+    final String? voucherId = cashEntry['voucher_id'] as String?;
     final transactionId = cashEntry['transaction_id'] as int?;
     final paymentDetailId = cashEntry['payment_detail_id'] as int?;
 
-    // Soft delete the specific cash entry
+    // If part of a lump sum voucher, delete all associated entries in this voucher
+    if (voucherId != null && voucherId.isNotEmpty) {
+      final partyRes = await db.rawQuery(
+        'SELECT party_id FROM transactions WHERE id = ?',
+        [transactionId],
+      );
+      final int? partyId = partyRes.isNotEmpty ? partyRes.first['party_id'] as int? : null;
+
+      final voucherEntries = await db.query(
+        'cash_entries',
+        where: 'voucher_id = ? AND is_deleted = 0',
+        whereArgs: [voucherId],
+      );
+
+      for (final e in voucherEntries) {
+        final eId = e['id'] as int;
+        final ePdId = e['payment_detail_id'] as int?;
+        final eTxId = e['transaction_id'] as int?;
+
+        await DatabaseHelper.instance.deleteSync(
+          'cash_entries',
+          where: 'id = ?',
+          whereArgs: [eId],
+          executor: db,
+        );
+
+        if (ePdId != null) {
+          await DatabaseHelper.instance.deleteSync(
+            'payment_details',
+            where: 'id = ?',
+            whereArgs: [ePdId],
+            executor: db,
+          );
+        }
+
+        if (eTxId != null) {
+          await DatabaseHelper.instance.deleteSync(
+            'transactions',
+            where: 'id = ? AND (total = 0 OR (type = \'cash\' AND bill_no IS NULL))',
+            whereArgs: [eTxId],
+            executor: db,
+          );
+        }
+      }
+
+      if (partyId != null) {
+        await reconcileBalance(partyId);
+      }
+      return;
+    }
+
+    // Soft delete the specific single cash entry
     await DatabaseHelper.instance.deleteSync(
       'cash_entries',
       where: 'id = ?',
@@ -332,13 +445,21 @@ ORDER BY c.created_at DESC
       );
 
       if (otherCashEntries.isEmpty) {
-        // 🔥 Only settlement transaction (total = 0)
+        // 🔥 Only settlement transaction (total = 0 or advance cash)
         await DatabaseHelper.instance.deleteSync(
           'transactions',
-          where: 'id = ? AND total = 0',
+          where: 'id = ? AND (total = 0 OR (type = \'cash\' AND bill_no IS NULL))',
           whereArgs: [transactionId],
           executor: db,
         );
+      }
+
+      final partyRes = await db.rawQuery(
+        'SELECT party_id FROM transactions WHERE id = ?',
+        [transactionId],
+      );
+      if (partyRes.isNotEmpty && partyRes.first['party_id'] != null) {
+        await reconcileBalance(partyRes.first['party_id'] as int);
       }
     }
   }
@@ -635,6 +756,7 @@ ORDER BY c.created_at DESC
               'transaction_ref': paymentType == 'bank' ? ref : null,
               'payment_date': paymentTime,
               'created_at': now,
+              'source': 'bill',
             }, executor: txn);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -644,6 +766,7 @@ ORDER BY c.created_at DESC
           'type': isCustomer ? 'in' : 'out',
           'amount': amount,
           'created_at': paymentTime,
+          'source': 'bill',
         }, executor: txn);
 
         return;
@@ -654,6 +777,7 @@ ORDER BY c.created_at DESC
       /// ---------------------------------------------------------
 
       double remaining = amount;
+      final String voucherId = 'VOUCH-${DateTime.now().millisecondsSinceEpoch}-$partyId';
 
       final invoices = await txn.rawQuery(
         '''
@@ -697,6 +821,8 @@ ORDER BY c.created_at DESC
               'transaction_ref': paymentType == 'bank' ? ref : null,
               'payment_date': paymentTime,
               'created_at': now,
+              'voucher_id': voucherId,
+              'source': 'lump_sum',
             }, executor: txn);
 
         /// cash entry
@@ -707,7 +833,8 @@ ORDER BY c.created_at DESC
           'type': isCustomer ? 'in' : 'out',
           'amount': payAmount,
           'created_at': paymentTime,
-          'source': 'voucher',
+          'voucher_id': voucherId,
+          'source': 'lump_sum',
         }, executor: txn);
 
         remaining -= payAmount;
@@ -742,6 +869,8 @@ ORDER BY c.created_at DESC
               'transaction_ref': paymentType == 'bank' ? ref : null,
               'payment_date': paymentTime,
               'created_at': now,
+              'voucher_id': voucherId,
+              'source': 'lump_sum',
             }, executor: txn);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -751,10 +880,13 @@ ORDER BY c.created_at DESC
           'type': isCustomer ? 'in' : 'out',
           'amount': remaining,
           'created_at': paymentTime,
-          'source': 'voucher',
+          'voucher_id': voucherId,
+          'source': 'lump_sum',
         }, executor: txn);
       }
     });
+
+    await reconcileBalance(partyId);
   }
 
   /// ------------------------------------
@@ -767,9 +899,9 @@ ORDER BY c.created_at DESC
     final db = await DatabaseHelper.instance.database;
     return db.query(
       'parties',
-      where: 'business_id = ? AND type = ? AND is_deleted = 0',
-      whereArgs: [businessId, type],
-      orderBy: 'name',
+      where: 'business_id = ? AND LOWER(type) = ? AND is_deleted = 0',
+      whereArgs: [businessId, type.toLowerCase()],
+      orderBy: 'name COLLATE NOCASE ASC',
     );
   }
 

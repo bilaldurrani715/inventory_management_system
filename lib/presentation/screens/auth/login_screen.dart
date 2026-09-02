@@ -94,10 +94,17 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } else if (!hasBus) {
       try {
-        final remoteMatches = await Supabase.instance.client
+        var remoteMatches = await Supabase.instance.client
             .from('users')
             .select()
             .eq('uuid', session.user.id);
+        
+        if (remoteMatches.isEmpty && session.user.email != null) {
+          remoteMatches = await Supabase.instance.client
+              .from('users')
+              .select()
+              .ilike('email', session.user.email!);
+        }
         
         mode = remoteMatches.isNotEmpty ? AuthMode.restore : AuthMode.createNew;
         if (mounted) {
@@ -110,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
         AppLogger.e('Failed to check remote business: $e');
         if (mounted) {
           setState(() {
-            error = 'Failed to connect to cloud.';
+            error = 'Failed to connect to cloud: $e';
             loading = false;
           });
         }
@@ -205,6 +212,9 @@ class _LoginScreenState extends State<LoginScreen> {
         if (pass.isEmpty) throw 'Please enter your local PIN';
         final ok = await UserDao.login(pass);
         if (!ok) throw 'Invalid PIN';
+        if (await UserDao.isCurrentUserBlocked()) {
+          throw 'Your account has been blocked by the administrator. Please contact your admin.';
+        }
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       } else if (mode == AuthMode.createNew) {
@@ -249,18 +259,28 @@ class _LoginScreenState extends State<LoginScreen> {
         String? phone;
 
         try {
-          // Check if profile is already linked on the cloud (e.g. Super Admin or pre-linked staff)
-          final remoteMatches = await Supabase.instance.client
+          // Check if profile is already linked on the cloud (by UUID or email)
+          var remoteMatches = await Supabase.instance.client
               .from('users')
               .select()
               .eq('uuid', user.id);
 
+          if (remoteMatches.isEmpty && user.email != null) {
+            remoteMatches = await Supabase.instance.client
+                .from('users')
+                .select()
+                .ilike('email', user.email!);
+          }
+
           if (remoteMatches.isNotEmpty) {
-            // Already linked! Bypass prompt and use the linked phone number
-            phone = remoteMatches.first['phone'] as String?;
+            final remoteUser = remoteMatches.first;
+            if ((remoteUser['is_blocked'] as int? ?? 0) == 1) {
+              await Supabase.instance.client.auth.signOut();
+              throw 'Your account has been blocked by the administrator. Please contact your admin.';
+            }
+            phone = remoteUser['phone'] as String?;
           } else {
-            // Not linked and staff management is disabled.
-            throw 'No backup found in the cloud for this account. Please go back and select "Create New Database".';
+            throw 'No backup found in the cloud for this account. Please contact your administrator.';
           }
         } catch (e) {
           AppLogger.e('Failed to pre-link user UUID on cloud: $e');
@@ -269,67 +289,64 @@ class _LoginScreenState extends State<LoginScreen> {
 
         // Wipe local tables
         await DatabaseHelper.instance.clearLocalDataExceptSettings();
-        // Since RLS is enabled, this will ONLY pull the authenticated user's data!
+        // Pull latest cloud data
         await CloudSyncService().pullChanges(forceFullDownload: true);
 
-        // Auto-link profile matching by phone
+        // Auto-link profile matching by UUID, email, or phone
         final db = await DatabaseHelper.instance.database;
-        if (phone != null && phone.isNotEmpty) {
-          final res = await db.query('users', where: 'phone = ?', whereArgs: [phone], limit: 1);
-          if (res.isNotEmpty) {
-            final matchedUser = res.first;
-            await DatabaseHelper.instance.updateSync(
-              'users',
-              {'uuid': user.id},
-              where: 'id = ?',
-              whereArgs: [matchedUser['id']],
-              executor: db,
-            );
+        var res = await db.query('users', where: 'uuid = ?', whereArgs: [user.id], limit: 1);
+        
+        if (res.isEmpty && user.email != null && user.email!.isNotEmpty) {
+          res = await db.query('users', where: 'LOWER(email) = ?', whereArgs: [user.email!.toLowerCase()], limit: 1);
+        }
+        
+        if (res.isEmpty && phone != null && phone.isNotEmpty) {
+          res = await db.query('users', where: 'phone = ?', whereArgs: [phone], limit: 1);
+        }
 
-            // 🔥 KEY FIX: assigned_business_id is a raw integer from the Super Admin's device
-            // and is meaningless after a fresh restore. Instead, resolve via the stable UUID.
-            final assignedUuid = matchedUser['assigned_business_uuid'] as String?;
-            if (assignedUuid != null && assignedUuid.isNotEmpty) {
-              final bizRes = await db.query(
-                'businesses',
-                columns: ['id'],
-                where: 'uuid = ?',
-                whereArgs: [assignedUuid],
-                limit: 1,
-              );
-              if (bizRes.isNotEmpty) {
-                await UserDao.setActiveBusinessId(bizRes.first['id'] as int);
-              }
-            } else {
-              // Fallback: try to use assigned_business_id directly (same-device restore)
-              final assignedId = matchedUser['assigned_business_id'] as int?;
-              if (assignedId != null) {
-                await UserDao.setActiveBusinessId(assignedId);
-              }
+        if (res.isNotEmpty) {
+          final matchedUser = res.first;
+          if ((matchedUser['is_blocked'] as int? ?? 0) == 1) {
+            await Supabase.instance.client.auth.signOut();
+            throw 'Your account has been blocked by the administrator. Please contact your admin.';
+          }
+
+          await DatabaseHelper.instance.updateSync(
+            'users',
+            {'uuid': user.id},
+            where: 'id = ?',
+            whereArgs: [matchedUser['id']],
+            executor: db,
+          );
+
+          // Update cloud users table with this auth UUID as well
+          if (user.email != null && user.email!.isNotEmpty) {
+            try {
+              await Supabase.instance.client
+                  .from('users')
+                  .update({'uuid': user.id})
+                  .ilike('email', user.email!);
+            } catch (e) {
+              AppLogger.w('Cloud user uuid link note: $e');
             }
           }
-        } else {
-          // Fallback: search profile by uuid
-          final res = await db.query('users', where: 'uuid = ?', whereArgs: [user.id], limit: 1);
-          if (res.isNotEmpty) {
-            final matchedUser = res.first;
-            final assignedUuid = matchedUser['assigned_business_uuid'] as String?;
-            if (assignedUuid != null && assignedUuid.isNotEmpty) {
-              final bizRes = await db.query(
-                'businesses',
-                columns: ['id'],
-                where: 'uuid = ?',
-                whereArgs: [assignedUuid],
-                limit: 1,
-              );
-              if (bizRes.isNotEmpty) {
-                await UserDao.setActiveBusinessId(bizRes.first['id'] as int);
-              }
-            } else {
-              final assignedId = matchedUser['assigned_business_id'] as int?;
-              if (assignedId != null) {
-                await UserDao.setActiveBusinessId(assignedId);
-              }
+
+          final assignedUuid = matchedUser['assigned_business_uuid'] as String?;
+          if (assignedUuid != null && assignedUuid.isNotEmpty) {
+            final bizRes = await db.query(
+              'businesses',
+              columns: ['id'],
+              where: 'uuid = ?',
+              whereArgs: [assignedUuid],
+              limit: 1,
+            );
+            if (bizRes.isNotEmpty) {
+              await UserDao.setActiveBusinessId(bizRes.first['id'] as int);
+            }
+          } else {
+            final assignedId = matchedUser['assigned_business_id'] as int?;
+            if (assignedId != null) {
+              await UserDao.setActiveBusinessId(assignedId);
             }
           }
         }

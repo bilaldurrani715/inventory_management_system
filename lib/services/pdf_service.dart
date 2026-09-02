@@ -1279,11 +1279,15 @@ class PdfService {
     }
 
     for (final pay in payments) {
+      final amt = (pay['total'] ?? pay['cash_amount'] ?? pay['amount'] ?? 0).toString();
+      final billInfo = pay['is_lump_sum'] == true
+          ? "Payment (${pay['bill_no'] ?? 'Lump Sum'})"
+          : (pay['bill_no'] != null && pay['bill_no'] != '-' ? "Payment (Bill #${pay['bill_no']})" : "Payment");
       rows.add([
         (pay['payment_date'] ?? pay['created_at']).toString().split("T").first,
-        "Payment",
+        billInfo,
         "",
-        pay['total'].toString(),
+        amt,
       ]);
     }
 
@@ -1431,8 +1435,32 @@ class PdfService {
     final totalDiscount = discountDetails['amount'] as double;
     final discountLabel = discountDetails['label'] as String;
 
-    // final businessId = invoice['business_id'] ?? await UserDao.getActiveBusinessId();
-    // final business = await BusinessDao.getById(businessId);
+    final double billTotal = (invoice['total'] as num?)?.toDouble() ??
+        items.fold<double>(
+          0.0,
+          (sum, it) =>
+              sum +
+              ((it['quantity'] as num?)?.toDouble() ?? 0.0) *
+                  ((it['price'] as num?)?.toDouble() ?? 0.0),
+        );
+
+    final double receivedAmount =
+        (invoice['received'] as num?)?.toDouble() ??
+        (invoice['paid_amount'] as num?)?.toDouble() ??
+        (invoice['cash_received'] as num?)?.toDouble() ??
+        (invoice['paid'] as num?)?.toDouble() ??
+        0.0;
+
+    final double prevBalance =
+        (invoice['previous_balance'] as num?)?.toDouble() ??
+        (party['balance'] as num?)?.toDouble() ??
+        0.0;
+
+    final double finalRemaining =
+        InvoiceTemplateConfig.showPreviousBalanceInInvoice
+            ? (prevBalance + (billTotal - receivedAmount))
+            : (billTotal - receivedAmount);
+
     final businessName = 'Najid Fancy Showroom ';
     // business?['name'] ??
     pw.Font? _fallback;
@@ -1721,53 +1749,70 @@ class PdfService {
                     ),
                   ],
                 ),
-                // Empty Rows
-                for (var item in items)
+                // Items Rows
+                for (var i = 0; i < items.length; i++)
                   pw.TableRow(
                     children: [
+                      // Sr #
                       pw.Padding(
                         padding: const pw.EdgeInsets.symmetric(
                           vertical: 8,
                           horizontal: 6,
                         ),
                         child: pw.Text(
-                          item['quantity'].toString(),
+                          (i + 1).toString(),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
+                      // Qty
                       pw.Padding(
                         padding: const pw.EdgeInsets.symmetric(
                           vertical: 8,
                           horizontal: 6,
                         ),
                         child: pw.Text(
-                          item['product_name'].toString(),
+                          items[i]['quantity'].toString(),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
+                      // Description
                       pw.Padding(
                         padding: const pw.EdgeInsets.symmetric(
                           vertical: 8,
                           horizontal: 6,
                         ),
                         child: pw.Text(
-                          item['price'].toString(),
+                          items[i]['product_name'].toString(),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
+                      // Rate
                       pw.Padding(
                         padding: const pw.EdgeInsets.symmetric(
                           vertical: 8,
                           horizontal: 6,
                         ),
                         child: pw.Text(
-                          ((item['quantity'] as num) * (item['price'] as num))
+                          items[i]['price'].toString(),
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                      // Total
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 6,
+                        ),
+                        child: pw.Text(
+                          ((items[i]['quantity'] as num) *
+                                  (items[i]['price'] as num))
                               .toStringAsFixed(2),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
                     ],
                   ),
+                // Empty Spacer Rows
                 for (var i = 0; i < (13 - items.length).clamp(0, 13); i++)
                   pw.TableRow(
                     children: [
@@ -1775,13 +1820,15 @@ class PdfService {
                       pw.Container(height: 25),
                       pw.Container(height: 25),
                       pw.Container(height: 25),
+                      pw.Container(height: 25),
                     ],
                   ),
                 // Total Section
-                if (invoice.containsKey('previous_balance') &&
-                    InvoiceTemplateConfig.showPreviousBalanceInInvoice)
+                // 1. Previous Balance (if enabled)
+                if (InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.TableRow(
                     children: [
+                      pw.Container(),
                       pw.Container(),
                       pw.Container(),
                       pw.Container(
@@ -1801,15 +1848,19 @@ class PdfService {
                           horizontal: 8,
                         ),
                         child: pw.Text(
-                          "${invoice['previous_balance']}",
+                          prevBalance.toStringAsFixed(2),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
                     ],
                   ),
-                if (InvoiceTemplateConfig.showProductDiscount)
+
+                // 2. Product Discount (if applicable)
+                if (InvoiceTemplateConfig.showProductDiscount &&
+                    totalDiscount > 0)
                   pw.TableRow(
                     children: [
+                      pw.Container(),
                       pw.Container(),
                       pw.Container(),
                       pw.Container(
@@ -1835,38 +1886,44 @@ class PdfService {
                       ),
                     ],
                   ),
-                if (InvoiceTemplateConfig.showProductDiscount)
-                  pw.TableRow(
-                    children: [
-                      pw.Container(),
-                      pw.Container(),
-                      pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
-                          vertical: 5,
-                          horizontal: 8,
-                        ),
-                        child: pw.Text(
-                          invoice.containsKey('previous_balance')
-                              ? "Current Bill:"
-                              : "Total:",
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                        ),
-                      ),
-                      pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
-                          vertical: 5,
-                          horizontal: 8,
-                        ),
-                        child: pw.Text(
-                          "${invoice['total']}",
-                          textAlign: pw.TextAlign.center,
-                        ),
-                      ),
-                    ],
-                  ),
+
+                // 3. Current Bill Total (Always Shown)
                 pw.TableRow(
                   children: [
+                    pw.Container(),
+                    pw.Container(),
+                    pw.Container(),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 8,
+                      ),
+                      child: pw.Text(
+                        InvoiceTemplateConfig.showPreviousBalanceInInvoice
+                            ? "Current Bill:"
+                            : "Total:",
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 8,
+                      ),
+                      child: pw.Text(
+                        billTotal.toStringAsFixed(2),
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // 4. Received Amount
+                pw.TableRow(
+                  children: [
+                    pw.Container(),
                     pw.Container(),
                     pw.Container(),
                     pw.Container(
@@ -1886,14 +1943,17 @@ class PdfService {
                         horizontal: 8,
                       ),
                       child: pw.Text(
-                        "${invoice['received'] ?? invoice['total']}",
+                        receivedAmount.toStringAsFixed(2),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
                   ],
                 ),
+
+                // 5. Total Balance / Remaining
                 pw.TableRow(
                   children: [
+                    pw.Container(),
                     pw.Container(),
                     pw.Container(),
                     pw.Container(
@@ -1902,7 +1962,7 @@ class PdfService {
                         horizontal: 8,
                       ),
                       child: pw.Text(
-                        invoice.containsKey('current_balance')
+                        InvoiceTemplateConfig.showPreviousBalanceInInvoice
                             ? "Total Balance:"
                             : "Remaining:",
                         textAlign: pw.TextAlign.right,
@@ -1915,8 +1975,9 @@ class PdfService {
                         horizontal: 8,
                       ),
                       child: pw.Text(
-                        "${invoice['current_balance'] ?? invoice['balance'] ?? '0.00'}",
+                        finalRemaining.toStringAsFixed(2),
                         textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                   ],

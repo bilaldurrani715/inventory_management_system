@@ -210,6 +210,192 @@ class _CashBookScreenState extends State<CashBookScreen> {
     );
   }
 
+  void _showLumpSumBreakdown(BuildContext context, Map<String, dynamic> e) {
+    final double totalAmount = (e['amount'] as num?)?.toDouble() ?? 0.0;
+    final bool isIn = e['type'] == 'in';
+    final String paymentType = (e['payment_type']?.toString() ?? 'cash').toUpperCase();
+    final String paymentDate = e['created_at']?.toString().split('T').first ?? '';
+    final List settlementItems = (e['settlement_items'] as List?) ?? [];
+    final String partyName = e['party_name']?.toString() ?? '';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.receipt_long_rounded, color: Colors.blue, size: 24),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Lump Sum Settlement',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (isIn ? AppColors.success : Theme.of(context).colorScheme.error).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (isIn ? AppColors.success : Theme.of(context).colorScheme.error).withOpacity(0.2),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              isIn ? 'Total Received' : 'Total Paid',
+                              style: const TextStyle(fontSize: 12, color: Colors.black54),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                paymentType,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Rs ${_currency.format(totalAmount)}',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: isIn ? AppColors.success : Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Date: $paymentDate${partyName.isNotEmpty ? '  |  Party: $partyName' : ''}',
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+                  Text(
+                    'Bills Paid Against This Payment (${settlementItems.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+
+                  if (settlementItems.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('No individual bill breakdown available.', style: TextStyle(color: Colors.grey)),
+                    )
+                  else
+                    ...settlementItems.map((item) {
+                      final itemMap = item as Map<String, dynamic>;
+                      final billNo = itemMap['bill_no']?.toString() ?? '-';
+                      final paidAmt = (itemMap['paid_amount'] as num?)?.toDouble() ?? 0.0;
+                      final billTotal = (itemMap['bill_total'] as num?)?.toDouble() ?? 0.0;
+                      final billDate = itemMap['bill_date']?.toString().split('T').first ?? '';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      billNo.startsWith('Bill') || billNo.startsWith('Invoice') || billNo.startsWith('Advance') ? billNo : 'Bill #$billNo',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    if (billTotal > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '(Total: Rs ${_currency.format(billTotal)})',
+                                        style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (billDate.isNotEmpty)
+                                  Text(
+                                    'Date: $billDate',
+                                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                  ),
+                              ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text('Paid Amount', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text(
+                                  'Rs ${_currency.format(paidAmt)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: AppColors.success,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _table() {
     final scheme = Theme.of(context).colorScheme;
     if (entries.isEmpty) {
@@ -226,22 +412,60 @@ class _CashBookScreenState extends State<CashBookScreen> {
           itemBuilder: (_, i) {
             final e = entries[i];
             final isIn = e['type'] == 'in';
+            final bool isLumpSum = e['is_lump_sum'] == true;
+
+            String subtitleText;
+            if (isLumpSum) {
+              final party = e['party_name'] ?? '';
+              final count = (e['settlement_items'] as List?)?.length ?? 1;
+              subtitleText = 'Lump Sum Payment ${party.isNotEmpty ? '($party)' : ''} • $count Bills';
+            } else {
+              subtitleText = e['transaction_type'] ?? (AppLocalizations.of(context)?.cashWord ?? 'Cash');
+            }
 
             return ListTile(
+              onTap: isLumpSum ? () => _showLumpSumBreakdown(context, e) : null,
               leading: Icon(
                 isIn ? Icons.call_received : Icons.call_made,
                 color: isIn ? AppColors.success : scheme.error,
               ),
-              title: Text(
-                'Rs ${_currency.format(e['amount'])}',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              title: Row(
+                children: [
+                  Text(
+                    'Rs ${_currency.format(e['amount'])}',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  if (isLumpSum) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'Lump Sum',
+                        style: TextStyle(fontSize: 10, color: Colors.blue, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              subtitle: Text(e['transaction_type'] ?? (AppLocalizations.of(context)?.cashWord ?? 'Cash')),
-              trailing: Text(
-                e['created_at'].toString().split('T').first,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              subtitle: Text(subtitleText),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    e['created_at'].toString().split('T').first,
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
+                  if (isLumpSum) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+                  ],
+                ],
               ),
             );
           },

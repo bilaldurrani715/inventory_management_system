@@ -42,6 +42,8 @@ class _SidebarState extends State<Sidebar> {
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       syncService.checkStatus();
     });
+    // Auto-reload businesses when sync finishes
+    syncService.syncFinishedTrigger.addListener(_loadBusinesses);
     // Initial check
     syncService.checkStatus();
     _loadBusinesses();
@@ -127,6 +129,7 @@ class _SidebarState extends State<Sidebar> {
   void dispose() {
     _menuScrollCtrl.dispose();
     _syncTimer?.cancel();
+    syncService.syncFinishedTrigger.removeListener(_loadBusinesses);
     super.dispose();
   }
 
@@ -261,12 +264,13 @@ class _SidebarState extends State<Sidebar> {
                       title: loc?.parties ?? 'Parties',
                       route: AppRoutes.parties,
                     ),
-                    _navItem(
-                      context,
-                      icon: Icons.monetization_on,
-                      title: 'Investors',
-                      route: AppRoutes.investors,
-                    ),
+                    if (InvoiceTemplateConfig.showInvestors)
+                      _navItem(
+                        context,
+                        icon: Icons.monetization_on,
+                        title: 'Investors',
+                        route: AppRoutes.investors,
+                      ),
                     _navItem(
                       context,
                       icon: Icons.add_circle,
@@ -336,7 +340,7 @@ class _SidebarState extends State<Sidebar> {
                       title: loc?.reports ?? 'Reports',
                       route: AppRoutes.reports,
                     ),
-                    if (SupabaseConfig.enableStaffManagement && UserDao.enableRoleBasedAccess && (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN'))
+                    if (UserDao.enableRoleBasedAccess && (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN'))
                       _navItem(
                         context,
                         icon: Icons.people_outline,

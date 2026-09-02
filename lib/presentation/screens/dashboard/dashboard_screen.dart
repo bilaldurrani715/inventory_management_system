@@ -56,9 +56,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double netProfit = 0;
   double grossProfit = 0;
 
-  String _selectedFilter = 'All Time';
+  String _selectedFilter = 'This Month';
   DateTime? _startDate;
   DateTime? _endDate;
+
+  double periodSales = 0;
+  double periodPurchases = 0;
+  double periodExpenses = 0;
 
   double todaysSales = 0;
   double todaysPurchases = 0;
@@ -75,6 +79,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _startDate = DateTime(now.year, now.month, 1);
+    _endDate = now;
     _loadDashboard();
 
     // 🔥 Listen for sync completion to refresh dashboard data
@@ -88,45 +95,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _applyFilter(String filter) async {
-    setState(() {
-      _selectedFilter = filter;
-      final now = DateTime.now();
-      if (filter == 'Today') {
-        _startDate = DateTime(now.year, now.month, now.day);
-        _endDate = _startDate;
-      } else if (filter == 'This Week') {
-        _startDate = now.subtract(Duration(days: now.weekday - 1));
-        _endDate = now;
-      } else if (filter == 'This Month') {
-        _startDate = DateTime(now.year, now.month, 1);
-        _endDate = now;
-      } else if (filter == 'All Time') {
-        _startDate = null;
-        _endDate = null;
-      }
-      loading = true;
-    });
-
-    if (filter == 'Custom') {
+    final now = DateTime.now();
+    if (filter == 'Today') {
+      _startDate = DateTime(now.year, now.month, now.day);
+      _endDate = _startDate;
+    } else if (filter == 'This Week') {
+      _startDate = now.subtract(Duration(days: now.weekday - 1));
+      _endDate = now;
+    } else if (filter == 'This Month') {
+      _startDate = DateTime(now.year, now.month, 1);
+      _endDate = now;
+    } else if (filter == 'This Year') {
+      _startDate = DateTime(now.year, 1, 1);
+      _endDate = now;
+    } else if (filter == 'All Time') {
+      _startDate = null;
+      _endDate = null;
+    } else if (filter == 'Custom') {
       final picked = await showDateRangePicker(
         context: context,
         firstDate: DateTime(2020),
         lastDate: DateTime.now(),
+        initialDateRange: _startDate != null && _endDate != null
+            ? DateTimeRange(start: _startDate!, end: _endDate!)
+            : DateTimeRange(start: DateTime(now.year, now.month, 1), end: now),
       );
       if (picked != null) {
-        setState(() {
-          _startDate = picked.start;
-          _endDate = picked.end;
-        });
+        _startDate = picked.start;
+        _endDate = picked.end;
       } else {
-        // Cancelled custom date picker, revert to All Time
-        setState(() {
-          _selectedFilter = 'All Time';
-          _startDate = null;
-          _endDate = null;
-        });
+        return;
       }
     }
+
+    setState(() {
+      _selectedFilter = filter;
+      loading = true;
+    });
 
     await _loadDashboard();
   }
@@ -161,13 +166,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       startDate: _startDate,
       endDate: _endDate,
     );
-    double totalSales = (stats['sales'] as num?)?.toDouble() ?? 0.0;
-    double totalPurch = (stats['purchases'] as num?)?.toDouble() ?? 0.0;
-    double totalExp = (stats['expenses'] as num?)?.toDouble() ?? 0.0;
+    periodSales = (stats['sales'] as num?)?.toDouble() ?? 0.0;
+    periodPurchases = (stats['purchases'] as num?)?.toDouble() ?? 0.0;
+    periodExpenses = (stats['expenses'] as num?)?.toDouble() ?? 0.0;
 
     double cogs = (stats['cogs'] as num?)?.toDouble() ?? 0.0;
-    grossProfit = totalSales - cogs;
-    netProfit = grossProfit - totalExp;
+    grossProfit = periodSales - cogs;
+    netProfit = grossProfit - periodExpenses;
 
     if (mounted) setState(() => loading = false);
   }
@@ -273,9 +278,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         // ),
                         const SizedBox(height: 24),
 
-                        _DailyStats(
-                          sales: todaysSales,
-                          purchases: todaysPurchases,
+                        _PeriodSummaryCards(
+                          periodLabel: _selectedFilter == 'This Month' ? (loc?.thisMonth ?? 'This Month') :
+                                       _selectedFilter == 'Today' ? (loc?.today ?? 'Today') :
+                                       _selectedFilter == 'This Week' ? (loc?.thisWeek ?? 'This Week') :
+                                       _selectedFilter == 'This Year' ? 'This Year' :
+                                       _selectedFilter == 'All Time' ? (loc?.allTime ?? 'All Time') :
+                                       (loc?.custom ?? 'Custom'),
+                          sales: periodSales,
+                          purchases: periodPurchases,
+                          expenses: periodExpenses,
                           isMobile: width < 600,
                         ),
 
@@ -427,23 +439,32 @@ class _Header extends StatelessWidget {
               },
               items:
                   <String>[
-                    'All Time',
+                    'This Month',
                     'Today',
                     'This Week',
-                    'This Month',
+                    'This Year',
+                    'All Time',
                     'Custom',
                   ].map<DropdownMenuItem<String>>((String value) {
+                    String label;
+                    if (value == 'This Month') {
+                      label = loc?.thisMonth ?? 'This Month';
+                    } else if (value == 'Today') {
+                      label = loc?.today ?? 'Today';
+                    } else if (value == 'This Week') {
+                      label = loc?.thisWeek ?? 'This Week';
+                    } else if (value == 'This Year') {
+                      label = 'This Year';
+                    } else if (value == 'All Time') {
+                      label = loc?.allTime ?? 'All Time';
+                    } else {
+                      label = loc?.custom ?? 'Custom';
+                    }
                     return DropdownMenuItem<String>(
                       value: value,
                       child: Padding(
                         padding: const EdgeInsets.only(right: 8.0),
-                        child: Text(
-                          value == 'All Time' ? (loc?.allTime ?? value) :
-                          value == 'Today' ? (loc?.today ?? value) :
-                          value == 'This Week' ? (loc?.thisWeek ?? value) :
-                          value == 'This Month' ? (loc?.thisMonth ?? value) :
-                          (loc?.custom ?? value)
-                        ),
+                        child: Text(label),
                       ),
                     );
                   }).toList(),
@@ -728,41 +749,60 @@ class _StatsGridState extends State<_StatsGrid> {
   }
 }
 
-/* ========================= DAILY STATS ========================= */
+/* ========================= PERIOD SUMMARY CARDS ========================= */
 
-class _DailyStats extends StatelessWidget {
+class _PeriodSummaryCards extends StatelessWidget {
+  final String periodLabel;
   final double sales;
   final double purchases;
+  final double expenses;
   final bool isMobile;
 
-  const _DailyStats({
+  const _PeriodSummaryCards({
+    required this.periodLabel,
     required this.sales,
     required this.purchases,
+    required this.expenses,
     required this.isMobile,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final salesTitle = '$periodLabel ${loc?.sales ?? 'Sales'}';
+    final purchasesTitle = '$periodLabel ${loc?.purchases ?? 'Purchases'}';
+    final expensesTitle = '$periodLabel ${loc?.expenses ?? 'Expenses'}';
+
     if (isMobile) {
-      return Row(
+      return Column(
         children: [
-          Expanded(
-            child: _miniCard(
-              context,
-              loc?.todaySales ?? 'Today Sales',
-              sales,
-              AppColors.success,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: _miniCard(
+                  context,
+                  salesTitle,
+                  sales,
+                  AppColors.success,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _miniCard(
+                  context,
+                  purchasesTitle,
+                  purchases,
+                  Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _miniCard(
-              context,
-              loc?.todayPurchases ?? 'Today Purchases',
-              purchases,
-              Theme.of(context).colorScheme.error,
-            ),
+          const SizedBox(height: 12),
+          _miniCard(
+            context,
+            expensesTitle,
+            expenses,
+            Colors.deepOrange,
           ),
         ],
       );
@@ -773,7 +813,7 @@ class _DailyStats extends StatelessWidget {
         Expanded(
           child: _miniCard(
             context,
-            loc?.todaySales ?? 'Today Sales',
+            salesTitle,
             sales,
             AppColors.success,
           ),
@@ -782,9 +822,18 @@ class _DailyStats extends StatelessWidget {
         Expanded(
           child: _miniCard(
             context,
-            loc?.todayPurchases ?? 'Today Purchases',
+            purchasesTitle,
             purchases,
             Theme.of(context).colorScheme.error,
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _miniCard(
+            context,
+            expensesTitle,
+            expenses,
+            Colors.deepOrange,
           ),
         ),
       ],
@@ -806,6 +855,8 @@ class _DailyStats extends StatelessWidget {
         children: [
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: textTheme.bodyMedium?.copyWith(color: AppColors.textLight),
           ),
           const SizedBox(height: 6),

@@ -3,6 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
@@ -22,11 +24,25 @@ class UserDao {
   }
 
   static Future<int> getActiveBusinessId() async {
-    final str = await _storage.read(key: _activeBusinessKey);
-    if (str != null) return int.parse(str);
-
-    // Fallback if not set
     final db = await DatabaseHelper.instance.database;
+    final str = await _storage.read(key: _activeBusinessKey);
+    if (str != null) {
+      final savedId = int.tryParse(str);
+      if (savedId != null) {
+        final exists = await db.query(
+          'businesses',
+          columns: ['id'],
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [savedId],
+          limit: 1,
+        );
+        if (exists.isNotEmpty) {
+          return savedId;
+        }
+      }
+    }
+
+    // Fallback if not set or if stored ID no longer exists
     final res = await db.query('businesses', where: 'is_deleted = 0', limit: 1);
     if (res.isNotEmpty) {
       final id = res.first['id'] as int;
@@ -223,7 +239,8 @@ class UserDao {
   }
 
   // 💡 TOGGLE THIS BOOLEAN TO ENABLE/DISABLE ROLE-BASED ACCESS
-  static const bool enableRoleBasedAccess = false;
+  static bool get enableRoleBasedAccess => InvoiceTemplateConfig.enableRoleBasedAccess;
+  static set enableRoleBasedAccess(bool val) => InvoiceTemplateConfig.enableRoleBasedAccess = val;
 
   static Future<String> getUserRole() async {
     if (!enableRoleBasedAccess) {
@@ -258,6 +275,69 @@ class UserDao {
   static Future<bool> isSalesman() async {
     final role = await getUserRole();
     return role == 'SALESMAN';
+  }
+
+  static Future<bool> isCurrentUserBlocked() async {
+    final user = await getActiveUserRow();
+    if (user != null) {
+      return (user['is_blocked'] as int? ?? 0) == 1;
+    }
+    return false;
+  }
+
+  static Future<void> toggleBlockUser(int userId, bool isBlocked) async {
+    final db = await DatabaseHelper.instance.database;
+    await DatabaseHelper.instance.updateSync(
+      'users',
+      {'is_blocked': isBlocked ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [userId],
+      executor: db,
+    );
+  }
+
+  static Future<String> createStaffAuthUser({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+    required String role,
+  }) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'admin_create_staff_user',
+        params: {
+          'p_email': email,
+          'p_password': password,
+          'p_name': name,
+          'p_phone': phone,
+          'p_role': role,
+        },
+      );
+      if (res != null && res.toString().isNotEmpty) {
+        return res.toString();
+      }
+    } catch (e) {
+      AppLogger.e('Failed to create staff auth user via RPC: $e');
+      rethrow;
+    }
+    return const Uuid().v4();
+  }
+
+  static Future<bool> updateStaffPassword(String userUuid, String newPassword) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'admin_update_user_password',
+        params: {
+          'target_user_uuid': userUuid,
+          'new_password': newPassword,
+        },
+      );
+      return res == true;
+    } catch (e) {
+      AppLogger.e('Failed to update staff password via RPC: $e');
+      rethrow;
+    }
   }
 
   static Future<void> logout() async {

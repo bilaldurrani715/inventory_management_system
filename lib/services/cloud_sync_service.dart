@@ -153,9 +153,8 @@ class CloudSyncService {
         final data = Map<String, dynamic>.from(row);
 
         final bool isAppSettings = table == 'app_settings';
-        if (!isAppSettings) {
-          data.remove('id');
-        } else {
+        data.remove('id');
+        if (isAppSettings) {
           data['user_id'] = _supabase.auth.currentUser?.id;
         }
 
@@ -196,7 +195,7 @@ class CloudSyncService {
             }
           }
 
-          final conflictTarget = isAppSettings ? 'id' : 'uuid';
+          const conflictTarget = 'uuid';
           try {
             await _supabase
                 .from(table)
@@ -305,17 +304,17 @@ class CloudSyncService {
         }
 
         for (final remoteRow in remoteData) {
-          final uuid = remoteRow['uuid'];
-          final id = remoteRow['id'];
+          final uuid = remoteRow['uuid'] as String?;
           final isAppSettings = table == 'app_settings';
 
+          if (uuid == null && !isAppSettings) continue;
+
           try {
-            // For app_settings, we must match by ID (primary key) because it's a singleton
+            // For app_settings, we must match local row id = 1 because it's a singleton
             final local = isAppSettings
                 ? await db.query(
                     table,
-                    where: 'id = ?',
-                    whereArgs: [id],
+                    where: 'id = 1',
                     limit: 1,
                   )
                 : await db.query(
@@ -435,11 +434,13 @@ class CloudSyncService {
                   data['is_deleted'] ??= 0;
 
                   if (isAppSettings) {
+                    if (uuid != null) {
+                      await db.delete('app_settings', where: 'id != 1 AND uuid = ?', whereArgs: [uuid]);
+                    }
                     await db.update(
                       table,
                       data,
-                      where: 'id = ?',
-                      whereArgs: [id],
+                      where: 'id = 1',
                     );
                   } else {
                     await db.update(
@@ -491,6 +492,13 @@ class CloudSyncService {
     Function(String status, double percentage, int syncedCount)? onProgress,
   }) async {
     if (state.value == SyncState.syncing) return;
+
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      AppLogger.i('Cloud sync skipped: No active cloud login session.');
+      state.value = SyncState.idle;
+      return;
+    }
 
     state.value = SyncState.syncing;
     progress.value = 0.0;

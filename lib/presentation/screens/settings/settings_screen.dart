@@ -38,6 +38,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showPreviousBalanceInInvoice = InvoiceTemplateConfig.showPreviousBalanceInInvoice;
   bool _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
   bool _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
+  bool _showInvestors = InvoiceTemplateConfig.showInvestors;
+  bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
   @override
   void initState() {
@@ -70,6 +72,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     if (_businessId != null) {
+      await InvoiceTemplateConfig.initialize(_businessId!);
+      _showProductUnit = InvoiceTemplateConfig.showProductUnit;
+      _showProductDiscount = InvoiceTemplateConfig.showProductDiscount;
+      _showPreviousBalanceInInvoice = InvoiceTemplateConfig.showPreviousBalanceInInvoice;
+      _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
+      _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
+      _showInvestors = InvoiceTemplateConfig.showInvestors;
+      _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
+
       final features = await BusinessSettingsDao.getFeatures(_businessId!);
       final salesModeFeature = features.firstWhere(
         (f) => f['feature_name'] == 'simple_sales_mode',
@@ -108,6 +119,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'require_password_for_profit') {
         InvoiceTemplateConfig.requirePasswordForProfit = val;
         _requirePasswordForProfit = val;
+      } else if (name == 'show_investors') {
+        InvoiceTemplateConfig.showInvestors = val;
+        _showInvestors = val;
+      } else if (name == 'enable_role_based_access') {
+        InvoiceTemplateConfig.enableRoleBasedAccess = val;
+        _enableRoleBasedAccess = val;
       }
     });
   }
@@ -447,6 +464,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Require a secret password to view/reveal Profit on the Dashboard (shows **** by default).'),
           value: _requirePasswordForProfit,
           onChanged: (val) => _toggleFeature('require_password_for_profit', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Investors Module in App?'),
+          subtitle: const Text('Enable or disable Investors screen and investment tracking.'),
+          value: _showInvestors,
+          onChanged: (val) => _toggleFeature('show_investors', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Enable Role-Based Access & Staff Management?'),
+          subtitle: const Text('Enable role restrictions (e.g., restrict salesman from deleting entries) and show Staff Management.'),
+          value: _enableRoleBasedAccess,
+          onChanged: (val) => _toggleFeature('enable_role_based_access', val),
           activeColor: const Color(0xFF1152D4),
         ),
       ],

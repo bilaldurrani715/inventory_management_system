@@ -360,7 +360,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 return;
               }
 
-              await PartyDao.insertParty(
+              final newPartyId = await PartyDao.insertParty(
                 businessId: currentBusinessId,
                 name: name,
                 phone: phoneCtrl.text.trim().isEmpty
@@ -374,7 +374,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
               );
 
               await _loadParties();
-              setState(() {});
+              setState(() {
+                selectedPartyId = newPartyId;
+              });
 
               if (mounted) Navigator.pop(context);
             },
@@ -543,8 +545,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Future<void> _loadParties() async {
-    parties = await PartyDao.getAll(currentBusinessId);
-    selectedPartyId = null;
+    final type = flow == CashFlow.cashIn ? 'customer' : 'supplier';
+    parties = await PartyDao.getByType(
+      businessId: currentBusinessId,
+      type: type,
+    );
+    if (selectedPartyId != null && !parties.any((p) => p['id'] == selectedPartyId)) {
+      selectedPartyId = null;
+    }
   }
 
   /* ========================= ITEMS ========================= */
@@ -1527,7 +1535,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
           const SizedBox(height: 8),
 
-          if (flow == CashFlow.cashOut && row.investors.isNotEmpty)
+          if (InvoiceTemplateConfig.showInvestors && flow == CashFlow.cashOut && row.investors.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: DropdownButtonFormField<int>(

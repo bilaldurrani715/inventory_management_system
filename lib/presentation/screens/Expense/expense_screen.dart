@@ -273,12 +273,12 @@ class _Header extends StatelessWidget {
                     }
                   }
                 },
-                items: <String>['All Time', 'Today', 'This Week', 'This Month', 'Custom']
+                items: <String>['This Month', 'Today', 'This Week', 'This Year', 'All Time', 'Custom']
                     .map<DropdownMenuItem<String>>((String value) {
                   String localizedText = value;
                   switch (value) {
-                    case 'All Time':
-                      localizedText = AppLocalizations.of(context)?.allTime ?? 'All Time';
+                    case 'This Month':
+                      localizedText = AppLocalizations.of(context)?.thisMonth ?? 'This Month';
                       break;
                     case 'Today':
                       localizedText = AppLocalizations.of(context)?.today ?? 'Today';
@@ -286,8 +286,11 @@ class _Header extends StatelessWidget {
                     case 'This Week':
                       localizedText = AppLocalizations.of(context)?.thisWeek ?? 'This Week';
                       break;
-                    case 'This Month':
-                      localizedText = AppLocalizations.of(context)?.thisMonth ?? 'This Month';
+                    case 'This Year':
+                      localizedText = 'This Year';
+                      break;
+                    case 'All Time':
+                      localizedText = AppLocalizations.of(context)?.allTime ?? 'All Time';
                       break;
                     case 'Custom':
                       localizedText = AppLocalizations.of(context)?.custom ?? 'Custom';

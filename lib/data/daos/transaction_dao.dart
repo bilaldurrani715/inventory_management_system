@@ -178,14 +178,15 @@ class TransactionDao {
       AND t.is_deleted = 0
   ''',
       [partyId],
-    );
-
-    // 🔹 Payments only from cash_entries
-    final cash = await db.rawQuery(
+    );    // 🔹 Payments from cash_entries (consolidating lump sum vouchers)
+    final cashRaw = await db.rawQuery(
       '''
   SELECT 
   ce.transaction_id as id,
+  ce.voucher_id,
   t.bill_no,
+  t.total as bill_total,
+  t.created_at as bill_date,
   ce.type,
   ce.amount as total,
   COALESCE(pd.payment_date, ce.created_at) as payment_date,
@@ -202,7 +203,7 @@ FROM cash_entries ce
 LEFT JOIN transactions t 
   ON t.id = ce.transaction_id
 
-LEFT JOIN payment_details pd
+LEFT JOIN payment_details pd 
   ON pd.id = ce.payment_detail_id
 
 WHERE t.party_id = ?
@@ -211,6 +212,55 @@ WHERE t.party_id = ?
 ''',
       [partyId],
     );
+
+    final List<Map<String, dynamic>> cash = [];
+    final Map<String, Map<String, dynamic>> voucherGroups = {};
+
+    for (final row in cashRaw) {
+      final String? voucherId = row['voucher_id'] as String?;
+      if (voucherId != null && voucherId.isNotEmpty) {
+        final double itemAmt = (row['total'] as num?)?.toDouble() ?? 0.0;
+        final double itemBillTotal = (row['bill_total'] as num?)?.toDouble() ?? 0.0;
+        final String? itemBillNo = row['bill_no'] as String?;
+        final dynamic itemBillDate = row['bill_date'] ?? row['created_at'];
+
+        final billDisplay = itemBillNo ?? (itemBillTotal == 0 ? 'Advance / Excess' : 'Invoice #${row['id']}');
+
+        if (!voucherGroups.containsKey(voucherId)) {
+          final group = Map<String, dynamic>.from(row);
+          group['is_lump_sum'] = true;
+          group['total'] = itemAmt;
+          group['settlement_items'] = <Map<String, dynamic>>[
+            {
+              'bill_no': billDisplay,
+              'paid_amount': itemAmt,
+              'bill_total': itemBillTotal,
+              'bill_date': itemBillDate,
+            }
+          ];
+          voucherGroups[voucherId] = group;
+          cash.add(group);
+        } else {
+          final group = voucherGroups[voucherId]!;
+          group['total'] = ((group['total'] as num?)?.toDouble() ?? 0.0) + itemAmt;
+          (group['settlement_items'] as List<Map<String, dynamic>>).add({
+            'bill_no': billDisplay,
+            'paid_amount': itemAmt,
+            'bill_total': itemBillTotal,
+            'bill_date': itemBillDate,
+          });
+        }
+      } else {
+        final single = Map<String, dynamic>.from(row);
+        single['is_lump_sum'] = false;
+        cash.add(single);
+      }
+    }
+
+    for (final group in voucherGroups.values) {
+      final items = group['settlement_items'] as List<Map<String, dynamic>>;
+      group['bill_no'] = 'Lump Sum (${items.length} ${items.length == 1 ? 'Bill' : 'Bills'})';
+    }
 
     final combined = [...tx, ...cash];
 

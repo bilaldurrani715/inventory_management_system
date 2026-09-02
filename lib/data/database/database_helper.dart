@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 31;
+  static const int _dbVersion = 32;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -42,7 +42,48 @@ class DatabaseHelper {
   }
 
   Future<void> _onOpen(Database db) async {
+    await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
+    await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
+    await _addColumnIfMissing(db, 'stock_batches', 'investor_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'bank_accounts', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'bank_transactions', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'accounts', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'journal_entries', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'journal_lines', 'created_at', 'TEXT');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS investors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        name TEXT NOT NULL,
+        phone TEXT,
+        balance REAL NOT NULL DEFAULT 0.0,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS investor_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        investor_id INTEGER NOT NULL,
+        type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL','PROFIT','LOSS')),
+        amount REAL NOT NULL,
+        transaction_date TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
     // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing cash_entries and payment_details
     await db.execute('''
       UPDATE payment_details 
@@ -54,6 +95,12 @@ class DatabaseHelper {
       UPDATE cash_entries 
       SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = cash_entries.transaction_id)
       WHERE business_id IS NULL AND transaction_id IS NOT NULL
+    ''');
+
+    await db.execute('''
+      UPDATE expenses 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
     ''');
 
     // 🔥 CRITICAL HOTFIX: Automatically recalculate all party balances from ledger
@@ -302,6 +349,7 @@ class DatabaseHelper {
         created_at TEXT,
         role TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN',
         assigned_business_id INTEGER,
+        is_blocked INTEGER DEFAULT 0,
         $_syncColumns
       )
     ''');
@@ -469,6 +517,7 @@ class DatabaseHelper {
         amount REAL,
         created_at TEXT,
         source TEXT DEFAULT 'bill',
+        voucher_id TEXT,
         $_syncColumns
       )
     ''');
@@ -485,6 +534,7 @@ class DatabaseHelper {
         payment_date TEXT,
         created_at TEXT,
         source TEXT DEFAULT 'bill',
+        voucher_id TEXT,
         edit_locked INTEGER DEFAULT 0,
         $_syncColumns
       )
@@ -649,6 +699,7 @@ class DatabaseHelper {
         account_title TEXT NOT NULL,
         account_number TEXT NOT NULL,
         balance REAL NOT NULL DEFAULT 0.0,
+        created_at TEXT,
         $_syncColumns
       )
     ''');
@@ -662,8 +713,39 @@ class DatabaseHelper {
         amount REAL NOT NULL CHECK(amount > 0),
         transaction_date TEXT NOT NULL,
         description TEXT,
+        created_at TEXT,
         $_syncColumns,
         FOREIGN KEY(account_id) REFERENCES bank_accounts(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE investors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        name TEXT NOT NULL,
+        phone TEXT,
+        balance REAL NOT NULL DEFAULT 0.0,
+        created_at TEXT,
+        updated_at TEXT,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE investor_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        investor_id INTEGER NOT NULL,
+        type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL','PROFIT','LOSS')),
+        amount REAL NOT NULL,
+        transaction_date TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        $_syncColumns,
+        FOREIGN KEY(investor_id) REFERENCES investors(id)
       )
     ''');
   }
@@ -1246,6 +1328,10 @@ class DatabaseHelper {
       ''');
       await db.execute('DROP TABLE stock_batches');
       await db.execute('ALTER TABLE stock_batches_new RENAME TO stock_batches');
+    }
+
+    if (oldVersion < 32) {
+      await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
     }
   }
 

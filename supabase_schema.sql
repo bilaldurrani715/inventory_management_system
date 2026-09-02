@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS cash_entries (
     amount REAL,
     created_at TEXT,
     source TEXT DEFAULT 'bill',
+    voucher_id TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0
@@ -140,6 +141,7 @@ CREATE TABLE IF NOT EXISTS payment_details (
     payment_date TEXT,
     created_at TEXT,
     source TEXT DEFAULT 'bill',
+    voucher_id TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
     is_deleted INTEGER DEFAULT 0

@@ -8,7 +8,9 @@
 // Set to false -> Template is hidden from Settings and falls back to Standard.
 // ============================================================================
 
-import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
+
+
+import '../../data/daos/business_settings_dao.dart';
 
 class InvoiceTemplateConfig {
   /// 🔥 Show Product Unit selection (PCS, KG, etc.) in items.
@@ -26,6 +28,12 @@ class InvoiceTemplateConfig {
   /// 🔥 Require a secret password to view/reveal Profit on the Dashboard.
   static bool requirePasswordForProfit = false;
 
+  /// 🔥 Show Investors Module (Sidebar menu and investment tracking).
+  static bool showInvestors = false;
+
+  /// 🔥 Enable Role-Based Access Control & Staff Management.
+  static bool enableRoleBasedAccess = false;
+
   static Future<void> initialize(int businessId) async {
     final features = await BusinessSettingsDao.getFeatures(businessId);
     for (final f in features) {
@@ -42,6 +50,10 @@ class InvoiceTemplateConfig {
         showSalesmanInInvoice = enabled;
       } else if (name == 'require_password_for_profit') {
         requirePasswordForProfit = enabled;
+      } else if (name == 'show_investors') {
+        showInvestors = enabled;
+      } else if (name == 'enable_role_based_access') {
+        enableRoleBasedAccess = enabled;
       }
     }
   }

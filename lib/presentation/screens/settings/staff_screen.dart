@@ -8,6 +8,8 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:uuid/uuid.dart';
 
 class StaffScreen extends StatefulWidget {
@@ -41,13 +43,14 @@ class _StaffScreenState extends State<StaffScreen> {
     // Query staff
     if (_userRole == 'SUPER_ADMIN') {
       // Super Admin sees all staff
-      _staff = await db.query('users', where: 'is_deleted = 0');
+      _staff = await db.query('users', where: 'is_deleted = 0', orderBy: 'id DESC');
     } else {
       // Branch Admin only sees staff assigned to their business branch
       _staff = await db.query(
         'users',
         where: 'assigned_business_id = ? AND is_deleted = 0',
         whereArgs: [_activeBusinessId],
+        orderBy: 'id DESC',
       );
     }
 
@@ -59,13 +62,17 @@ class _StaffScreenState extends State<StaffScreen> {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
 
     String selectedRole = 'SALESMAN';
     int? selectedBusinessId = _userRole == 'SUPER_ADMIN' ? null : _activeBusinessId;
+    bool obscurePassword = true;
+    bool isSubmitting = false;
 
     try {
       await showDialog(
         context: context,
+        barrierDismissible: false,
         builder: (context) {
           return StatefulBuilder(
             builder: (context, setDialogState) {
@@ -73,7 +80,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 title: Text(
                   AppLocalizations.of(context)?.addStaffMember ?? 'Add Staff Member',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 content: SingleChildScrollView(
                   child: Form(
@@ -102,18 +109,45 @@ class _StaffScreenState extends State<StaffScreen> {
                           label: AppLocalizations.of(context)?.phone ?? 'Phone',
                           validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
                         ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: passwordCtrl,
+                          obscureText: obscurePassword,
+                          decoration: InputDecoration(
+                            labelText: 'Login Password',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscurePassword ? Icons.visibility_off : Icons.visibility,
+                                color: Colors.grey,
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  obscurePassword = !obscurePassword;
+                                });
+                              },
+                            ),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return 'Password is required';
+                            if (v.trim().length < 6) return 'Password must be at least 6 characters';
+                            return null;
+                          },
+                        ),
                         const SizedBox(height: 16),
 
                         // Role selection dropdown
                         DropdownButtonFormField<String>(
                           initialValue: selectedRole,
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             labelText: 'Role',
                             border: OutlineInputBorder(),
                           ),
                           items: [
                             DropdownMenuItem(value: 'BRANCH_ADMIN', child: Text(AppLocalizations.of(context)?.branchAdmin ?? 'Branch Admin')),
                             DropdownMenuItem(value: 'SALESMAN', child: Text(AppLocalizations.of(context)?.salesman ?? 'Salesman')),
+                            if (_userRole == 'SUPER_ADMIN')
+                              const DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('Super Admin')),
                           ],
                           onChanged: (val) {
                             if (val != null) {
@@ -150,7 +184,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 ),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: isSubmitting ? null : () => Navigator.pop(context),
                     child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
                   ),
                   ElevatedButton(
@@ -158,29 +192,68 @@ class _StaffScreenState extends State<StaffScreen> {
                       backgroundColor: const Color(0xFF1152D4),
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: () async {
-                      if (!formKey.currentState!.validate()) return;
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (!formKey.currentState!.validate()) return;
 
-                      final now = DateTime.now().toIso8601String();
+                            setDialogState(() => isSubmitting = true);
 
-                      // If role is SUPER_ADMIN, business ID must be null
-                      final assignedId = selectedRole == 'SUPER_ADMIN' ? null : selectedBusinessId;
+                            final now = DateTime.now().toIso8601String();
+                            final assignedId = selectedRole == 'SUPER_ADMIN' ? null : selectedBusinessId;
+                            final email = emailCtrl.text.trim();
+                            final password = passwordCtrl.text.trim();
+                            final name = nameCtrl.text.trim();
+                            final phone = phoneCtrl.text.trim();
 
-                      await DatabaseHelper.instance.insertSync('users', {
-                        'name': nameCtrl.text.trim(),
-                        'email': emailCtrl.text.trim(),
-                        'phone': phoneCtrl.text.trim(),
-                        'role': selectedRole,
-                        'assigned_business_id': assignedId,
-                        'uuid': const Uuid().v4(),
-                        'created_at': now,
-                      });
+                            String userUuid = const Uuid().v4();
 
-                      if (!context.mounted) return;
-                      Navigator.pop(context);
-                      _loadData();
-                    },
-                    child: Text(AppLocalizations.of(context)?.add ?? 'Add'),
+                            try {
+                              // Provision user in Supabase Auth via secure RPC (auto-confirmed, no pkce error)
+                              userUuid = await UserDao.createStaffAuthUser(
+                                email: email,
+                                password: password,
+                                name: name,
+                                phone: phone,
+                                role: selectedRole,
+                              );
+                            } catch (e) {
+                              AppLogger.w('Supabase Auth provisioning note: $e');
+                            }
+
+                            // Save to local database
+                            await DatabaseHelper.instance.insertSync('users', {
+                              'name': name,
+                              'email': email,
+                              'phone': phone,
+                              'role': selectedRole,
+                              'assigned_business_id': assignedId,
+                              'is_blocked': 0,
+                              'uuid': userUuid,
+                              'created_at': now,
+                            });
+
+                            // Push to cloud in background
+                            CloudSyncService().pushChanges();
+
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                            _loadData();
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Staff member "$name" added successfully!'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          },
+                    child: isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : Text(AppLocalizations.of(context)?.add ?? 'Add'),
                   ),
                 ],
               );
@@ -189,16 +262,175 @@ class _StaffScreenState extends State<StaffScreen> {
         },
       );
     } finally {
-      // Dispose controllers AFTER the dialog is fully closed and the widget
-      // tree has settled, to avoid 'controller used after dispose' errors.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         nameCtrl.dispose();
         emailCtrl.dispose();
         phoneCtrl.dispose();
+        passwordCtrl.dispose();
       });
     }
   }
 
+  Future<void> _showChangePasswordDialog(Map<String, dynamic> member) async {
+    final formKey = GlobalKey<FormState>();
+    final passCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool obscurePass = true;
+    bool isSubmitting = false;
+
+    try {
+      await showDialog(
+        context: context,
+        builder: (context) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                title: Text('Change Password for ${member['name'] ?? 'User'}'),
+                content: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: passCtrl,
+                        obscureText: obscurePass,
+                        decoration: InputDecoration(
+                          labelText: 'New Password',
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: Icon(obscurePass ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => setDialogState(() => obscurePass = !obscurePass),
+                          ),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Required';
+                          if (v.trim().length < 6) return 'Minimum 6 characters required';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: confirmCtrl,
+                        obscureText: obscurePass,
+                        decoration: const InputDecoration(
+                          labelText: 'Confirm Password',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) {
+                          if (v != passCtrl.text) return 'Passwords do not match';
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSubmitting ? null : () => Navigator.pop(context),
+                    child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1152D4),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (!formKey.currentState!.validate()) return;
+                            setDialogState(() => isSubmitting = true);
+
+                            final userUuid = member['uuid'] as String?;
+                            if (userUuid == null || userUuid.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Error: User has no valid cloud UUID.'), backgroundColor: Colors.red),
+                              );
+                              Navigator.pop(context);
+                              return;
+                            }
+
+                            try {
+                              await UserDao.updateStaffPassword(userUuid, passCtrl.text.trim());
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Password for ${member['name']} updated successfully!'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              setDialogState(() => isSubmitting = false);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Failed to update password: $e'), backgroundColor: Colors.red),
+                              );
+                            }
+                          },
+                    child: isSubmitting
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('Update Password'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        passCtrl.dispose();
+        confirmCtrl.dispose();
+      });
+    }
+  }
+
+  Future<void> _toggleBlockStaff(Map<String, dynamic> member) async {
+    final isBlocked = (member['is_blocked'] as int? ?? 0) == 1;
+    final actionName = isBlocked ? 'Unblock' : 'Block';
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$actionName ${member['name'] ?? 'User'}'),
+        content: Text(
+          isBlocked
+              ? 'Are you sure you want to unblock this user? They will be able to log in again.'
+              : 'Are you sure you want to block this user? They will be prevented from logging in or syncing data.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isBlocked ? Colors.green : Colors.orange.shade800,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(actionName),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await UserDao.toggleBlockUser(member['id'] as int, !isBlocked);
+      CloudSyncService().pushChanges();
+      _loadData();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${member['name']} has been ${isBlocked ? 'unblocked' : 'blocked'}.'),
+            backgroundColor: isBlocked ? Colors.green : Colors.orange,
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _deleteStaff(int id) async {
     final confirm = await showDialog<bool>(
@@ -222,6 +454,7 @@ class _StaffScreenState extends State<StaffScreen> {
 
     if (confirm == true) {
       await DatabaseHelper.instance.deleteSync('users', where: 'id = ?', whereArgs: [id]);
+      CloudSyncService().pushChanges();
       _loadData();
     }
   }
@@ -236,7 +469,7 @@ class _StaffScreenState extends State<StaffScreen> {
           : AppBar(
               title: Text(
                 AppLocalizations.of(context)?.staffManagement ?? 'Staff Management',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               backgroundColor: Colors.white,
               foregroundColor: AppColors.primary,
@@ -261,12 +494,12 @@ class _StaffScreenState extends State<StaffScreen> {
                           children: [
                             Text(
                               AppLocalizations.of(context)?.staffManagement ?? 'Staff Management',
-                              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.primary),
+                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.primary),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               _userRole == 'SUPER_ADMIN'
-                                  ? 'Manage all user profiles and staff roles across branches.'
+                                  ? 'Manage all user profiles, roles, and login credentials across branches.'
                                   : 'Manage staff and salesmen for your branch.',
                               style: const TextStyle(color: AppColors.textLight),
                             ),
@@ -286,13 +519,14 @@ class _StaffScreenState extends State<StaffScreen> {
                         ? const Center(child: CircularProgressIndicator())
                         : _staff.isEmpty
                             ? Center(
-                                child: Text(AppLocalizations.of(context)?.noStaffMembersRegisteredYet ?? 'No staff members registered yet.', style: TextStyle(fontSize: 16)),
+                                child: Text(AppLocalizations.of(context)?.noStaffMembersRegisteredYet ?? 'No staff members registered yet.', style: const TextStyle(fontSize: 16)),
                               )
                             : ListView.builder(
                                 itemCount: _staff.length,
                                 itemBuilder: (context, index) {
                                   final member = _staff[index];
                                   final branchId = member['assigned_business_id'] as int?;
+                                  final isBlocked = (member['is_blocked'] as int? ?? 0) == 1;
                                   final branchName = branchId == null
                                       ? 'All Branches (Super)'
                                       : _businesses.firstWhere(
@@ -304,27 +538,53 @@ class _StaffScreenState extends State<StaffScreen> {
                                     margin: const EdgeInsets.only(bottom: 12),
                                     child: ListTile(
                                       leading: CircleAvatar(
-                                        backgroundColor: member['role'] == 'SUPER_ADMIN'
-                                            ? Colors.purple.shade50
-                                            : member['role'] == 'BRANCH_ADMIN'
-                                                ? Colors.blue.shade50
-                                                : Colors.green.shade50,
+                                        backgroundColor: isBlocked
+                                            ? Colors.red.shade50
+                                            : member['role'] == 'SUPER_ADMIN'
+                                                ? Colors.purple.shade50
+                                                : member['role'] == 'BRANCH_ADMIN'
+                                                    ? Colors.blue.shade50
+                                                    : Colors.green.shade50,
                                         child: Icon(
-                                          member['role'] == 'SUPER_ADMIN'
-                                              ? Icons.admin_panel_settings
-                                              : member['role'] == 'BRANCH_ADMIN'
-                                                  ? Icons.storefront
-                                                  : Icons.point_of_sale,
-                                          color: member['role'] == 'SUPER_ADMIN'
-                                              ? Colors.purple
-                                              : member['role'] == 'BRANCH_ADMIN'
-                                                  ? Colors.blue
-                                                  : Colors.green,
+                                          isBlocked
+                                              ? Icons.block
+                                              : member['role'] == 'SUPER_ADMIN'
+                                                  ? Icons.admin_panel_settings
+                                                  : member['role'] == 'BRANCH_ADMIN'
+                                                      ? Icons.storefront
+                                                      : Icons.point_of_sale,
+                                          color: isBlocked
+                                              ? Colors.red
+                                              : member['role'] == 'SUPER_ADMIN'
+                                                  ? Colors.purple
+                                                  : member['role'] == 'BRANCH_ADMIN'
+                                                      ? Colors.blue
+                                                      : Colors.green,
                                         ),
                                       ),
-                                      title: Text(
-                                        member['name'] ?? 'No Name',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                      title: Row(
+                                        children: [
+                                          Text(
+                                            member['name'] ?? 'No Name',
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: isBlocked ? Colors.red.shade100 : Colors.green.shade100,
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            child: Text(
+                                              isBlocked ? 'Blocked' : 'Active',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: isBlocked ? Colors.red.shade900 : Colors.green.shade900,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                       subtitle: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,12 +598,56 @@ class _StaffScreenState extends State<StaffScreen> {
                                           ),
                                         ],
                                       ),
-                                      trailing: member['role'] == 'SUPER_ADMIN'
-                                          ? null // Do not delete super admin
-                                          : IconButton(
-                                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                                              onPressed: () => _deleteStaff(member['id'] as int),
+                                      trailing: PopupMenuButton<String>(
+                                        icon: const Icon(Icons.more_vert),
+                                        onSelected: (action) {
+                                          if (action == 'change_password') {
+                                            _showChangePasswordDialog(member);
+                                          } else if (action == 'toggle_block') {
+                                            _toggleBlockStaff(member);
+                                          } else if (action == 'delete') {
+                                            _deleteStaff(member['id'] as int);
+                                          }
+                                        },
+                                        itemBuilder: (context) => [
+                                          const PopupMenuItem(
+                                            value: 'change_password',
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.lock_reset, size: 20, color: Colors.blue),
+                                                SizedBox(width: 8),
+                                                Text('Change Password'),
+                                              ],
                                             ),
+                                          ),
+                                          if (member['role'] != 'SUPER_ADMIN')
+                                            PopupMenuItem(
+                                              value: 'toggle_block',
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    isBlocked ? Icons.check_circle_outline : Icons.block,
+                                                    size: 20,
+                                                    color: isBlocked ? Colors.green : Colors.orange,
+                                                  ),
+                                                  SizedBox(width: 8),
+                                                  Text(isBlocked ? 'Unblock User' : 'Block User'),
+                                                ],
+                                              ),
+                                            ),
+                                          if (member['role'] != 'SUPER_ADMIN')
+                                            const PopupMenuItem(
+                                              value: 'delete',
+                                              child: Row(
+                                                children: [
+                                                  Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                                                  SizedBox(width: 8),
+                                                  Text('Delete Staff', style: TextStyle(color: Colors.red)),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   );
                                 },
