@@ -61,6 +61,7 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'accounts', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'journal_entries', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'journal_lines', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'transaction_charges', 'borne_by', "TEXT DEFAULT 'company'");
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS investors (
@@ -694,10 +695,12 @@ class DatabaseHelper {
         transaction_id INTEGER NOT NULL,
         charge_type TEXT NOT NULL,
         amount REAL NOT NULL,
+        borne_by TEXT DEFAULT 'company',
         created_at TEXT NOT NULL,
         $_syncColumns,
         FOREIGN KEY(transaction_id) REFERENCES transactions(id)
       )
+
     ''');
 
     await db.execute('''

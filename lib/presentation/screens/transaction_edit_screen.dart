@@ -55,6 +55,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final labourCtrl = TextEditingController();
   final discountCtrl = TextEditingController();
   bool isDiscountPercent = false;
+  bool transportBorneBySupplier = false;
+  bool labourBorneBySupplier = false;
 
   DateTime paymentDate = DateTime.now();
 
@@ -77,6 +79,18 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     });
   }
 
+  double get supplierAdjustedCharges {
+    if (txType != 'purchase') return 0.0;
+    double adj = 0.0;
+    if (transportBorneBySupplier) {
+      adj += double.tryParse(transportCtrl.text) ?? 0;
+    }
+    if (labourBorneBySupplier) {
+      adj += double.tryParse(labourCtrl.text) ?? 0;
+    }
+    return adj;
+  }
+
   double get calculatedDiscount {
     if (!InvoiceTemplateConfig.showProductDiscount) return 0.0;
     final d = double.tryParse(discountCtrl.text) ?? 0;
@@ -88,6 +102,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   }
 
   double get grandTotal => totalAmount - calculatedDiscount;
+
 
   @override
   void didChangeDependencies() {
@@ -191,12 +206,15 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     for (final c in charges) {
       if (c['charge_type'] == 'transport') {
         transportCtrl.text = (c['amount'] ?? 0).toString();
+        transportBorneBySupplier = c['borne_by'] == 'supplier';
       }
 
       if (c['charge_type'] == 'labour') {
         labourCtrl.text = (c['amount'] ?? 0).toString();
+        labourBorneBySupplier = c['borne_by'] == 'supplier';
       }
     }
+
 
     items.clear();
 
@@ -376,13 +394,22 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
       final transport = double.tryParse(transportCtrl.text);
       if (transport != null && transport > 0) {
-        charges.add(TransactionCharge(type: 'transport', amount: transport));
+        charges.add(TransactionCharge(
+          type: 'transport',
+          amount: transport,
+          borneBy: (txType == 'purchase' && transportBorneBySupplier) ? 'supplier' : 'company',
+        ));
       }
 
       final labour = double.tryParse(labourCtrl.text);
       if (labour != null && labour > 0) {
-        charges.add(TransactionCharge(type: 'labour', amount: labour));
+        charges.add(TransactionCharge(
+          type: 'labour',
+          amount: labour,
+          borneBy: (txType == 'purchase' && labourBorneBySupplier) ? 'supplier' : 'company',
+        ));
       }
+
 
       final newItems = items.map((e) {
         final qty = double.tryParse(e.qtyCtrl.text) ?? 0;
@@ -474,9 +501,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         return sum + (qty * price);
       });
 
-      final chargesTotal =
-          (double.tryParse(transportCtrl.text) ?? 0) +
-          (double.tryParse(labourCtrl.text) ?? 0);
+
 
       final newTotal = itemTotal - calculatedDiscount;
 
@@ -777,7 +802,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                       const SizedBox(height: 16),
 
-                      /// PAID AMOUNT
+                      /// CHARGES
                       LayoutBuilder(
                         builder: (context, c) {
                           if (c.maxWidth < 450) {
@@ -791,6 +816,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                       )?.transportCharges ??
                                       'Transport Charges'),
                                   keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
                                 ),
                                 const SizedBox(height: 12),
                                 AppTextField(
@@ -801,6 +827,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                       )?.labourCharges ??
                                       'Labour Charges'),
                                   keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
                                 ),
                               ],
                             );
@@ -816,6 +843,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                       )?.transportCharges ??
                                       'Transport Charges'),
                                   keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -828,12 +856,93 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                       )?.labourCharges ??
                                       'Labour Charges'),
                                   keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
                                 ),
                               ),
                             ],
                           );
                         },
                       ),
+                      if (txType == 'purchase' &&
+                          ((double.tryParse(transportCtrl.text) ?? 0) > 0 ||
+                              (double.tryParse(labourCtrl.text) ?? 0) > 0)) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if ((double.tryParse(transportCtrl.text) ?? 0) > 0)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text(
+                                    'Deduct Transport from Supplier Bill (Paid on Supplier\'s behalf)',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  subtitle: transportBorneBySupplier
+                                      ? const Text(
+                                          'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF1E40AF),
+                                          ),
+                                        )
+                                      : null,
+                                  value: transportBorneBySupplier,
+                                  activeColor: const Color(0xFF1152D4),
+                                  onChanged: (val) {
+                                    setState(
+                                      () => transportBorneBySupplier =
+                                          val ?? false,
+                                    );
+                                  },
+                                ),
+                              if ((double.tryParse(labourCtrl.text) ?? 0) > 0)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text(
+                                    'Deduct Labour from Supplier Bill (Paid on Supplier\'s behalf)',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  subtitle: labourBorneBySupplier
+                                      ? const Text(
+                                          'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF1E40AF),
+                                          ),
+                                        )
+                                      : null,
+                                  value: labourBorneBySupplier,
+                                  activeColor: const Color(0xFF1152D4),
+                                  onChanged: (val) {
+                                    setState(
+                                      () => labourBorneBySupplier =
+                                          val ?? false,
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+
 
                       const SizedBox(height: 16),
 

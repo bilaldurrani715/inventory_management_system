@@ -1183,4 +1183,57 @@ ORDER BY t.created_at;
     ''', [partyId]);
     return res;
   }
+
+  static Future<List<Map<String, dynamic>>> getSupplierBatchPurchasesReport({
+    required int partyId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final List<dynamic> args = [partyId];
+    String dateFilter = '';
+
+    if (from != null) {
+      final fromStr = DateTime(from.year, from.month, from.day, 0, 0, 0).toIso8601String();
+      dateFilter += " AND datetime(COALESCE(t.transaction_date, t.created_at)) >= datetime(?)";
+      args.add(fromStr);
+    }
+
+    if (to != null) {
+      final toStr = DateTime(to.year, to.month, to.day, 23, 59, 59).toIso8601String();
+      dateFilter += " AND datetime(COALESCE(t.transaction_date, t.created_at)) <= datetime(?)";
+      args.add(toStr);
+    }
+
+    final query = '''
+      SELECT 
+        t.id AS transaction_id,
+        COALESCE(t.transaction_date, t.created_at) AS transaction_date,
+        party.name AS supplier_name,
+        COALESCE(NULLIF(sb.container_no, ''), NULLIF(t.bill_no, ''), '-') AS container_batch,
+        COALESCE(sb.id, 0) AS batch_id,
+        p.id AS product_id,
+        p.name AS product_name,
+        ti.quantity AS quantity,
+        COALESCE(NULLIF(ti.sale_unit, ''), p.unit, '') AS unit,
+        ti.price AS unit_price,
+        ROUND(ti.quantity * ti.price, 2) AS total_price
+      FROM transaction_items ti
+      JOIN transactions t ON t.id = ti.transaction_id
+      JOIN products p ON p.id = ti.product_id
+      JOIN parties party ON party.id = t.party_id
+      LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
+      WHERE t.party_id = ? 
+        AND t.type = 'purchase' 
+        AND t.is_deleted = 0 
+        AND ti.is_deleted = 0
+        AND t.is_return = 0
+        $dateFilter
+      ORDER BY datetime(COALESCE(t.transaction_date, t.created_at)) DESC, t.id DESC
+    ''';
+
+    return await db.rawQuery(query, args);
+  }
 }
+

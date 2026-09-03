@@ -435,7 +435,18 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         icon: const Icon(Icons.edit, size: 20),
                         onPressed: _showEditPartyDialog,
                       ),
-                    if (!isCustomer)
+                    if (!isCustomer) ...[
+                      IconButton(
+                        tooltip: 'Supplier Batch Report',
+                        icon: const Icon(Icons.inventory_2_outlined, size: 20, color: Color(0xFF1152D4)),
+                        onPressed: () {
+                          Navigator.pushNamed(
+                            context,
+                            AppRoutes.supplierBatchReport,
+                            arguments: party,
+                          );
+                        },
+                      ),
                       IconButton(
                         tooltip: 'Print Stock Report',
                         icon: const Icon(Icons.print, size: 20, color: Colors.blueGrey),
@@ -457,6 +468,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           }
                         },
                       ),
+                    ],
+
                     IconButton(
                       tooltip: 'Share Statement',
                       icon: const Icon(
@@ -602,7 +615,24 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         icon: const Icon(Icons.edit, size: 20),
                         onPressed: _showEditPartyDialog,
                       ),
-                      if (!isCustomer)
+                      if (!isCustomer) ...[
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                          label: const Text('Batch Report'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF1152D4),
+                            side: const BorderSide(color: Color(0xFF1152D4)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          ),
+                          onPressed: () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRoutes.supplierBatchReport,
+                              arguments: party,
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 6),
                         IconButton(
                           tooltip: 'Print Stock Report',
                           icon: const Icon(Icons.print, size: 20, color: Colors.blueGrey),
@@ -624,6 +654,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                             }
                           },
                         ),
+                      ],
+
                     ],
                   ),
                   Text(

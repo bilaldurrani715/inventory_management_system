@@ -30,6 +30,7 @@ import 'package:inventory_management_system/presentation/screens/bank/bank_accou
 import 'package:inventory_management_system/presentation/screens/bank/bank_reports_screen.dart';
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_list_screen.dart';
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_detail_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/supplier_batch_report_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 class AppRoutes {
@@ -54,6 +55,8 @@ class AppRoutes {
   static const String cashFlowReport = '/reports/cash-flow';
   static const String partyOutstandingReport = '/reports/party-outstanding';
   static const String trialBalanceReport = '/reports/trial-balance';
+  static const String supplierBatchReport = '/reports/supplier-batch';
+
   static const transactionEdit = '/transaction-edit';
   // app_routes.dart
   static const reservedSales = '/reserved-sales';
@@ -198,10 +201,20 @@ class AppRoutes {
           salesman: args['salesman'] ?? '',
         );
         break;
+      case supplierBatchReport:
+        final args = settings.arguments;
+        if (args is Map<String, dynamic>) {
+          page = SupplierBatchReportScreen(party: args);
+        } else {
+          page = const SupplierBatchReportScreen();
+        }
+        break;
       default:
         page = const LoginScreen(); // Fallback
+
     }
 
     return _buildModernRoute(page, settings);
+
   }
 }

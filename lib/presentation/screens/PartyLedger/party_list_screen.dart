@@ -361,19 +361,21 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double pending = total - settled;
 
           final bool isZero = pending.abs() < 0.001;
-          final bool isReceivable = isCustomer ? pending > 0.001 : pending < -0.001;
 
           final Color statusColor = isZero
               ? Colors.grey
-              : isReceivable
-                  ? AppColors.success
-                  : Theme.of(context).colorScheme.error;
+              : isCustomer
+                  ? (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success)
+                  : (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success);
 
-          final String statusText = isZero
-              ? (loc?.settled ?? 'Settled')
-              : isReceivable
-                  ? (loc?.toReceive ?? 'To Receive')
-                  : (isCustomer ? 'To Pay (Advance)' : 'To Receive (Advance)');
+          final String statusText;
+          if (isZero) {
+            statusText = loc?.settled ?? 'Settled';
+          } else if (isCustomer) {
+            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : 'To Pay (Advance)';
+          } else {
+            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : 'To Receive (Advance)';
+          }
 
           final String pendingDisplay = isZero
               ? 'Rs 0'
@@ -502,19 +504,21 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double pending = total - settled;
 
           final bool isZero = pending.abs() < 0.001;
-          final bool isReceivable = isCustomer ? pending > 0.001 : pending < -0.001;
 
           final Color statusColor = isZero
               ? Colors.grey
-              : isReceivable
-                  ? AppColors.success
-                  : Theme.of(context).colorScheme.error;
+              : isCustomer
+                  ? (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success)
+                  : (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success);
 
-          final String statusText = isZero
-              ? (loc?.settled ?? 'Settled')
-              : isReceivable
-                  ? (loc?.toReceive ?? 'To Receive')
-                  : (isCustomer ? 'To Pay (Advance)' : 'To Receive (Advance)');
+          final String statusText;
+          if (isZero) {
+            statusText = loc?.settled ?? 'Settled';
+          } else if (isCustomer) {
+            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : 'To Pay (Advance)';
+          } else {
+            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : 'To Receive (Advance)';
+          }
 
           final String pendingDisplay = isZero
               ? 'Rs 0'

@@ -157,30 +157,65 @@ class TransactionService {
             'transaction_id': txId,
             'charge_type': charge.type,
             'amount': charge.amount,
+            'borne_by': charge.borneBy,
             'created_at': DateTime.now().toIso8601String(),
           }, executor: txn);
 
-          final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
-            'business_id': businessId,
-            'title': '${charge.type.toUpperCase()} for Bill $billNo',
-            'category': 'Transaction Charge',
-            'amount': charge.amount,
-            'expense_date': paymentDate.toIso8601String(),
-            'note': 'tx_charge:$txId',
-            'created_at': DateTime.now().toIso8601String(),
-          }, executor: txn);
+          if (charge.borneBy == 'supplier') {
+            // Paid to driver on behalf of supplier -> Deduct from Supplier Bill (as cash payment / ledger credit)
+            final paymentDetailId = await TransactionDao.savePaymentDetails(
+              db: txn,
+              businessId: businessId,
+              transactionId: txId,
+              paymentType: PaymentType.cash,
+              date: paymentDate,
+              source: 'bill_charge_adjustment',
+            );
 
-          await DatabaseHelper.instance.insertSync('cash_ledger', {
-            'business_id': businessId,
-            'type': 'OUT',
-            'source': 'EXPENSE',
-            'ref_id': expenseId,
-            'amount': charge.amount,
-            'date': paymentDate.toIso8601String(),
-            'note': '${charge.type.toUpperCase()} for Bill $billNo',
-            'created_at': DateTime.now().toIso8601String(),
-          }, executor: txn);
+            await TransactionDao.cashEntry(
+              db: txn,
+              businessId: businessId,
+              transactionId: txId,
+              paymentDetailId: paymentDetailId,
+              type: 'out',
+              amount: charge.amount,
+              source: 'bill_charge_adjustment',
+            );
+
+            await DatabaseHelper.instance.insertSync('cash_ledger', {
+              'business_id': businessId,
+              'type': 'OUT',
+              'source': 'SUPPLIER_PAYMENT',
+              'ref_id': txId,
+              'amount': charge.amount,
+              'date': paymentDate.toIso8601String(),
+              'note': '${charge.type.toUpperCase()} for Bill $billNo (Adjusted from Supplier)',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+          } else {
+            final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
+              'business_id': businessId,
+              'title': '${charge.type.toUpperCase()} for Bill $billNo',
+              'category': 'Transaction Charge',
+              'amount': charge.amount,
+              'expense_date': paymentDate.toIso8601String(),
+              'note': 'tx_charge:$txId',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+
+            await DatabaseHelper.instance.insertSync('cash_ledger', {
+              'business_id': businessId,
+              'type': 'OUT',
+              'source': 'EXPENSE',
+              'ref_id': expenseId,
+              'amount': charge.amount,
+              'date': paymentDate.toIso8601String(),
+              'note': '${charge.type.toUpperCase()} for Bill $billNo',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+          }
         }
+
 
         for (final item in items) {
           int? batchId = item.batchId;
@@ -376,8 +411,15 @@ class TransactionService {
           );
         }
 
+        double supplierChargesAdjustment = 0.0;
+        for (final charge in charges) {
+          if (charge.borneBy == 'supplier') {
+            supplierChargesAdjustment += charge.amount;
+          }
+        }
+
         final remaining = double.parse(
-          (grandTotal - paidAmount).toStringAsFixed(4),
+          (grandTotal - paidAmount - supplierChargesAdjustment).toStringAsFixed(4),
         );
         if (remaining.abs() > 0.0001) {
           if (partyId == null) {
@@ -440,9 +482,10 @@ class TransactionService {
           lines.add(
             JournalLine(accountId: accounts['Purchases']!, debit: grandTotal),
           );
-          if (paidAmount > 0) {
+          final totalCashOut = paidAmount + supplierChargesAdjustment;
+          if (totalCashOut > 0) {
             lines.add(
-              JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
+              JournalLine(accountId: accounts['Cash']!, credit: totalCashOut),
             );
           }
           if (remaining > 0 && partyAcc != null) {
@@ -516,8 +559,8 @@ class TransactionService {
         // Calculate how much was paid via vouchers (subsequent payments)
         final otherCashEntries = await txn.query(
           'cash_entries',
-          where: 'transaction_id = ? AND source != ? AND is_deleted = 0',
-          whereArgs: [transactionId, 'bill'],
+          where: "transaction_id = ? AND source != 'bill' AND source != 'bill_charge_adjustment' AND is_deleted = 0",
+          whereArgs: [transactionId],
         );
         double otherPaid = otherCashEntries.fold(
           0,
@@ -543,17 +586,17 @@ class TransactionService {
           );
         }
 
-        // 🔥 ONLY delete the 'bill' payments, preserve vouchers (subsequent payments)
+        // ONLY delete the 'bill' and 'bill_charge_adjustment' payments, preserve vouchers (subsequent payments)
         await DatabaseHelper.instance.deleteSync(
           'cash_entries',
-          where: 'transaction_id = ? AND source = ?',
-          whereArgs: [transactionId, 'bill'],
+          where: "transaction_id = ? AND (source = 'bill' OR source = 'bill_charge_adjustment')",
+          whereArgs: [transactionId],
           executor: txn,
         );
         await DatabaseHelper.instance.deleteSync(
           'payment_details',
-          where: 'transaction_id = ? AND source = ?',
-          whereArgs: [transactionId, 'bill'],
+          where: "transaction_id = ? AND (source = 'bill' OR source = 'bill_charge_adjustment')",
+          whereArgs: [transactionId],
           executor: txn,
         );
 
@@ -635,7 +678,7 @@ class TransactionService {
           executor: txn,
         );
 
-        // Delete old expenses
+        // Delete old expenses for charges
         final oldExpenses = await txn.query(
           'expenses',
           where: "note = ?",
@@ -656,6 +699,20 @@ class TransactionService {
             executor: txn,
           );
         }
+
+        // Delete old supplier charge adjustments
+        await DatabaseHelper.instance.deleteSync(
+          'cash_entries',
+          where: "transaction_id = ? AND source = 'bill_charge_adjustment'",
+          whereArgs: [transactionId],
+          executor: txn,
+        );
+        await DatabaseHelper.instance.deleteSync(
+          'cash_ledger',
+          where: "source = 'SUPPLIER_PAYMENT' AND ref_id = ?",
+          whereArgs: [transactionId],
+          executor: txn,
+        );
 
         await DatabaseHelper.instance.updateSync(
           'transactions',
@@ -678,29 +735,62 @@ class TransactionService {
             'transaction_id': transactionId,
             'charge_type': charge.type,
             'amount': charge.amount,
+            'borne_by': charge.borneBy,
             'created_at': DateTime.now().toIso8601String(),
           }, executor: txn);
 
-          final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
-            'business_id': businessId,
-            'title': '${charge.type.toUpperCase()} for Bill $newBillNo',
-            'category': 'Transaction Charge',
-            'amount': charge.amount,
-            'expense_date': paymentDate.toIso8601String(),
-            'note': 'tx_charge:$transactionId',
-            'created_at': DateTime.now().toIso8601String(),
-          }, executor: txn);
+          if (charge.borneBy == 'supplier') {
+            final paymentDetailId = await TransactionDao.savePaymentDetails(
+              db: txn,
+              businessId: businessId,
+              transactionId: transactionId,
+              paymentType: PaymentType.cash,
+              date: paymentDate,
+              source: 'bill_charge_adjustment',
+            );
 
-          await DatabaseHelper.instance.insertSync('cash_ledger', {
-            'business_id': businessId,
-            'type': 'OUT',
-            'source': 'EXPENSE',
-            'ref_id': expenseId,
-            'amount': charge.amount,
-            'date': paymentDate.toIso8601String(),
-            'note': '${charge.type.toUpperCase()} for Bill $newBillNo',
-            'created_at': DateTime.now().toIso8601String(),
-          }, executor: txn);
+            await TransactionDao.cashEntry(
+              db: txn,
+              businessId: businessId,
+              transactionId: transactionId,
+              paymentDetailId: paymentDetailId,
+              type: 'out',
+              amount: charge.amount,
+              source: 'bill_charge_adjustment',
+            );
+
+            await DatabaseHelper.instance.insertSync('cash_ledger', {
+              'business_id': businessId,
+              'type': 'OUT',
+              'source': 'SUPPLIER_PAYMENT',
+              'ref_id': transactionId,
+              'amount': charge.amount,
+              'date': paymentDate.toIso8601String(),
+              'note': '${charge.type.toUpperCase()} for Bill $newBillNo (Adjusted from Supplier)',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+          } else {
+            final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
+              'business_id': businessId,
+              'title': '${charge.type.toUpperCase()} for Bill $newBillNo',
+              'category': 'Transaction Charge',
+              'amount': charge.amount,
+              'expense_date': paymentDate.toIso8601String(),
+              'note': 'tx_charge:$transactionId',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+
+            await DatabaseHelper.instance.insertSync('cash_ledger', {
+              'business_id': businessId,
+              'type': 'OUT',
+              'source': 'EXPENSE',
+              'ref_id': expenseId,
+              'amount': charge.amount,
+              'date': paymentDate.toIso8601String(),
+              'note': '${charge.type.toUpperCase()} for Bill $newBillNo',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
+          }
         }
 
         List<int> keptBatchIds = [];
@@ -1048,7 +1138,14 @@ class TransactionService {
           );
         }
 
-        final newRemaining = _round(newTotal - paidAmount);
+        double supplierChargesAdjustment = 0.0;
+        for (final charge in charges) {
+          if (charge.borneBy == 'supplier') {
+            supplierChargesAdjustment += charge.amount;
+          }
+        }
+
+        final newRemaining = _round(newTotal - paidAmount - supplierChargesAdjustment);
         if (newRemaining.abs() > 0.0001) {
           if (newPartyId == null) {
             throw Exception('Supplier/Customer is required for credit transactions.');
@@ -1137,9 +1234,10 @@ class TransactionService {
           }
 
           // Credits
-          if (paidAmount > 0) {
+          final totalCashOut = paidAmount + supplierChargesAdjustment;
+          if (totalCashOut > 0) {
             lines.add(
-              JournalLine(accountId: accounts['Cash']!, credit: paidAmount),
+              JournalLine(accountId: accounts['Cash']!, credit: totalCashOut),
             );
           }
           if (newRemaining > 0 && partyAcc != null) {

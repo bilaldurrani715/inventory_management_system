@@ -6156,4 +6156,295 @@ class PdfService {
     final safeName = partyName.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
     await _handleOutput(pdf, share, 'SupplierStock_$safeName.pdf', context: context);
   }
+
+  static Future<void> generateSupplierBatchReportPdf({
+    required Map<String, dynamic> party,
+    required List<Map<String, dynamic>> reportData,
+    required String periodLabel,
+    required BuildContext context,
+    bool share = false,
+  }) async {
+    final activeBusinessId = await UserDao.getActiveBusinessId();
+    final settings = await BusinessSettingsDao.getSettings(activeBusinessId);
+    final business = await BusinessDao.getById(activeBusinessId);
+    final businessName = settings?['name'] ?? business?['name'] ?? 'AL HAQ TRADERS';
+    final businessAddress = settings?['address']?.toString() ?? '';
+    final businessPhone = settings?['phone']?.toString() ?? '';
+
+    final pdf = pw.Document();
+    final partyName = party['name']?.toString() ?? 'Supplier';
+    final partyPhone = party['phone']?.toString() ?? '';
+    final nowStr = DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
+
+    final Set<String> distinctBatches = {};
+    double totalQuantity = 0.0;
+    double grandTotalAmount = 0.0;
+
+    for (final item in reportData) {
+      final batchNo = item['container_batch']?.toString().trim() ?? '';
+      if (batchNo.isNotEmpty && batchNo != '-') {
+        distinctBatches.add(batchNo);
+      } else {
+        final bId = item['batch_id']?.toString() ?? item['transaction_id']?.toString() ?? '';
+        distinctBatches.add(bId);
+      }
+      totalQuantity += (item['quantity'] as num?)?.toDouble() ?? 0.0;
+      grandTotalAmount += (item['total_price'] as num?)?.toDouble() ?? 0.0;
+    }
+
+    pw.Widget cell(
+      String text, {
+      bool isHeader = false,
+      bool alignRight = false,
+      bool isBold = false,
+      double fontSize = 8,
+      PdfColor? color,
+    }) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        child: pw.Text(
+          text,
+          textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
+          style: pw.TextStyle(
+            fontSize: fontSize,
+            fontWeight: isHeader || isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            color: color ?? (isHeader ? PdfColors.black : PdfColors.grey900),
+          ),
+        ),
+      );
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // HEADER
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      businessName,
+                      style: pw.TextStyle(
+                        fontSize: 15,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    if (businessAddress.isNotEmpty)
+                      pw.Text(
+                        businessAddress,
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (businessPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: $businessPhone',
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      'SUPPLIER BATCH REPORT',
+                      style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue800,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Supplier: $partyName',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.black,
+                      ),
+                    ),
+                    if (partyPhone.isNotEmpty)
+                      pw.Text(
+                        'Contact: $partyPhone',
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Period: $periodLabel',
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey800,
+                      ),
+                    ),
+                    pw.Text(
+                      'Generated: $nowStr',
+                      style: const pw.TextStyle(
+                        fontSize: 8,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 12),
+            pw.Divider(),
+            pw.SizedBox(height: 8),
+
+            // SUMMARY CARDS ROW
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+                children: [
+                  pw.Column(
+                    children: [
+                      pw.Text('Total Batches', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('${distinctBatches.length}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                    ],
+                  ),
+                  pw.Container(height: 20, width: 0.5, color: PdfColors.grey400),
+                  pw.Column(
+                    children: [
+                      pw.Text('Total Quantity', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text(totalQuantity.toStringAsFixed(2), style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                    ],
+                  ),
+                  pw.Container(height: 20, width: 0.5, color: PdfColors.grey400),
+                  pw.Column(
+                    children: [
+                      pw.Text('Total Purchases', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('Rs ${grandTotalAmount.toStringAsFixed(0)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+
+            // TABLE
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey500, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(24), // S.No
+                1: const pw.FlexColumnWidth(1.2), // Date
+                2: const pw.FlexColumnWidth(1.4), // Batch / Container
+                3: const pw.FlexColumnWidth(2.6), // Product
+                4: const pw.FlexColumnWidth(1.0), // Qty
+                5: const pw.FlexColumnWidth(1.1), // Unit Price
+                6: const pw.FlexColumnWidth(1.3), // Total Price
+              },
+              children: [
+                // TABLE HEADER
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    cell('S.#', isHeader: true),
+                    cell('DATE', isHeader: true),
+                    cell('CONTAINER / BATCH', isHeader: true),
+                    cell('PRODUCT NAME', isHeader: true),
+                    cell('QTY', isHeader: true, alignRight: true),
+                    cell('UNIT PRICE', isHeader: true, alignRight: true),
+                    cell('TOTAL (RS)', isHeader: true, alignRight: true),
+                  ],
+                ),
+                // DATA ROWS
+                for (int i = 0; i < reportData.length; i++)
+                  () {
+                    final item = reportData[i];
+                    final rawDate = item['transaction_date']?.toString() ?? '';
+                    String formattedDate = rawDate;
+                    if (rawDate.isNotEmpty) {
+                      try {
+                        formattedDate = DateFormat('dd-MM-yyyy').format(DateTime.parse(rawDate));
+                      } catch (_) {}
+                    }
+
+                    final containerBatch = item['container_batch']?.toString() ?? '-';
+                    final productName = item['product_name']?.toString() ?? '';
+                    final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+                    final unit = item['unit']?.toString() ?? '';
+                    final qtyStr = unit.isNotEmpty ? '${qty.toStringAsFixed(2)} $unit' : qty.toStringAsFixed(2);
+                    final unitPrice = (item['unit_price'] as num?)?.toDouble() ?? 0.0;
+                    final totalPrice = (item['total_price'] as num?)?.toDouble() ?? 0.0;
+
+                    return pw.TableRow(
+                      children: [
+                        cell('${i + 1}'),
+                        cell(formattedDate),
+                        cell(containerBatch),
+                        cell(productName),
+                        cell(qtyStr, alignRight: true),
+                        cell(unitPrice.toStringAsFixed(2), alignRight: true),
+                        cell(totalPrice.toStringAsFixed(2), alignRight: true, isBold: true),
+                      ],
+                    );
+                  }(),
+                // TOTAL FOOTER ROW
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    cell(''),
+                    cell(''),
+                    cell('TOTAL', isHeader: true),
+                    cell(''),
+                    cell(totalQuantity.toStringAsFixed(2), isHeader: true, alignRight: true),
+                    cell(''),
+                    cell('Rs ${grandTotalAmount.toStringAsFixed(2)}', isHeader: true, alignRight: true),
+                  ],
+                ),
+              ],
+            ),
+
+            pw.SizedBox(height: 24),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Total Records: ${reportData.length}',
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Signature: _______________________',
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    final safeName = partyName.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (context.mounted) {
+      await _handleOutput(pdf, share, 'SupplierBatchReport_$safeName.pdf', context: context);
+    }
+  }
 }
+
+

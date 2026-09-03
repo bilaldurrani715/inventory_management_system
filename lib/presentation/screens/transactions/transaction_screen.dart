@@ -25,7 +25,6 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
-import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/presentation/screens/transaction_return_screen.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 
@@ -72,7 +71,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   bool isReservedSale = false;
   bool isDiscountPercent = false;
+  bool transportBorneBySupplier = false;
+  bool labourBorneBySupplier = false;
   bool _isSaving = false;
+
 
   @override
   void initState() {
@@ -574,6 +576,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
     return transport + labour;
   }
 
+  double get supplierAdjustedCharges {
+    if (flow != CashFlow.cashOut) return 0.0;
+    double adj = 0.0;
+    if (transportBorneBySupplier) {
+      adj += double.tryParse(transportCtrl.text) ?? 0;
+    }
+    if (labourBorneBySupplier) {
+      adj += double.tryParse(labourCtrl.text) ?? 0;
+    }
+    return adj;
+  }
+
   double get calculatedDiscount {
     if (!InvoiceTemplateConfig.showProductDiscount) return 0.0;
     final d = double.tryParse(discountCtrl.text) ?? 0;
@@ -585,6 +599,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   double get grandTotal => totalAmount - calculatedDiscount;
+
+  double get remaining => grandTotal - paidAmount - supplierAdjustedCharges;
+
 
   /* ========================= SAVE ========================= */
 
@@ -623,13 +640,22 @@ class _TransactionScreenState extends State<TransactionScreen> {
       charges.clear();
       final transport = double.tryParse(transportCtrl.text);
       if (transport != null && transport > 0) {
-        charges.add(TransactionCharge(type: 'transport', amount: transport));
+        charges.add(TransactionCharge(
+          type: 'transport',
+          amount: transport,
+          borneBy: (flow == CashFlow.cashOut && transportBorneBySupplier) ? 'supplier' : 'company',
+        ));
       }
 
       final labour = double.tryParse(labourCtrl.text);
       if (labour != null && labour > 0) {
-        charges.add(TransactionCharge(type: 'labour', amount: labour));
+        charges.add(TransactionCharge(
+          type: 'labour',
+          amount: labour,
+          borneBy: (flow == CashFlow.cashOut && labourBorneBySupplier) ? 'supplier' : 'company',
+        ));
       }
+
 
       for (final i in items) {
         if (i.productId == null || i.saleQty <= 0 || i.price <= 0) {
@@ -957,9 +983,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         'Products Total: Rs ${totalAmount.toStringAsFixed(2)}',
                       ),
 
-                      Text('Charges: Rs ${chargesTotal.toStringAsFixed(2)}'),
+                      if (chargesTotal > 0)
+                        Text('Charges: Rs ${chargesTotal.toStringAsFixed(2)}'),
+                      if (supplierAdjustedCharges > 0)
+                        Text(
+                          'Supplier Charge Deduction: -Rs ${supplierAdjustedCharges.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            color: Color(0xFF1D4ED8),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       if (InvoiceTemplateConfig.showProductDiscount &&
                           calculatedDiscount > 0)
+
                         Text(
                           'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
                           style: const TextStyle(
@@ -1655,7 +1691,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Widget _paidAmountField() {
+    final hasTransport = (double.tryParse(transportCtrl.text) ?? 0) > 0;
+    final hasLabour = (double.tryParse(labourCtrl.text) ?? 0) > 0;
+    final isPurchase = flow == CashFlow.cashOut;
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
@@ -1669,8 +1710,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-            SizedBox(width: 5),
-
+            const SizedBox(width: 8),
             Expanded(
               child: AppTextField(
                 controller: labourCtrl,
@@ -1683,7 +1723,63 @@ class _TransactionScreenState extends State<TransactionScreen> {
             ),
           ],
         ),
-        SizedBox(height: 10),
+        if (isPurchase && (hasTransport || hasLabour)) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasTransport)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Deduct Transport from Supplier Bill (Paid on Supplier\'s behalf)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: transportBorneBySupplier
+                        ? const Text(
+                            'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF1E40AF)),
+                          )
+                        : null,
+                    value: transportBorneBySupplier,
+                    activeColor: const Color(0xFF1152D4),
+                    onChanged: (val) {
+                      setState(() => transportBorneBySupplier = val ?? false);
+                    },
+                  ),
+                if (hasLabour)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Deduct Labour from Supplier Bill (Paid on Supplier\'s behalf)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: labourBorneBySupplier
+                        ? const Text(
+                            'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF1E40AF)),
+                          )
+                        : null,
+                    value: labourBorneBySupplier,
+                    activeColor: const Color(0xFF1152D4),
+                    onChanged: (val) {
+                      setState(() => labourBorneBySupplier = val ?? false);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
         AppTextField(
           label: (AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount'),
           keyboardType: TextInputType.number,
@@ -1693,6 +1789,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       ],
     );
   }
+
 
   Widget _discountSection() {
     return Card(
