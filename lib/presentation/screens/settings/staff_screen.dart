@@ -444,12 +444,19 @@ class _StaffScreenState extends State<StaffScreen> {
     }
   }
 
-  Future<void> _deleteStaff(int id) async {
+  Future<void> _deleteStaff(Map<String, dynamic> member) async {
+    final name = member['name'] ?? 'Staff Member';
+    final userUuid = member['uuid'] as String?;
+    final id = member['id'] as int;
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context)?.removeStaffMember ?? 'Remove Staff Member'),
-        content: Text(AppLocalizations.of(context)?.areYouSureYouWantToRemoveThisStaffMember ?? 'Are you sure you want to remove this staff member?'),
+        title: Text('Permanently Delete $name'),
+        content: Text(
+          'Are you sure you want to permanently delete "$name"? '
+          'This will remove their account and credentials from the cloud and prevent them from logging in.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -458,16 +465,32 @@ class _StaffScreenState extends State<StaffScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(context, true),
-            child: Text(AppLocalizations.of(context)?.remove ?? 'Remove'),
+            child: const Text('Permanent Delete'),
           ),
         ],
       ),
     );
 
     if (confirm == true) {
+      // 1. Delete locally from SQLite
       await DatabaseHelper.instance.deleteSync('users', where: 'id = ?', whereArgs: [id]);
+
+      // 2. Permanently delete from Supabase Auth & cloud users table via RPC
+      if (userUuid != null && userUuid.isNotEmpty) {
+        await UserDao.deleteStaffUser(userUuid);
+      }
+
       CloudSyncService().pushChanges();
       _loadData();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Staff member "$name" has been permanently deleted.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -618,7 +641,7 @@ class _StaffScreenState extends State<StaffScreen> {
                                           } else if (action == 'toggle_block') {
                                             _toggleBlockStaff(member);
                                           } else if (action == 'delete') {
-                                            _deleteStaff(member['id'] as int);
+                                            _deleteStaff(member);
                                           }
                                         },
                                         itemBuilder: (context) => [

@@ -339,6 +339,19 @@ class UserDao {
     }
   }
 
+  static Future<bool> deleteStaffUser(String userUuid) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'admin_delete_staff_user',
+        params: {'target_user_uuid': userUuid},
+      );
+      return res == true;
+    } catch (e) {
+      AppLogger.w('Failed to delete staff user via RPC: $e');
+      return false;
+    }
+  }
+
   static Future<void> logout() async {
     await _storage.delete(key: _passwordKey);
     await _storage.delete(key: _oldPinKey);

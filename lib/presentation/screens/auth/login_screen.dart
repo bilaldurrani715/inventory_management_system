@@ -42,6 +42,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _pinFocusNode = FocusNode();
   final _confirmPinFocusNode = FocusNode();
 
+  bool _hasCloudSuperAdmin = false;
+
   @override
   void dispose() {
     _authSubscription.cancel();
@@ -56,6 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _checkIfSuperAdminExists();
     _checkAccount();
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (data.event == AuthChangeEvent.passwordRecovery) {
@@ -71,11 +74,27 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  Future<void> _checkIfSuperAdminExists() async {
+    try {
+      final res = await Supabase.instance.client
+          .from('users')
+          .select('uuid')
+          .eq('role', 'SUPER_ADMIN')
+          .limit(1);
+      if (mounted) {
+        setState(() {
+          _hasCloudSuperAdmin = res.isNotEmpty;
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _checkAccount() async {
     try {
       final session = Supabase.instance.client.auth.currentSession;
 
       if (session == null) {
+        await _checkIfSuperAdminExists();
         if (mounted) {
           setState(() {
             mode = AuthMode.emailLogin;
@@ -203,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         setState(() => isSyncing = true);
 
-        // 🛡️ Check if a Super Admin is already registered in the cloud
+        // 🛡️ STRICT RULE 2: No signup allowed if a Super Admin already exists in the users table
         final superAdminCheck = await Supabase.instance.client
             .from('users')
             .select('uuid')
@@ -211,16 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
             .limit(1);
 
         if (superAdminCheck.isNotEmpty) {
-          // A Super Admin already exists. Only allow sign-up if this email was pre-registered in users table by admin.
-          final staffCheck = await Supabase.instance.client
-              .from('users')
-              .select('uuid')
-              .ilike('email', email)
-              .limit(1);
-
-          if (staffCheck.isEmpty) {
-            throw 'Registration is restricted: A Super Admin is already configured. Only pre-registered staff accounts can access the application. Please contact your administrator.';
-          }
+          throw 'Sign Up is disabled. A Super Admin is already configured for this system. Only staff accounts created by the Super Admin in Staff Management can log in.';
         }
 
         await Supabase.instance.client.auth.signUp(
@@ -803,7 +813,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  if (mode == AuthMode.emailLogin) ...[
+                  if (mode == AuthMode.emailLogin && !_hasCloudSuperAdmin) ...[
                     const SizedBox(height: 16),
                     Center(
                       child: TextButton(
@@ -813,7 +823,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             mode = AuthMode.emailSignup;
                           });
                         },
-                        child: const Text('Need an account? Sign Up'),
+                        child: const Text('First Time Setup? Create Super Admin Account'),
                       ),
                     ),
                   ],

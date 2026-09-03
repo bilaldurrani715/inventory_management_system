@@ -709,3 +709,25 @@ BEGIN
   RETURN false;
 END;
 $$;
+
+-- 3. admin_delete_staff_user
+CREATE OR REPLACE FUNCTION public.admin_delete_staff_user(target_user_uuid text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  -- Delete from auth identities and users
+  BEGIN
+    DELETE FROM auth.identities WHERE user_id = target_user_uuid::uuid;
+    DELETE FROM auth.users WHERE id = target_user_uuid::uuid;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
+  -- Delete from public.users
+  DELETE FROM public.users WHERE uuid = target_user_uuid;
+  RETURN true;
+END;
+$$;
+
