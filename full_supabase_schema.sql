@@ -731,3 +731,19 @@ BEGIN
 END;
 $$;
 
+-- 4. check_has_super_admin
+CREATE OR REPLACE FUNCTION public.check_has_super_admin()
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1 FROM public.users WHERE role = 'SUPER_ADMIN' AND is_deleted = 0
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_has_super_admin() TO anon, authenticated, service_role;
+
+

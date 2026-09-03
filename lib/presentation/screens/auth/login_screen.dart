@@ -76,17 +76,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _checkIfSuperAdminExists() async {
     try {
-      final res = await Supabase.instance.client
-          .from('users')
-          .select('uuid')
-          .eq('role', 'SUPER_ADMIN')
-          .limit(1);
+      final res = await Supabase.instance.client.rpc('check_has_super_admin');
       if (mounted) {
         setState(() {
-          _hasCloudSuperAdmin = res.isNotEmpty;
+          _hasCloudSuperAdmin = res == true;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.w('Check super admin rpc error: $e');
+    }
   }
 
   Future<void> _checkAccount() async {
@@ -126,13 +124,9 @@ class _LoginScreenState extends State<LoginScreen> {
             mode = AuthMode.restore;
           } else {
             // 🛡️ SECURITY: Check if a Super Admin is already configured in the cloud
-            final superAdminCheck = await Supabase.instance.client
-                .from('users')
-                .select('uuid')
-                .eq('role', 'SUPER_ADMIN')
-                .limit(1);
+            final hasSuperAdmin = await Supabase.instance.client.rpc('check_has_super_admin');
 
-            if (superAdminCheck.isNotEmpty) {
+            if (hasSuperAdmin == true) {
               await Supabase.instance.client.auth.signOut();
               throw 'Access Denied: A Super Admin is already configured for this system. Only pre-registered staff accounts can access the application. Please contact your administrator.';
             } else {
@@ -223,13 +217,9 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => isSyncing = true);
 
         // 🛡️ STRICT RULE 2: No signup allowed if a Super Admin already exists in the users table
-        final superAdminCheck = await Supabase.instance.client
-            .from('users')
-            .select('uuid')
-            .eq('role', 'SUPER_ADMIN')
-            .limit(1);
+        final hasSuperAdmin = await Supabase.instance.client.rpc('check_has_super_admin');
 
-        if (superAdminCheck.isNotEmpty) {
+        if (hasSuperAdmin == true) {
           throw 'Sign Up is disabled. A Super Admin is already configured for this system. Only staff accounts created by the Super Admin in Staff Management can log in.';
         }
 
