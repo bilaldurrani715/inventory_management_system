@@ -9,6 +9,8 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:uuid/uuid.dart';
 
@@ -232,6 +234,16 @@ class _StaffScreenState extends State<StaffScreen> {
                               'uuid': userUuid,
                               'created_at': now,
                             });
+
+                            // 🔒 Automatically ensure Role-Based Access is enabled & saved so it never auto-disables
+                            InvoiceTemplateConfig.enableRoleBasedAccess = true;
+                            if (_activeBusinessId != null) {
+                              await BusinessSettingsDao.toggleFeature(
+                                _activeBusinessId!,
+                                'enable_role_based_access',
+                                true,
+                              );
+                            }
 
                             // Push to cloud in background
                             CloudSyncService().pushChanges();

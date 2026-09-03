@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
@@ -22,23 +23,31 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDB() async {
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
-    }
-
-    final dir = await getApplicationDocumentsDirectory();
-    final path = join(dir.path, 'inventory.db');
-
-    return databaseFactory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(
+    if (Platform.isAndroid || Platform.isIOS) {
+      final dbPath = await sqflite.getDatabasesPath();
+      final path = join(dbPath, 'inventory.db');
+      return sqflite.openDatabase(
+        path,
         version: _dbVersion,
-        onCreate: _onCreate, // fresh install
+        onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onOpen: _onOpen,
-      ),
-    );
+      );
+    } else {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      final dir = await getApplicationDocumentsDirectory();
+      final path = join(dir.path, 'inventory.db');
+      return databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: _dbVersion,
+          onCreate: _onCreate,
+          onUpgrade: _onUpgrade,
+          onOpen: _onOpen,
+        ),
+      );
+    }
   }
 
   Future<void> _onOpen(Database db) async {
@@ -722,13 +731,11 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE investors (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        uuid TEXT UNIQUE,
         business_id INTEGER,
         name TEXT NOT NULL,
         phone TEXT,
         balance REAL NOT NULL DEFAULT 0.0,
         created_at TEXT,
-        updated_at TEXT,
         $_syncColumns
       )
     ''');
@@ -736,14 +743,12 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE investor_transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        uuid TEXT UNIQUE,
         investor_id INTEGER NOT NULL,
         type TEXT CHECK(type IN ('DEPOSIT','WITHDRAWAL','PROFIT','LOSS')),
         amount REAL NOT NULL,
         transaction_date TEXT NOT NULL,
         note TEXT,
         created_at TEXT,
-        updated_at TEXT,
         $_syncColumns,
         FOREIGN KEY(investor_id) REFERENCES investors(id)
       )

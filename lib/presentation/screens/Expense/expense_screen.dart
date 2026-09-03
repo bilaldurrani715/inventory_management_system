@@ -10,6 +10,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/add_expense_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -189,9 +190,16 @@ class ExpenseScreen extends StatelessWidget {
                                           )
                                         : RefreshIndicator(
                                             onRefresh: () => vm.load(),
-                                            child: _ExpenseListOrTable(
-                                              expenses: vm.expenses,
-                                              isMobile: width < 600,
+                                            child: FutureBuilder<String>(
+                                              future: UserDao.getUserRole(),
+                                              builder: (context, snapshot) {
+                                                final role = snapshot.data ?? 'SUPER_ADMIN';
+                                                return _ExpenseListOrTable(
+                                                  expenses: vm.expenses,
+                                                  isMobile: width < 600,
+                                                  userRole: role,
+                                                );
+                                              },
                                             ),
                                           ),
                                   ),
@@ -350,8 +358,13 @@ class _TotalCard extends StatelessWidget {
 class _ExpenseListOrTable extends StatelessWidget {
   final List<DailyExpense> expenses;
   final bool isMobile;
+  final String userRole;
 
-  const _ExpenseListOrTable({required this.expenses, required this.isMobile});
+  const _ExpenseListOrTable({
+    required this.expenses,
+    required this.isMobile,
+    this.userRole = 'SUPER_ADMIN',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +399,7 @@ class _ExpenseListOrTable extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
-                    if (!(e.note?.startsWith('tx_charge:') ?? false))
+                    if (!(e.note?.startsWith('tx_charge:') ?? false) && userRole != 'SALESMAN')
                       PopupMenuButton<String>(
                       icon: const Icon(Icons.more_vert, size: 20),
                       padding: EdgeInsets.zero,
@@ -524,7 +537,7 @@ class _ExpenseListOrTable extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (!(e.note?.startsWith('tx_charge:') ?? false)) ...[
+                    if (!(e.note?.startsWith('tx_charge:') ?? false) && userRole != 'SALESMAN') ...[
                       IconButton(
                         icon: const Icon(Icons.edit, color: Colors.blue, size: 20),
                         onPressed: () {

@@ -33,6 +33,8 @@ class _SidebarState extends State<Sidebar> {
   bool _isSuperAdmin = true;
   String _userRole = 'SUPER_ADMIN';
 
+  Map<String, dynamic>? _activeUser;
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +52,7 @@ class _SidebarState extends State<Sidebar> {
   }
 
   Future<void> _loadBusinesses() async {
+    _activeUser = await UserDao.getActiveUserRow();
     _userRole = await UserDao.getUserRole();
     _activeBusinessId = await UserDao.getActiveBusinessId();
     _isSuperAdmin = await UserDao.isSuperAdmin();
@@ -145,93 +148,198 @@ class _SidebarState extends State<Sidebar> {
       ),
       child: Column(
         children: [
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
 
-          /// ================= HEADER (FIXED) =================
+          /// ================= ACCOUNT ROLE TAG =================
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: _userRole == 'SUPER_ADMIN'
+                  ? const Color(0xFF4F46E5).withValues(alpha: 0.08)
+                  : _userRole == 'BRANCH_ADMIN'
+                      ? const Color(0xFF0284C7).withValues(alpha: 0.08)
+                      : const Color(0xFF059669).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _userRole == 'SUPER_ADMIN'
+                    ? const Color(0xFF4F46E5).withValues(alpha: 0.3)
+                    : _userRole == 'BRANCH_ADMIN'
+                        ? const Color(0xFF0284C7).withValues(alpha: 0.3)
+                        : const Color(0xFF059669).withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _userRole == 'SUPER_ADMIN'
+                      ? Icons.admin_panel_settings
+                      : _userRole == 'BRANCH_ADMIN'
+                          ? Icons.business_center
+                          : Icons.badge,
+                  size: 20,
+                  color: _userRole == 'SUPER_ADMIN'
+                      ? const Color(0xFF4F46E5)
+                      : _userRole == 'BRANCH_ADMIN'
+                          ? const Color(0xFF0284C7)
+                          : const Color(0xFF059669),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _userRole == 'SUPER_ADMIN'
+                            ? 'SUPER ADMIN'
+                            : _userRole == 'BRANCH_ADMIN'
+                                ? 'BRANCH ADMIN'
+                                : 'SALESMAN',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: _userRole == 'SUPER_ADMIN'
+                              ? const Color(0xFF4F46E5)
+                              : _userRole == 'BRANCH_ADMIN'
+                                  ? const Color(0xFF0284C7)
+                                  : const Color(0xFF059669),
+                        ),
+                      ),
+                      Text(
+                        (_activeUser?['name'] ?? _activeUser?['email'] ?? 'Active Account').toString(),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          /// ================= HEADER (BUSINESS) =================
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: _businesses.isEmpty
                 ? const CircularProgressIndicator()
-                : DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      isExpanded: true,
-                      value:
-                          _businesses.any((b) => b['id'] == _activeBusinessId)
-                          ? _activeBusinessId
-                          : _businesses.first['id'] as int,
-                      icon: _isSuperAdmin 
-                          ? const Icon(
-                              Icons.swap_vert,
+                : _userRole == 'SALESMAN'
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF9FAFB),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.storefront,
                               color: Color(0xFF1152D4),
-                            )
-                          : const SizedBox.shrink(),
-                      items: [
-                        ..._businesses.map((b) {
-                          return DropdownMenuItem<int>(
-                            value: b['id'] as int,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.storefront,
-                                  color: Color(0xFF1152D4),
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    b['name'] as String,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                              size: 18,
                             ),
-                          );
-                        }),
-                        if (kAllowMultipleBusinesses && _isSuperAdmin)
-                          DropdownMenuItem<int>(
-                            value: -1,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.add_business,
-                                  color: Color(0xFF1152D4),
-                                  size: 20,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _businesses.any((b) => b['id'] == _activeBusinessId)
+                                    ? (_businesses.firstWhere((b) => b['id'] == _activeBusinessId)['name'] as String)
+                                    : (_businesses.first['name'] as String),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    loc?.addNewBusiness ?? 'Add New Business',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          isExpanded: true,
+                          value:
+                              _businesses.any((b) => b['id'] == _activeBusinessId)
+                              ? _activeBusinessId
+                              : _businesses.first['id'] as int,
+                          icon: _isSuperAdmin 
+                              ? const Icon(
+                                  Icons.swap_vert,
+                                  color: Color(0xFF1152D4),
+                                )
+                              : const SizedBox.shrink(),
+                          items: [
+                            ..._businesses.map((b) {
+                              return DropdownMenuItem<int>(
+                                value: b['id'] as int,
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.storefront,
                                       color: Color(0xFF1152D4),
+                                      size: 20,
                                     ),
-                                  ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        b['name'] as String,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
-                      ],
-                      onChanged: !_isSuperAdmin ? null : (newId) async {
-                        if (newId == -1) {
-                          _showAddBusinessDialog(context);
-                        } else if (newId != null &&
-                            newId != _activeBusinessId) {
-                          await UserDao.setActiveBusinessId(newId);
-                          if (context.mounted) {
-                            Navigator.pushReplacementNamed(
-                              context,
-                              AppRoutes.dashboard,
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ),
+                              );
+                            }),
+                            if (kAllowMultipleBusinesses && _isSuperAdmin)
+                              DropdownMenuItem<int>(
+                                value: -1,
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.add_business,
+                                      color: Color(0xFF1152D4),
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        loc?.addNewBusiness ?? 'Add New Business',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: Color(0xFF1152D4),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                          onChanged: !_isSuperAdmin ? null : (newId) async {
+                            if (newId == -1) {
+                              _showAddBusinessDialog(context);
+                            } else if (newId != null &&
+                                newId != _activeBusinessId) {
+                              await UserDao.setActiveBusinessId(newId);
+                              if (context.mounted) {
+                                Navigator.pushReplacementNamed(
+                                  context,
+                                  AppRoutes.dashboard,
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
           ),
 
           const Divider(height: 1),
@@ -252,19 +360,20 @@ class _SidebarState extends State<Sidebar> {
                       title: loc?.dashboard ?? 'Dashboard',
                       route: AppRoutes.dashboard,
                     ),
-                    _navItem(
-                      context,
-                      icon: Icons.inventory_2,
-                      title: loc?.products ?? 'Products',
-                      route: AppRoutes.products,
-                    ),
+                    if (_userRole != 'SALESMAN')
+                      _navItem(
+                        context,
+                        icon: Icons.inventory_2,
+                        title: loc?.products ?? 'Products',
+                        route: AppRoutes.products,
+                      ),
                     _navItem(
                       context,
                       icon: Icons.group,
                       title: loc?.parties ?? 'Parties',
                       route: AppRoutes.parties,
                     ),
-                    if (InvoiceTemplateConfig.showInvestors)
+                    if (InvoiceTemplateConfig.showInvestors && _userRole != 'SALESMAN')
                       _navItem(
                         context,
                         icon: Icons.monetization_on,
@@ -278,7 +387,7 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.transaction,
                     ),
 
-                    if (InvoiceTemplateConfig.showSalesmanInInvoice)
+                    if (InvoiceTemplateConfig.showSalesmanInInvoice && _userRole != 'SALESMAN')
                       _navItem(
                         context,
                         icon: Icons.badge,
@@ -293,53 +402,54 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.expenses,
                     ),
 
-
-                    _navItem(
-                      context,
-                      icon: Icons.receipt,
-                      title: loc?.customQuotation ?? 'Custom Quotation',
-                      route: AppRoutes.quotation,
-                    ),
-
-                    const Divider(height: 24),
-
-                    _navItem(
-                      context,
-                      icon: Icons.payments,
-                      title: loc?.cashBook ?? 'Cash Book',
-                      route: AppRoutes.cashBook,
-                    ),
-
-                    _navItem(
-                      context,
-                      icon: Icons.account_balance,
-                      title: 'Bank Accounts',
-                      route: AppRoutes.bankAccounts,
-                    ),
-
-                    if (kAllowDirectSale)
+                    if (_userRole != 'SALESMAN')
                       _navItem(
                         context,
-                        icon: Icons.local_shipping_outlined,
-                        title: loc?.directSales ?? 'Direct Sales',
-                        route: AppRoutes.directSales,
+                        icon: Icons.receipt,
+                        title: loc?.customQuotation ?? 'Custom Quotation',
+                        route: AppRoutes.quotation,
                       ),
 
-                    if (kAllowReserveStock)
+                    if (_userRole != 'SALESMAN') ...[
+                      const Divider(height: 24),
+
                       _navItem(
                         context,
-                        icon: Icons.lock_outline,
-                        title: loc?.reservedStock ?? 'Reserved Stock',
-                        route: AppRoutes.reservedSales,
+                        icon: Icons.payments,
+                        title: loc?.cashBook ?? 'Cash Book',
+                        route: AppRoutes.cashBook,
                       ),
 
+                      _navItem(
+                        context,
+                        icon: Icons.account_balance,
+                        title: 'Bank Accounts',
+                        route: AppRoutes.bankAccounts,
+                      ),
 
-                    _navItem(
-                      context,
-                      icon: Icons.bar_chart,
-                      title: loc?.reports ?? 'Reports',
-                      route: AppRoutes.reports,
-                    ),
+                      if (kAllowDirectSale)
+                        _navItem(
+                          context,
+                          icon: Icons.local_shipping_outlined,
+                          title: loc?.directSales ?? 'Direct Sales',
+                          route: AppRoutes.directSales,
+                        ),
+
+                      if (kAllowReserveStock)
+                        _navItem(
+                          context,
+                          icon: Icons.lock_outline,
+                          title: loc?.reservedStock ?? 'Reserved Stock',
+                          route: AppRoutes.reservedSales,
+                        ),
+
+                      _navItem(
+                        context,
+                        icon: Icons.bar_chart,
+                        title: loc?.reports ?? 'Reports',
+                        route: AppRoutes.reports,
+                      ),
+                    ],
                     if (UserDao.enableRoleBasedAccess && (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN'))
                       _navItem(
                         context,

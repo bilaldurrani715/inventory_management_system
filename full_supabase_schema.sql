@@ -4,6 +4,9 @@
 -- Run this complete script in the Supabase SQL Editor for any new/client Supabase project.
 -- =======================================================================================
 
+-- ENABLE EXTENSIONS
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- 1. USERS
 CREATE TABLE IF NOT EXISTS users (
     uuid TEXT PRIMARY KEY,
@@ -13,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN',
     assigned_business_id INTEGER,
     assigned_business_uuid TEXT,
+    is_blocked INTEGER DEFAULT 0,
     created_at TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
@@ -513,3 +517,195 @@ BEGIN
         EXECUTE format('CREATE POLICY "Auth access %I" ON %I FOR ALL USING (auth.role() = ''authenticated'');', t, t);
     END LOOP;
 END $$;
+
+-- =======================================================================================
+-- RPC FUNCTIONS
+-- =======================================================================================
+
+-- 1. admin_create_staff_user
+CREATE OR REPLACE FUNCTION public.admin_create_staff_user(
+  p_email text,
+  p_password text,
+  p_name text,
+  p_phone text,
+  p_role text
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_user_id uuid;
+  v_encrypted_pw text;
+BEGIN
+  p_email := LOWER(TRIM(p_email));
+  v_encrypted_pw := extensions.crypt(p_password, extensions.gen_salt('bf', 10));
+
+  SELECT id INTO v_user_id FROM auth.users WHERE LOWER(email) = p_email;
+  
+  IF v_user_id IS NOT NULL THEN
+    UPDATE auth.users
+    SET encrypted_password = v_encrypted_pw,
+        raw_user_meta_data = jsonb_build_object('sub', v_user_id::text, 'name', p_name, 'phone', p_phone, 'role', p_role, 'email', p_email, 'email_verified', true),
+        email_confirmed_at = COALESCE(email_confirmed_at, now()),
+        confirmed_at = COALESCE(confirmed_at, now()),
+        phone = NULL,
+        confirmation_token = '',
+        recovery_token = '',
+        email_change_token_new = '',
+        email_change = '',
+        phone_change = '',
+        phone_change_token = '',
+        reauthentication_token = '',
+        updated_at = now()
+    WHERE id = v_user_id;
+
+    IF NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = v_user_id) THEN
+      INSERT INTO auth.identities (
+        id,
+        user_id,
+        identity_data,
+        provider,
+        provider_id,
+        last_sign_in_at,
+        created_at,
+        updated_at
+      ) VALUES (
+        gen_random_uuid(),
+        v_user_id,
+        jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'email_verified', false, 'phone_verified', false),
+        'email',
+        v_user_id::text,
+        now(),
+        now(),
+        now()
+      );
+    END IF;
+
+    RETURN v_user_id::text;
+  END IF;
+
+  v_user_id := gen_random_uuid();
+
+  INSERT INTO auth.users (
+    id,
+    instance_id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    confirmed_at,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    created_at,
+    updated_at,
+    phone,
+    confirmation_token,
+    recovery_token,
+    email_change_token_new,
+    email_change,
+    phone_change,
+    phone_change_token,
+    reauthentication_token,
+    email_change_token_current,
+    email_change_confirm_status,
+    is_super_admin,
+    is_sso_user,
+    is_anonymous
+  ) VALUES (
+    v_user_id,
+    '00000000-0000-0000-0000-000000000000'::uuid,
+    'authenticated',
+    'authenticated',
+    p_email,
+    v_encrypted_pw,
+    now(),
+    now(),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object('sub', v_user_id::text, 'name', p_name, 'phone', p_phone, 'role', p_role, 'email', p_email, 'email_verified', false),
+    now(),
+    now(),
+    NULL,
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    0,
+    NULL,
+    false,
+    false
+  );
+
+  INSERT INTO auth.identities (
+    id,
+    user_id,
+    identity_data,
+    provider,
+    provider_id,
+    last_sign_in_at,
+    created_at,
+    updated_at
+  ) VALUES (
+    gen_random_uuid(),
+    v_user_id,
+    jsonb_build_object('sub', v_user_id::text, 'email', p_email, 'email_verified', false, 'phone_verified', false),
+    'email',
+    v_user_id::text,
+    now(),
+    now(),
+    now()
+  );
+
+  RETURN v_user_id::text;
+END;
+$$;
+
+-- 2. admin_update_user_password
+CREATE OR REPLACE FUNCTION public.admin_update_user_password(target_user_uuid text, new_password text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_email text;
+  v_name text;
+  v_phone text;
+  v_role text;
+BEGIN
+  BEGIN
+    UPDATE auth.users
+    SET encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf', 10)),
+        email_confirmed_at = COALESCE(email_confirmed_at, now()),
+        updated_at = now()
+    WHERE id = target_user_uuid::uuid;
+
+    IF FOUND THEN
+      RETURN true;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
+  SELECT email, name, phone, role INTO v_email, v_name, v_phone, v_role 
+  FROM public.users 
+  WHERE uuid = target_user_uuid OR id::text = target_user_uuid;
+
+  IF v_email IS NOT NULL AND v_email <> '' THEN
+    PERFORM public.admin_create_staff_user(
+      v_email, 
+      new_password, 
+      COALESCE(v_name, 'Staff'), 
+      COALESCE(v_phone, ''), 
+      COALESCE(v_role, 'SALESMAN')
+    );
+    RETURN true;
+  END IF;
+
+  RETURN false;
+END;
+$$;

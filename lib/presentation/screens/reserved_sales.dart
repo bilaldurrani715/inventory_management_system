@@ -619,19 +619,21 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                                     ),
                                                     const SizedBox(height: 6),
 
-                                                    AppButton(
-                                                      text: 'Edit',
-                                                      variant: AppButtonVariant.outline,
-                                                      onPressed: () async {
-                                                        await Navigator.pushNamed(
-                                                          context,
-                                                          AppRoutes.transactionEdit,
-                                                          arguments: sale['id'],
-                                                        );
-                                                        _loadReservedSales();
-                                                      },
-                                                    ),
-                                                    const SizedBox(height: 6),
+                                                    if (_userRole != 'SALESMAN') ...[
+                                                      AppButton(
+                                                        text: 'Edit',
+                                                        variant: AppButtonVariant.outline,
+                                                        onPressed: () async {
+                                                          await Navigator.pushNamed(
+                                                            context,
+                                                            AppRoutes.transactionEdit,
+                                                            arguments: sale['id'],
+                                                          );
+                                                          _loadReservedSales();
+                                                        },
+                                                      ),
+                                                      const SizedBox(height: 6),
+                                                    ],
 
                                                     if (_userRole != 'SALESMAN')
                                                       AppButton(

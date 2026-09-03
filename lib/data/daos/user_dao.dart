@@ -182,7 +182,6 @@ class UserDao {
   /// =========================
   static Future<bool> login(String password) async {
     final savedPass = await getPassword();
-    print(savedPass);
     return savedPass != null && savedPass == password;
   }
 
@@ -244,7 +243,7 @@ class UserDao {
 
   static Future<String> getUserRole() async {
     if (!enableRoleBasedAccess) {
-      return 'SUPER_ADMIN'; // Grant full access to everyone when disabled
+      return 'SUPER_ADMIN'; // All role restrictions lifted when disabled by admin in Settings
     }
 
     final user = await getActiveUserRow();

@@ -46,69 +46,89 @@ void main() async {
 
   // 💻 DESKTOP INITIALIZATION
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    try {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
 
-    await windowManager.ensureInitialized();
-    WindowOptions windowOptions = const WindowOptions(
-      size: Size(1280, 720),
-      center: true,
-      skipTaskbar: false,
-      title: 'Inventory Management System',
-    );
-    windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
+      await windowManager.ensureInitialized();
+      WindowOptions windowOptions = const WindowOptions(
+        size: Size(1280, 720),
+        center: true,
+        skipTaskbar: false,
+        title: 'Inventory Management System',
+      );
+      windowManager.waitUntilReadyToShow(windowOptions, () async {
+        await windowManager.show();
+        await windowManager.focus();
+      });
+    } catch (e) {
+      AppLogger.e('Desktop windowManager error: $e', e);
+    }
   }
 
   // 📱 MOBILE BACKGROUND TASK INITIALIZATION
   if (Platform.isAndroid || Platform.isIOS) {
-    await Workmanager().initialize(callbackDispatcher);
+    try {
+      await Workmanager().initialize(callbackDispatcher);
 
-    // Register periodic sync task (every 1 hour)
-    await Workmanager().registerPeriodicTask(
-      'sync-task-periodic',
-      'syncTask',
-      frequency: const Duration(hours: 1),
-      constraints: Constraints(
-        networkType: NetworkType.connected,
-        requiresBatteryNotLow: true,
-      ),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-    );
+      // Register periodic sync task (every 1 hour)
+      await Workmanager().registerPeriodicTask(
+        'sync-task-periodic',
+        'syncTask',
+        frequency: const Duration(hours: 1),
+        constraints: Constraints(
+          networkType: NetworkType.connected,
+          requiresBatteryNotLow: true,
+        ),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+    } catch (e) {
+      AppLogger.e('Workmanager init error (non-fatal): $e', e);
+    }
 
-    // Configure system UI overlays for mobile so status bar and navigation bar icons remain visible
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
-    );
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.edgeToEdge,
-    );
+    try {
+      // Configure system UI overlays for mobile so status bar and navigation bar icons remain visible
+      SystemChrome.setSystemUIOverlayStyle(
+        const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+      );
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.edgeToEdge,
+      );
+    } catch (e) {
+      AppLogger.e('SystemChrome error: $e', e);
+    }
   }
 
   // ☁️ INITIALIZE SUPABASE
-  await SupabaseConfig.initialize();
+  try {
+    await SupabaseConfig.initialize();
+  } catch (e) {
+    AppLogger.e('SupabaseConfig error: $e', e);
+  }
 
   // 🔥 AWAIT DATABASE HERE
   final database = await DatabaseHelper.instance.database;
 
   // 📡 SETUP CONNECTIVITY LISTENER FOR AUTO-SYNC
-  Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
-    if (results.contains(ConnectivityResult.mobile) || 
-        results.contains(ConnectivityResult.wifi) || 
-        results.contains(ConnectivityResult.ethernet)) {
-      AppLogger.i('Network Restored: Triggering Auto-Sync');
-      CloudSyncService().sync().catchError((e) {
-        AppLogger.e('Auto-Sync failed', e);
-      });
-    }
-  });
+  try {
+    Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
+      if (results.contains(ConnectivityResult.mobile) || 
+          results.contains(ConnectivityResult.wifi) || 
+          results.contains(ConnectivityResult.ethernet)) {
+        AppLogger.i('Network Restored: Triggering Auto-Sync');
+        CloudSyncService().sync().catchError((e) {
+          AppLogger.e('Auto-Sync failed', e);
+        });
+      }
+    });
+  } catch (e) {
+    AppLogger.e('Connectivity listener error: $e', e);
+  }
 
   runApp(
     MultiProvider(

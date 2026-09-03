@@ -39,10 +39,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   String? error;
   late final StreamSubscription<AuthState> _authSubscription;
+  final _pinFocusNode = FocusNode();
+  final _confirmPinFocusNode = FocusNode();
 
   @override
   void dispose() {
     _authSubscription.cancel();
+    _pinFocusNode.dispose();
+    _confirmPinFocusNode.dispose();
     emailCtrl.dispose();
     passCtrl.dispose();
     confirmCtrl.dispose();
@@ -68,68 +72,105 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _checkAccount() async {
-    final hasPin = await UserDao.hasPassword();
-    final hasBus = await DatabaseHelper.instance.hasBusiness();
-    final session = Supabase.instance.client.auth.currentSession;
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
 
-    if (session == null) {
+      if (session == null) {
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.emailLogin;
+            loading = false;
+            error = null;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+        }
+        return;
+      }
+
+      final hasBus = await DatabaseHelper.instance.hasBusiness();
+      if (!hasBus) {
+        try {
+          var remoteMatches = await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq('uuid', session.user.id);
+          
+          if (remoteMatches.isEmpty && session.user.email != null) {
+            remoteMatches = await Supabase.instance.client
+                .from('users')
+                .select()
+                .ilike('email', session.user.email!);
+          }
+          
+          if (remoteMatches.isNotEmpty) {
+            mode = AuthMode.restore;
+          } else {
+            // 🛡️ SECURITY: Check if a Super Admin is already configured in the cloud
+            final superAdminCheck = await Supabase.instance.client
+                .from('users')
+                .select('uuid')
+                .eq('role', 'SUPER_ADMIN')
+                .limit(1);
+
+            if (superAdminCheck.isNotEmpty) {
+              await Supabase.instance.client.auth.signOut();
+              throw 'Access Denied: A Super Admin is already configured for this system. Only pre-registered staff accounts can access the application. Please contact your administrator.';
+            } else {
+              // No Super Admin exists yet. First registrant becomes Super Admin.
+              mode = AuthMode.createNew;
+            }
+          }
+
+          if (mounted) {
+            setState(() {
+              loading = false;
+            });
+          }
+          await _submit();
+        } catch (e) {
+          AppLogger.e('Failed to check remote business: $e');
+          if (mounted) {
+            setState(() {
+              error = '$e';
+              loading = false;
+            });
+          }
+        }
+        return;
+      }
+
+      final hasPin = await UserDao.hasPassword();
+      if (!hasPin) {
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.createPin;
+            loading = false;
+            error = null;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _pinFocusNode.requestFocus();
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.localLogin;
+            loading = false;
+            error = null;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+        }
+      }
+    } catch (e) {
+      AppLogger.e('Error during _checkAccount: $e', e);
       if (mounted) {
         setState(() {
           mode = AuthMode.emailLogin;
           loading = false;
-          error = null;
-          passCtrl.clear();
-          confirmCtrl.clear();
-        });
-      }
-    } else if (!hasPin) {
-      if (mounted) {
-        setState(() {
-          mode = AuthMode.createPin;
-          loading = false;
-          error = null;
-          passCtrl.clear();
-          confirmCtrl.clear();
-        });
-      }
-    } else if (!hasBus) {
-      try {
-        var remoteMatches = await Supabase.instance.client
-            .from('users')
-            .select()
-            .eq('uuid', session.user.id);
-        
-        if (remoteMatches.isEmpty && session.user.email != null) {
-          remoteMatches = await Supabase.instance.client
-              .from('users')
-              .select()
-              .ilike('email', session.user.email!);
-        }
-        
-        mode = remoteMatches.isNotEmpty ? AuthMode.restore : AuthMode.createNew;
-        if (mounted) {
-          setState(() {
-            loading = false;
-          });
-        }
-        await _submit();
-      } catch (e) {
-        AppLogger.e('Failed to check remote business: $e');
-        if (mounted) {
-          setState(() {
-            error = 'Failed to connect to cloud: $e';
-            loading = false;
-          });
-        }
-      }
-    } else {
-      if (mounted) {
-        setState(() {
-          mode = AuthMode.localLogin;
-          loading = false;
-          error = null;
-          passCtrl.clear();
-          confirmCtrl.clear();
         });
       }
     }
@@ -161,6 +202,27 @@ class _LoginScreenState extends State<LoginScreen> {
           throw 'Passwords do not match';
         }
         setState(() => isSyncing = true);
+
+        // 🛡️ Check if a Super Admin is already registered in the cloud
+        final superAdminCheck = await Supabase.instance.client
+            .from('users')
+            .select('uuid')
+            .eq('role', 'SUPER_ADMIN')
+            .limit(1);
+
+        if (superAdminCheck.isNotEmpty) {
+          // A Super Admin already exists. Only allow sign-up if this email was pre-registered in users table by admin.
+          final staffCheck = await Supabase.instance.client
+              .from('users')
+              .select('uuid')
+              .ilike('email', email)
+              .limit(1);
+
+          if (staffCheck.isEmpty) {
+            throw 'Registration is restricted: A Super Admin is already configured. Only pre-registered staff accounts can access the application. Please contact your administrator.';
+          }
+        }
+
         await Supabase.instance.client.auth.signUp(
           email: email,
           password: pass,
@@ -207,7 +269,8 @@ class _LoginScreenState extends State<LoginScreen> {
         if (pass != confirm) throw 'PINs do not match';
         setState(() => isSyncing = true);
         await UserDao.savePassword(pass);
-        await _checkAccount();
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       } else if (mode == AuthMode.localLogin) {
         if (pass.isEmpty) throw 'Please enter your local PIN';
         final ok = await UserDao.login(pass);
@@ -236,18 +299,69 @@ class _LoginScreenState extends State<LoginScreen> {
           'created_at': now,
           'uuid': user.id, // Map Supabase user ID here
           'updated_at': now,
-          'is_synced': 0,
+          'is_synced': 1,
         });
 
+        // 🛡️ Immediately register Super Admin in cloud users table
+        try {
+          await Supabase.instance.client.from('users').upsert({
+            'uuid': user.id,
+            'email': user.email,
+            'name': 'Admin',
+            'role': 'SUPER_ADMIN',
+            'assigned_business_id': null,
+            'is_blocked': 0,
+            'created_at': now,
+            'updated_at': now,
+            'is_synced': 1,
+            'is_deleted': 0,
+          });
+        } catch (e) {
+          AppLogger.w('Cloud super admin register note: $e');
+        }
+
+        final bizUuid = const Uuid().v4();
         await db.insert('businesses', {
           'id': 1,
           'user_id': user.id, // Supabase Auth UUID
           'name': 'My Business',
           'created_at': now,
-          'uuid': const Uuid().v4(),
+          'uuid': bizUuid,
           'updated_at': now,
-          'is_synced': 0,
+          'is_synced': 1,
         });
+
+        // 🛡️ Immediately register Business in cloud businesses table
+        try {
+          await Supabase.instance.client.from('businesses').upsert({
+            'uuid': bizUuid,
+            'name': 'My Business',
+            'user_id': user.id,
+            'created_at': now,
+            'updated_at': now,
+            'is_synced': 1,
+            'is_deleted': 0,
+          });
+        } catch (e) {
+          AppLogger.w('Cloud business register note: $e');
+        }
+
+        final hasPin = await UserDao.hasPassword();
+        if (!hasPin) {
+          if (mounted) {
+            setState(() {
+              mode = AuthMode.createPin;
+              isSyncing = false;
+              loading = false;
+              passCtrl.clear();
+              confirmCtrl.clear();
+            });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _pinFocusNode.requestFocus();
+            });
+          }
+          return;
+        }
 
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
@@ -351,6 +465,23 @@ class _LoginScreenState extends State<LoginScreen> {
           }
         }
 
+        final hasPin = await UserDao.hasPassword();
+        if (!hasPin) {
+          if (mounted) {
+            setState(() {
+              mode = AuthMode.createPin;
+              isSyncing = false;
+              loading = false;
+              passCtrl.clear();
+              confirmCtrl.clear();
+            });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _pinFocusNode.requestFocus();
+            });
+          }
+          return;
+        }
+
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       }
@@ -407,48 +538,6 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => isSyncing = false);
       }
     }
-  }
-
-  Future<String?> _showPhonePromptDialog() async {
-    final phoneCtrl = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Verify Phone Number'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Please enter the phone number assigned to your account by the administrator to restore your data.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: phoneCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Phone Number',
-                hintText: 'e.g. 03001234567',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.phone,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, null),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context, phoneCtrl.text.trim());
-            },
-            child: const Text('Verify & Restore'),
-          ),
-        ],
-      ),
-    );
   }
 
   String _getTitle() {
@@ -610,6 +699,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (mode != AuthMode.createNew && mode != AuthMode.restore)
                     TextField(
                       controller: passCtrl,
+                      focusNode: _pinFocusNode,
+                      autofocus: true,
+                      textInputAction: (mode == AuthMode.createPin ||
+                              mode == AuthMode.emailSignup ||
+                              mode == AuthMode.updatePassword)
+                          ? TextInputAction.next
+                          : TextInputAction.done,
                       obscureText: _obscurePassword,
                       keyboardType:
                           (mode == AuthMode.localLogin ||
@@ -635,7 +731,15 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      onSubmitted: (_) => _submit(),
+                      onSubmitted: (_) {
+                        if (mode == AuthMode.createPin ||
+                            mode == AuthMode.emailSignup ||
+                            mode == AuthMode.updatePassword) {
+                          _confirmPinFocusNode.requestFocus();
+                        } else {
+                          _submit();
+                        }
+                      },
                     ),
 
                   if (mode == AuthMode.emailLogin)
@@ -653,6 +757,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     TextField(
                       controller: confirmCtrl,
+                      focusNode: _confirmPinFocusNode,
+                      textInputAction: TextInputAction.done,
                       obscureText: _obscurePassword,
                       keyboardType: mode == AuthMode.createPin
                           ? TextInputType.number

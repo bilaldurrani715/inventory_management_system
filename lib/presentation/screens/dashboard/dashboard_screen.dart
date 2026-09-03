@@ -1152,7 +1152,8 @@ class _ExpandableTxList extends StatelessWidget {
                   }
 
                   return [
-                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    if (userRole != 'SALESMAN')
+                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
                     if (isSale)
                       const PopupMenuItem(
                         value: 'share_pdf',

@@ -41,6 +41,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showInvestors = InvoiceTemplateConfig.showInvestors;
   bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
+  String _userRole = 'SUPER_ADMIN';
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int? _businessId;
 
   Future<void> _loadBusiness() async {
+    _userRole = await UserDao.getUserRole();
     _businessId = await UserDao.getActiveBusinessId();
     final db = await DatabaseHelper.instance.database;
     final res = await db.query(
@@ -303,20 +306,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _Header(isMobile: !showSidebar),
+                                _Header(isMobile: !showSidebar, userRole: _userRole),
                                 const SizedBox(height: 24),
-                                _profileSection(),
-                                const SizedBox(height: 24),
-                                _businessSection(),
-                                const SizedBox(height: 24),
-                                _salesPreferencesSection(),
-                                const SizedBox(height: 24),
+                                if (_userRole != 'SALESMAN') ...[
+                                  _profileSection(),
+                                  const SizedBox(height: 24),
+                                  _businessSection(),
+                                  const SizedBox(height: 24),
+                                  _salesPreferencesSection(),
+                                  const SizedBox(height: 24),
+                                ],
                                 _languageSection(),
                                 const SizedBox(height: 24),
                                 _securitySection(),
                                 const SizedBox(height: 24),
-                                _dataSection(),
-                                const SizedBox(height: 24),
+                                if (_userRole != 'SALESMAN') ...[
+                                  _dataSection(),
+                                  const SizedBox(height: 24),
+                                ],
                                 _logoutSection(),
                                 const SizedBox(height: 40),
                                 const _Footer(),
@@ -764,21 +771,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 class _Header extends StatelessWidget {
   final bool isMobile;
-  const _Header({required this.isMobile});
+  final String userRole;
+  const _Header({required this.isMobile, this.userRole = 'SUPER_ADMIN'});
 
   @override
   Widget build(BuildContext context) {
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          AppLocalizations.of(context)?.settings ?? 'Settings',
-          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppLocalizations.of(context)?.settings ?? 'Settings',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: userRole == 'SUPER_ADMIN'
+                    ? const Color(0xFF4F46E5).withValues(alpha: 0.1)
+                    : userRole == 'BRANCH_ADMIN'
+                        ? const Color(0xFF0284C7).withValues(alpha: 0.1)
+                        : const Color(0xFF059669).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: userRole == 'SUPER_ADMIN'
+                      ? const Color(0xFF4F46E5).withValues(alpha: 0.4)
+                      : userRole == 'BRANCH_ADMIN'
+                          ? const Color(0xFF0284C7).withValues(alpha: 0.4)
+                          : const Color(0xFF059669).withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    userRole == 'SUPER_ADMIN'
+                        ? Icons.admin_panel_settings
+                        : userRole == 'BRANCH_ADMIN'
+                            ? Icons.business_center
+                            : Icons.badge,
+                    size: 14,
+                    color: userRole == 'SUPER_ADMIN'
+                        ? const Color(0xFF4F46E5)
+                        : userRole == 'BRANCH_ADMIN'
+                            ? const Color(0xFF0284C7)
+                            : const Color(0xFF059669),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    userRole == 'SUPER_ADMIN'
+                        ? 'SUPER ADMIN'
+                        : userRole == 'BRANCH_ADMIN'
+                            ? 'BRANCH ADMIN'
+                            : 'SALESMAN',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                      color: userRole == 'SUPER_ADMIN'
+                          ? const Color(0xFF4F46E5)
+                          : userRole == 'BRANCH_ADMIN'
+                              ? const Color(0xFF0284C7)
+                              : const Color(0xFF059669),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        SizedBox(height: 6),
+        const SizedBox(height: 6),
         Text(
           AppLocalizations.of(context)?.businessSecurityDataManagement ?? 'Business, security & data management',
-          style: TextStyle(color: Colors.black54),
+          style: const TextStyle(color: Colors.black54),
         ),
       ],
     );

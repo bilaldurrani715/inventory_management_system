@@ -101,6 +101,20 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   }
 
   Future<void> _load() async {
+    final isSalesman = await UserDao.isSalesman();
+    if (isSalesman) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Editing transactions is restricted for Salesmen. Please contact the Super Admin.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        Navigator.pop(context);
+      }
+      return;
+    }
+
     businessId = await UserDao.getActiveBusinessId();
     final features = await BusinessSettingsDao.getFeatures(businessId);
     final simpleModeFeature = features.firstWhere(

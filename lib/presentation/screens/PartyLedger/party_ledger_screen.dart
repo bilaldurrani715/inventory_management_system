@@ -429,11 +429,12 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
-                      icon: const Icon(Icons.edit, size: 20),
-                      onPressed: _showEditPartyDialog,
-                    ),
+                    if (_userRole != 'SALESMAN')
+                      IconButton(
+                        tooltip: 'Edit ${isCustomer ? 'Customer' : 'Supplier'}',
+                        icon: const Icon(Icons.edit, size: 20),
+                        onPressed: _showEditPartyDialog,
+                      ),
                     if (!isCustomer)
                       IconButton(
                         tooltip: 'Print Stock Report',
@@ -1261,23 +1262,25 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                       visualDensity: VisualDensity.compact,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  TextButton.icon(
-                                    icon: const Icon(Icons.edit, size: 18),
-                                    label: const Text('Edit Invoice'),
-                                    onPressed: () async {
-                                      await Navigator.pushNamed(
-                                        context,
-                                        AppRoutes.transactionEdit,
-                                        arguments: transactionId,
-                                      );
-                                      setState(() => loading = true);
-                                      await _load();
-                                    },
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
+                                  if (_userRole != 'SALESMAN') ...[
+                                    const SizedBox(width: 8),
+                                    TextButton.icon(
+                                      icon: const Icon(Icons.edit, size: 18),
+                                      label: const Text('Edit Invoice'),
+                                      onPressed: () async {
+                                        await Navigator.pushNamed(
+                                          context,
+                                          AppRoutes.transactionEdit,
+                                          arguments: transactionId,
+                                        );
+                                        setState(() => loading = true);
+                                        await _load();
+                                      },
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -1454,18 +1457,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   DataCell(
                     Row(
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit, size: 20),
-                          onPressed: () async {
-                            await Navigator.pushNamed(
-                              context,
-                              AppRoutes.transactionEdit,
-                              arguments: transactionId,
-                            );
-                            setState(() => loading = true);
-                            await _load();
-                          },
-                        ),
+                        if (_userRole != 'SALESMAN')
+                          IconButton(
+                            icon: const Icon(Icons.edit, size: 20),
+                            onPressed: () async {
+                              await Navigator.pushNamed(
+                                context,
+                                AppRoutes.transactionEdit,
+                                arguments: transactionId,
+                              );
+                              setState(() => loading = true);
+                              await _load();
+                            },
+                          ),
                         if (_userRole != 'SALESMAN')
                           IconButton(
                             icon: const Icon(

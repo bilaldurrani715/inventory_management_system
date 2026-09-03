@@ -42,6 +42,8 @@ class _PartyListScreenState extends State<PartyListScreen>
   List<Map<String, dynamic>> filteredCustomers = [];
   List<Map<String, dynamic>> filteredSuppliers = [];
 
+  String _userRole = 'SUPER_ADMIN';
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +52,7 @@ class _PartyListScreenState extends State<PartyListScreen>
   }
 
   Future<void> _load() async {
+    _userRole = await UserDao.getUserRole();
     final businessId = await UserDao.getActiveBusinessId();
     customers = await PartyDao.getPartySummary(businessId: businessId, type: 'customer');
     suppliers = await PartyDao.getPartySummary(businessId: businessId, type: 'supplier');
@@ -453,11 +456,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                       },
                       label: Text(loc?.ledger ?? 'Ledger'),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
-                      onPressed: () => _deleteParty(p),
-                    ),
-                    if (pending > 0) ...[
+                    if (_userRole != 'SALESMAN')
+                      IconButton(
+                        icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                        onPressed: () => _deleteParty(p),
+                      ),
+                    if (pending > 0 && (isCustomer || _userRole != 'SALESMAN')) ...[
                       const SizedBox(width: 8),
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
@@ -560,11 +564,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                       },
                       child: Text(loc?.ledger ?? 'Ledger'),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
-                      onPressed: () => _deleteParty(p),
-                    ),
-                    if (pending > 0)
+                    if (_userRole != 'SALESMAN')
+                      IconButton(
+                        icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                        onPressed: () => _deleteParty(p),
+                      ),
+                    if (pending > 0 && (isCustomer || _userRole != 'SALESMAN'))
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
                         child: Text(isCustomer ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay')),

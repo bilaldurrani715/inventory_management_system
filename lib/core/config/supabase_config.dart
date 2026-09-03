@@ -4,6 +4,7 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SupabaseEnvironment {
   defaultEnv,
+  shahNadirEnv,
   najidEnv,
   greenfieldEnv,
   masterAutosBannuEnv,
@@ -17,6 +18,11 @@ class SupabaseConfig {
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
+
+  // ================= SHAH NADIR ENV =================
+  static const String _shahNadirUrl = 'https://znlbgetagbzmjlkwmsww.supabase.co';
+  static const String _shahNadirAnonKey =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpubGJnZXRhZ2J6bWpsa3dtc3d3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzMzg5NjcsImV4cCI6MjEwMzkxNDk2N30.fv2GI60jKOed_4T5sCbdvBkkcjNRcLmTPa4RJ3D5_ek';
 
   // ================= DEFAULT ENV =================
   static const String _defaultUrl = 'https://csvurtjvfolyugdnznmw.supabase.co';
@@ -49,6 +55,8 @@ class SupabaseConfig {
 
   static String get url {
     switch (currentEnv) {
+      case SupabaseEnvironment.shahNadirEnv:
+        return _shahNadirUrl;
       case SupabaseEnvironment.defaultEnv:
         return _defaultUrl;
       case SupabaseEnvironment.najidEnv:
@@ -66,6 +74,8 @@ class SupabaseConfig {
 
   static String get anonKey {
     switch (currentEnv) {
+      case SupabaseEnvironment.shahNadirEnv:
+        return _shahNadirAnonKey;
       case SupabaseEnvironment.defaultEnv:
         return _defaultAnonKey;
       case SupabaseEnvironment.najidEnv:
@@ -92,6 +102,8 @@ class SupabaseConfig {
 
   static String get ownerName {
     switch (currentEnv) {
+      case SupabaseEnvironment.shahNadirEnv:
+        return 'Shah Nadir';
       case SupabaseEnvironment.najidEnv:
         return 'Najid';
       case SupabaseEnvironment.masterAutosBannuEnv:

@@ -10,7 +10,9 @@
 
 
 
+import 'package:sqflite/sqflite.dart';
 import '../../data/daos/business_settings_dao.dart';
+import '../../data/database/database_helper.dart';
 
 class InvoiceTemplateConfig {
   /// 🔥 Show Product Unit selection (PCS, KG, etc.) in items.
@@ -36,6 +38,8 @@ class InvoiceTemplateConfig {
 
   static Future<void> initialize(int businessId) async {
     final features = await BusinessSettingsDao.getFeatures(businessId);
+    bool hasExplicitRoleFeature = false;
+
     for (final f in features) {
       final name = f['feature_name'];
       final enabled = f['enabled'] == 1;
@@ -54,6 +58,22 @@ class InvoiceTemplateConfig {
         showInvestors = enabled;
       } else if (name == 'enable_role_based_access') {
         enableRoleBasedAccess = enabled;
+        hasExplicitRoleFeature = true;
+      }
+    }
+
+    // 🔒 If the feature has NOT been explicitly toggled by the user yet in Settings,
+    // infer the default based on whether staff members already exist in the database.
+    if (!hasExplicitRoleFeature) {
+      try {
+        final db = await DatabaseHelper.instance.database;
+        final staffCount = Sqflite.firstIntValue(await db.rawQuery(
+          "SELECT COUNT(*) FROM users WHERE role IN ('SALESMAN', 'BRANCH_ADMIN') AND is_deleted = 0",
+        )) ?? 0;
+
+        enableRoleBasedAccess = staffCount > 0;
+      } catch (e) {
+        // Table or db might not be ready yet
       }
     }
   }
@@ -62,17 +82,17 @@ class InvoiceTemplateConfig {
   static const bool showDefaultTemplates = true;
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
-  static const bool showNajidTemplate = false;
+  static const bool showNajidTemplate = true;
 
   /// Set to false to hide the "Khanbaz Trafalseders (Classic Grid)" template.
   static const bool showKhanbazTemplate = true;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
-  static const bool showHassanTemplate = false;
+  static const bool showHassanTemplate = true;
 
   /// Set to false to hide the "Master Auto (Sale Invoice)" template.
-  static const bool showMasterAutoTemplate = false;
+  static const bool showMasterAutoTemplate = true;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
-  static const bool showSufyanTemplate = false;
+  static const bool showSufyanTemplate = true;
 }
