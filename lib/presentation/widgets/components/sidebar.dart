@@ -450,7 +450,7 @@ class _SidebarState extends State<Sidebar> {
                         route: AppRoutes.reports,
                       ),
                     ],
-                    if (UserDao.enableRoleBasedAccess && (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN'))
+                    if (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN')
                       _navItem(
                         context,
                         icon: Icons.people_outline,

@@ -313,6 +313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   const SizedBox(height: 24),
                                   _businessSection(),
                                   const SizedBox(height: 24),
+                                  _staffManagementSection(),
+                                  const SizedBox(height: 24),
                                   _salesPreferencesSection(),
                                   const SizedBox(height: 24),
                                 ],
@@ -413,6 +415,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ElevatedButton(
             onPressed: _saveBusiness,
             child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _staffManagementSection() => _Section(
+    icon: Icons.people,
+    title: 'Staff & Team Management',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Manage staff members, branch managers, and salesmen. Add employees, change passwords, block users, or permanently delete staff accounts.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1152D4),
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.group_outlined),
+            label: const Text('Manage Staff Members'),
+            onPressed: () {
+              Navigator.pushNamed(context, AppRoutes.staff);
+            },
           ),
         ),
       ],
