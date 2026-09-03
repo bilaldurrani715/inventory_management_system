@@ -12,6 +12,7 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 class StaffScreen extends StatefulWidget {
@@ -569,6 +570,13 @@ class _StaffScreenState extends State<StaffScreen> {
                                           orElse: () => {'name': 'Unknown Branch'},
                                         )['name'];
 
+                                  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                                  final currentUserEmail = Supabase.instance.client.auth.currentUser?.email?.toLowerCase();
+                                  final memberUuid = member['uuid'] as String?;
+                                  final memberEmail = (member['email'] as String?)?.toLowerCase();
+                                  final isSelf = (memberUuid != null && memberUuid == currentUserId) ||
+                                      (memberEmail != null && memberEmail == currentUserEmail);
+
                                   return AppCard(
                                     margin: const EdgeInsets.only(bottom: 12),
                                     child: ListTile(
@@ -655,7 +663,7 @@ class _StaffScreenState extends State<StaffScreen> {
                                               ],
                                             ),
                                           ),
-                                          if (member['role'] != 'SUPER_ADMIN')
+                                          if (!isSelf)
                                             PopupMenuItem(
                                               value: 'toggle_block',
                                               child: Row(
@@ -665,12 +673,12 @@ class _StaffScreenState extends State<StaffScreen> {
                                                     size: 20,
                                                     color: isBlocked ? Colors.green : Colors.orange,
                                                   ),
-                                                  SizedBox(width: 8),
+                                                  const SizedBox(width: 8),
                                                   Text(isBlocked ? 'Unblock User' : 'Block User'),
                                                 ],
                                               ),
                                             ),
-                                          if (member['role'] != 'SUPER_ADMIN')
+                                          if (!isSelf)
                                             const PopupMenuItem(
                                               value: 'delete',
                                               child: Row(
