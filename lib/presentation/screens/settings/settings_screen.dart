@@ -39,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
   bool _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
   bool _showInvestors = InvoiceTemplateConfig.showInvestors;
+  bool _showQarza = InvoiceTemplateConfig.showQarza;
   bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
   String _userRole = 'SUPER_ADMIN';
@@ -82,6 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _showSalesmanInInvoice = InvoiceTemplateConfig.showSalesmanInInvoice;
       _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
       _showInvestors = InvoiceTemplateConfig.showInvestors;
+      _showQarza = InvoiceTemplateConfig.showQarza;
       _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
       final features = await BusinessSettingsDao.getFeatures(_businessId!);
@@ -125,6 +127,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'show_investors') {
         InvoiceTemplateConfig.showInvestors = val;
         _showInvestors = val;
+      } else if (name == 'show_qarza') {
+        InvoiceTemplateConfig.showQarza = val;
+        _showQarza = val;
       } else if (name == 'enable_role_based_access') {
         InvoiceTemplateConfig.enableRoleBasedAccess = val;
         _enableRoleBasedAccess = val;
@@ -510,6 +515,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Enable or disable Investors screen and investment tracking.'),
           value: _showInvestors,
           onChanged: (val) => _toggleFeature('show_investors', val),
+          activeColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Qarza / Loan Management Module?'),
+          subtitle: const Text('Enable or disable Qarza (Loans Given / Taken) screen and tracking.'),
+          value: _showQarza,
+          onChanged: (val) => _toggleFeature('show_qarza', val),
           activeColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(

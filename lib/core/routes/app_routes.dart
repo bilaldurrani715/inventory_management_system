@@ -31,9 +31,13 @@ import 'package:inventory_management_system/presentation/screens/bank/bank_repor
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_list_screen.dart';
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_detail_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/supplier_batch_report_screen.dart';
+import 'package:inventory_management_system/presentation/screens/qarza/qarza_dashboard_screen.dart';
+import 'package:inventory_management_system/presentation/screens/qarza/qarza_detail_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 class AppRoutes {
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
   // ==========================
   // ROUTE NAMES
   // ==========================
@@ -50,6 +54,8 @@ class AppRoutes {
   static const String transaction = '/transaction';
   static const String expenses = '/expenses';
   static const String investors = '/investors';
+  static const String qarzaHome = '/qarza';
+  static const String qarzaDetail = '/qarza-detail';
   // REPORT ROUTES
   static const String salesVsPurchaseReport = '/reports/sales-vs-purchase';
   static const String cashFlowReport = '/reports/cash-flow';
@@ -168,6 +174,16 @@ class AppRoutes {
         break;
       case quotation:
         page = const QuotationScreen();
+        break;
+      case qarzaHome:
+        page = const QarzaDashboardScreen();
+        break;
+      case qarzaDetail:
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        page = QarzaDetailScreen(
+          personId: args['personId'] ?? 0,
+          personName: args['personName'] ?? '',
+        );
         break;
 
       // Routes with providers/args

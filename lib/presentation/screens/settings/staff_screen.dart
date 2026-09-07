@@ -68,7 +68,9 @@ class _StaffScreenState extends State<StaffScreen> {
     final passwordCtrl = TextEditingController();
 
     String selectedRole = 'SALESMAN';
-    int? selectedBusinessId = _userRole == 'SUPER_ADMIN' ? null : _activeBusinessId;
+    int? selectedBusinessId = _userRole == 'SUPER_ADMIN'
+        ? (_activeBusinessId ?? (_businesses.isNotEmpty ? _businesses.first['id'] as int : null))
+        : _activeBusinessId;
     bool obscurePassword = true;
     bool isSubmitting = false;
 
@@ -203,7 +205,9 @@ class _StaffScreenState extends State<StaffScreen> {
                             setDialogState(() => isSubmitting = true);
 
                             final now = DateTime.now().toIso8601String();
-                            final assignedId = selectedRole == 'SUPER_ADMIN' ? null : selectedBusinessId;
+                            final assignedId = selectedRole == 'SUPER_ADMIN'
+                                ? null
+                                : (selectedBusinessId ?? _activeBusinessId ?? (_businesses.isNotEmpty ? _businesses.first['id'] as int : null));
                             final email = emailCtrl.text.trim();
                             final password = passwordCtrl.text.trim();
                             final name = nameCtrl.text.trim();

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SupabaseEnvironment {
+  ibrahimEnv,
   defaultEnv,
   shahNadirEnv,
   najidEnv,
@@ -14,10 +15,15 @@ enum SupabaseEnvironment {
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.defaultEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.shahNadirEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
+
+  // ================= IBRAHIM ENV =================
+  static const String _ibrahimUrl = 'https://tdhmnfhtwvzgjmwjqabq.supabase.co';
+  static const String _ibrahimAnonKey =
+      'sb_publishable_9OZW3wleVX684TseKuTuQg_2JDPI1ra';
 
   // ================= SHAH NADIR ENV =================
   static const String _shahNadirUrl = 'https://znlbgetagbzmjlkwmsww.supabase.co';
@@ -55,6 +61,8 @@ class SupabaseConfig {
 
   static String get url {
     switch (currentEnv) {
+      case SupabaseEnvironment.ibrahimEnv:
+        return _ibrahimUrl;
       case SupabaseEnvironment.shahNadirEnv:
         return _shahNadirUrl;
       case SupabaseEnvironment.defaultEnv:
@@ -74,6 +82,8 @@ class SupabaseConfig {
 
   static String get anonKey {
     switch (currentEnv) {
+      case SupabaseEnvironment.ibrahimEnv:
+        return _ibrahimAnonKey;
       case SupabaseEnvironment.shahNadirEnv:
         return _shahNadirAnonKey;
       case SupabaseEnvironment.defaultEnv:
@@ -102,6 +112,8 @@ class SupabaseConfig {
 
   static String get ownerName {
     switch (currentEnv) {
+      case SupabaseEnvironment.ibrahimEnv:
+        return 'Ibrahim';
       case SupabaseEnvironment.shahNadirEnv:
         return 'Shah Nadir';
       case SupabaseEnvironment.najidEnv:

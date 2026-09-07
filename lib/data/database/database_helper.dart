@@ -14,7 +14,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 32;
+  static const int _dbVersion = 33;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -94,7 +94,78 @@ class DatabaseHelper {
       )
     ''');
 
-    // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing cash_entries and payment_details
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS qarza_persons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        name TEXT NOT NULL,
+        phone TEXT,
+        address TEXT,
+        type TEXT CHECK(type IN ('TAKEN', 'GIVEN', 'BOTH')) DEFAULT 'BOTH',
+        notes TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS qarza_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        person_id INTEGER NOT NULL,
+        type TEXT CHECK(type IN ('TAKEN', 'TAKEN_RETURN', 'GIVEN', 'GIVEN_RETURN')),
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        payment_method TEXT DEFAULT 'CASH',
+        note TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+    // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing tables
+    await db.execute('''
+      UPDATE transactions 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
+    ''');
+
+    await db.execute('''
+      UPDATE parties 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
+    ''');
+
+    await db.execute('''
+      UPDATE products 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
+    ''');
+
+    await db.execute('''
+      UPDATE stock_batches 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
+    ''');
+
+    await db.execute('''
+      UPDATE direct_sales 
+      SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
+      WHERE business_id IS NULL
+    ''');
+
+    await db.execute('''
+      UPDATE transaction_charges 
+      SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = transaction_charges.transaction_id)
+      WHERE business_id IS NULL AND transaction_id IS NOT NULL
+    ''');
+
     await db.execute('''
       UPDATE payment_details 
       SET business_id = (SELECT business_id FROM transactions WHERE transactions.id = payment_details.transaction_id)
@@ -112,6 +183,35 @@ class DatabaseHelper {
       SET business_id = (SELECT id FROM businesses WHERE is_deleted = 0 LIMIT 1)
       WHERE business_id IS NULL
     ''');
+
+    // 🔥 CRITICAL: Ensure all parties with non-zero balance have an Opening Balance transaction if no transactions exist
+    final partiesWithBal = await db.query(
+      'parties',
+      where: 'is_deleted = 0 AND balance != 0',
+    );
+    for (var party in partiesWithBal) {
+      final id = party['id'] as int;
+      final bizId = party['business_id'] as int? ?? 1;
+      final type = party['type'] as String;
+      final bal = (party['balance'] as num).toDouble();
+
+      final existingTx = await db.query(
+        'transactions',
+        where: 'party_id = ? AND is_deleted = 0',
+        whereArgs: [id],
+      );
+
+      if (existingTx.isEmpty && bal.abs() > 0.001) {
+        await DatabaseHelper.instance.insertSync('transactions', {
+          'business_id': bizId,
+          'party_id': id,
+          'type': type == 'customer' ? (bal >= 0 ? 'sale' : 'purchase') : (bal >= 0 ? 'purchase' : 'sale'),
+          'total': bal.abs(),
+          'bill_no': 'Opening Balance',
+          'created_at': party['created_at'] ?? DateTime.now().toIso8601String(),
+        }, executor: db);
+      }
+    }
 
     // 🔥 CRITICAL HOTFIX: Automatically recalculate all party balances from ledger
     final parties = await db.query('parties', where: 'is_deleted = 0');
@@ -754,6 +854,36 @@ class DatabaseHelper {
         created_at TEXT,
         $_syncColumns,
         FOREIGN KEY(investor_id) REFERENCES investors(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE qarza_persons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        name TEXT NOT NULL,
+        phone TEXT,
+        address TEXT,
+        type TEXT CHECK(type IN ('TAKEN', 'GIVEN', 'BOTH')) DEFAULT 'BOTH',
+        notes TEXT,
+        created_at TEXT,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE qarza_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        person_id INTEGER NOT NULL,
+        type TEXT CHECK(type IN ('TAKEN', 'TAKEN_RETURN', 'GIVEN', 'GIVEN_RETURN')),
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        payment_method TEXT DEFAULT 'CASH',
+        note TEXT,
+        created_at TEXT,
+        $_syncColumns,
+        FOREIGN KEY(person_id) REFERENCES qarza_persons(id)
       )
     ''');
   }

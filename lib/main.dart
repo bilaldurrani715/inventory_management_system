@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/config/supabase_config.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 // 🔥 TOP-LEVEL CALLBACK DISPATCHER FOR BACKGROUND TASKS
 import 'package:inventory_management_system/core/utils/logger_service.dart';
@@ -130,6 +131,13 @@ void main() async {
     AppLogger.e('Connectivity listener error: $e', e);
   }
 
+  // 🛡️ START SECURITY WATCHER FOR REAL-TIME BLOCK/UNBLOCK
+  try {
+    UserDao.startSecurityWatcher();
+  } catch (e) {
+    AppLogger.e('Security watcher startup error: $e', e);
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -150,6 +158,7 @@ class InventoryApp extends StatelessWidget {
     final localeProvider = Provider.of<LocaleProvider>(context);
 
     return MaterialApp(
+      navigatorKey: AppRoutes.navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Inventory Management System',
       theme: AppTheme.lightTheme,

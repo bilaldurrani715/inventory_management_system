@@ -167,6 +167,8 @@ class _LoginScreenState extends State<LoginScreen> {
             if (mounted) _pinFocusNode.requestFocus();
           });
         }
+        // Check if user is blocked remotely in the background
+        UserDao.checkRemoteUserBlockedStatus();
       } else {
         if (mounted) {
           setState(() {
@@ -218,32 +220,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
         // 🛡️ STRICT RULE 2: No signup allowed if a Super Admin already exists in the users table
         final hasSuperAdmin = await Supabase.instance.client.rpc('check_has_super_admin');
-
         if (hasSuperAdmin == true) {
-          throw 'Sign Up is disabled. A Super Admin is already configured for this system. Only staff accounts created by the Super Admin in Staff Management can log in.';
+          await Supabase.instance.client.auth.signOut();
+          throw 'Registration is closed. A Super Admin is already configured. Only administrators can create new staff accounts.';
         }
 
-        await Supabase.instance.client.auth.signUp(
+        final res = await Supabase.instance.client.auth.signUp(
           email: email,
           password: pass,
         );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Verification link sent to $email. Please confirm your email before logging in.',
+        if (res.session == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Confirmation email sent. Please check your inbox.',
+                ),
+                backgroundColor: Colors.green,
               ),
-              duration: const Duration(seconds: 5),
-              backgroundColor: Colors.green,
-            ),
-          );
-          setState(() {
-            mode = AuthMode.emailLogin;
-            passCtrl.clear();
-            confirmCtrl.clear();
-          });
+            );
+            setState(() {
+              mode = AuthMode.emailLogin;
+              passCtrl.clear();
+              confirmCtrl.clear();
+            });
+          }
+          return;
         }
+        await _checkAccount();
       } else if (mode == AuthMode.updatePassword) {
         if (pass.isEmpty) throw 'Please enter a new password';
         if (pass != confirm) throw 'Passwords do not match';
@@ -273,11 +277,16 @@ class _LoginScreenState extends State<LoginScreen> {
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       } else if (mode == AuthMode.localLogin) {
         if (pass.isEmpty) throw 'Please enter your local PIN';
+        setState(() => isSyncing = true);
+
+        // 🔒 Remote check blocked status
+        await UserDao.checkRemoteUserBlockedStatus();
+        if (await UserDao.isCurrentUserBlocked()) {
+          throw 'Your account has been blocked by the administrator. Please contact your Super Admin to restore access.';
+        }
+
         final ok = await UserDao.login(pass);
         if (!ok) throw 'Invalid PIN';
-        if (await UserDao.isCurrentUserBlocked()) {
-          throw 'Your account has been blocked by the administrator. Please contact your admin.';
-        }
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       } else if (mode == AuthMode.createNew) {
@@ -461,7 +470,17 @@ class _LoginScreenState extends State<LoginScreen> {
             final assignedId = matchedUser['assigned_business_id'] as int?;
             if (assignedId != null) {
               await UserDao.setActiveBusinessId(assignedId);
+            } else {
+              final allBiz = await db.query('businesses', columns: ['id'], where: 'is_deleted = 0', limit: 1);
+              if (allBiz.isNotEmpty) {
+                await UserDao.setActiveBusinessId(allBiz.first['id'] as int);
+              }
             }
+          }
+        } else {
+          final allBiz = await db.query('businesses', columns: ['id'], where: 'is_deleted = 0', limit: 1);
+          if (allBiz.isNotEmpty) {
+            await UserDao.setActiveBusinessId(allBiz.first['id'] as int);
           }
         }
 
@@ -655,7 +674,61 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: AppColors.textLight,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+
+                ValueListenableBuilder<bool>(
+                  valueListenable: UserDao.isBlockedNotifier,
+                  builder: (context, isBlocked, _) {
+                    if (!isBlocked) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 20),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.red.shade300, width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.lock_person, color: Colors.red.shade700, size: 28),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Account Blocked',
+                                  style: TextStyle(
+                                    color: Colors.red.shade900,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Your access has been suspended by the Admin. System is locked until unblocked.',
+                                  style: TextStyle(
+                                    color: Colors.red.shade800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Check Status',
+                            icon: const Icon(Icons.refresh, color: Colors.red),
+                            onPressed: () async {
+                              setState(() => isSyncing = true);
+                              await UserDao.checkRemoteUserBlockedStatus();
+                              setState(() => isSyncing = false);
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
 
                 if (mode == AuthMode.selecting) ...[
                   SizedBox(

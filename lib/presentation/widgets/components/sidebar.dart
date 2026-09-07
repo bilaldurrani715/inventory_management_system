@@ -43,6 +43,7 @@ class _SidebarState extends State<Sidebar> {
     // Check sync status every 30 seconds
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       syncService.checkStatus();
+      UserDao.forceLockIfBlocked();
     });
     // Auto-reload businesses when sync finishes
     syncService.syncFinishedTrigger.addListener(_loadBusinesses);
@@ -52,6 +53,8 @@ class _SidebarState extends State<Sidebar> {
   }
 
   Future<void> _loadBusinesses() async {
+    if (await UserDao.forceLockIfBlocked()) return;
+
     _activeUser = await UserDao.getActiveUserRow();
     _userRole = await UserDao.getUserRole();
     _activeBusinessId = await UserDao.getActiveBusinessId();
@@ -426,6 +429,14 @@ class _SidebarState extends State<Sidebar> {
                         title: 'Bank Accounts',
                         route: AppRoutes.bankAccounts,
                       ),
+
+                      if (InvoiceTemplateConfig.showQarza)
+                        _navItem(
+                          context,
+                          icon: Icons.handshake_outlined,
+                          title: 'Qarza (قرضہ مینجمنٹ)',
+                          route: AppRoutes.qarzaHome,
+                        ),
 
                       if (kAllowDirectSale)
                         _navItem(

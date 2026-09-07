@@ -22,6 +22,7 @@ import 'package:inventory_management_system/data/daos/business_settings_dao.dart
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 
+import 'package:inventory_management_system/data/daos/salesman_dao.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -132,15 +133,20 @@ class _TransactionScreenState extends State<TransactionScreen> {
     await _loadParties();
 
     if (InvoiceTemplateConfig.showSalesmanInInvoice) {
-      final String sListStr = settings?['salesmen_list']?.toString() ?? '';
-      final List<String> loadedSalesmen = [];
-      if (sListStr.isNotEmpty) {
-        loadedSalesmen.addAll(
-          sListStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
-        );
-      }
-      salesmenList = loadedSalesmen;
-      if (salesmenList.isNotEmpty && selectedSalesman == null) {
+      final loadedSalesmen = await SalesmanDao.getAllSalesmenNames(currentBusinessId);
+      salesmenList = List<String>.from(loadedSalesmen);
+
+      // Auto-assign logged-in user if they have the SALESMAN role
+      final activeUser = await UserDao.getActiveUserRow();
+      final userRole = activeUser?['role']?.toString();
+      final userName = activeUser?['name']?.toString()?.trim();
+
+      if (userRole == 'SALESMAN' && userName != null && userName.isNotEmpty) {
+        if (!salesmenList.contains(userName)) {
+          salesmenList.insert(0, userName);
+        }
+        selectedSalesman = userName;
+      } else if (salesmenList.isNotEmpty && (selectedSalesman == null || !salesmenList.contains(selectedSalesman))) {
         selectedSalesman = salesmenList.first;
       }
     } else {
@@ -393,7 +399,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final nameCtrl = TextEditingController();
     final salePriceCtrl = TextEditingController();
     final buyPriceCtrl = TextEditingController();
+    final openingStockCtrl = TextEditingController(text: '0');
     String unit = 'PCS';
+    bool isSubUnitEnabled = false;
+    bool isManufactured = false;
+    final subUnitCtrl = TextEditingController(text: 'Bottle');
+    final convRateCtrl = TextEditingController(text: '12');
 
     final fields = await ProductCustomFieldsDao.getFields(currentBusinessId);
     final Map<int, TextEditingController> customCtrls = {};
@@ -405,143 +416,265 @@ class _TransactionScreenState extends State<TransactionScreen> {
     await showDialog(
       context: context,
       builder: (_) => StatefulBuilder(
-        builder: (context, setStateDialog) => AlertDialog(
-          title: const Text('Add Product'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText:
-                          (AppLocalizations.of(context)?.productName ??
-                          'Product Name'),
-                    ),
-                    validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Required' : null,
-                  ),
-                  if (InvoiceTemplateConfig.showProductUnit) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: unit,
+        builder: (context, setStateDialog) {
+          final loc = AppLocalizations.of(context);
+          return AlertDialog(
+            title: Text(loc?.addProduct ?? 'Add Product'),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
                       decoration: InputDecoration(
-                        labelText:
-                            (AppLocalizations.of(context)?.unit ?? 'Unit'),
+                        labelText: loc?.productName ?? 'Product Name',
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'KG', child: Text('KG')),
-                        DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                        DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                        DropdownMenuItem(value: 'M', child: Text('Meter')),
-                        DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                        DropdownMenuItem(value: 'SET', child: Text('Set')),
-                        // DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                        DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                        DropdownMenuItem(
-                          value: 'DOZ',
-                          child: Text('Dozzen(12)'),
-                        ),
-                        DropdownMenuItem(value: 'NONE', child: Text('NONE')),
-                      ],
-                      onChanged: (v) => setStateDialog(() => unit = v!),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? (loc?.required ?? 'Required')
+                          : null,
                     ),
-                  ],
-
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: buyPriceCtrl,
-                    decoration: InputDecoration(
-                      labelText:
-                          (AppLocalizations.of(context)?.buyPrice ??
-                          'Buy Price'),
-                      prefixText: 'Rs ',
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: salePriceCtrl,
-                    decoration: InputDecoration(
-                      labelText:
-                          (AppLocalizations.of(context)?.salePrice ??
-                          'Sale Price'),
-                      prefixText: 'Rs ',
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final val = double.tryParse(v ?? '');
-                      if (val == null || val < 0) return 'Enter valid price';
-                      return null;
-                    },
-                  ),
-                  if (fields.isNotEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Divider(),
-                    ),
-                  ...fields.map((f) {
-                    final fId = f['id'] as int;
-                    final isReq = f['is_required'] == 1;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        controller: customCtrls[fId],
+                    if (InvoiceTemplateConfig.showProductUnit) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: unit,
                         decoration: InputDecoration(
-                          labelText: f['name'] + (isReq ? ' *' : ''),
-                          border: const OutlineInputBorder(),
+                          labelText: loc?.unit ?? 'Unit',
                         ),
-                        validator: (v) =>
-                            isReq && (v == null || v.trim().isEmpty)
-                            ? 'Required'
-                            : null,
+                        items: const [
+                          DropdownMenuItem(value: 'KG', child: Text('KG')),
+                          DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                          DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                          DropdownMenuItem(value: 'M', child: Text('Meter')),
+                          DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                          DropdownMenuItem(value: 'SET', child: Text('Set')),
+                          DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                          DropdownMenuItem(
+                            value: 'DOZ',
+                            child: Text('Dozzen(12)'),
+                          ),
+                          DropdownMenuItem(value: 'Box', child: Text('Box')),
+                          DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                          DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                          DropdownMenuItem(
+                            value: 'Bottle',
+                            child: Text('Bottle'),
+                          ),
+                          DropdownMenuItem(value: 'ML', child: Text('ML')),
+                          DropdownMenuItem(
+                            value: 'Liter',
+                            child: Text('Liter'),
+                          ),
+                          DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                          DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                        ],
+                        onChanged: (v) => setStateDialog(() => unit = v!),
                       ),
-                    );
-                  }),
-                ],
+                    ],
+
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: buyPriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.buyPrice ?? 'Buy / Cost Price',
+                        prefixText: 'PKR ',
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0) {
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: salePriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.salePrice ?? 'Sale Price',
+                        prefixText: 'PKR ',
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final val = double.tryParse(v ?? '');
+                        if (val == null || val < 0) {
+                          return loc?.enterValidPrice ?? 'Enter valid price';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      title: const Text('Self-Manufactured (In-House)'),
+                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      value: isManufactured,
+                      onChanged: (v) =>
+                          setStateDialog(() => isManufactured = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    if (isManufactured) ...[
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: openingStockCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Opening Stock / Initial Qty ($unit)',
+                          hintText: 'Initial manufactured qty in stock',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.inventory_2),
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final val = double.tryParse(v);
+                          if (val == null || val < 0) {
+                            return 'Enter valid quantity';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      title: const Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
+                      value: isSubUnitEnabled,
+                      onChanged: (v) =>
+                          setStateDialog(() => isSubUnitEnabled = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    if (isSubUnitEnabled) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: ['KG', 'PCS', 'FT', 'M', 'TON', 'SET', 'CTN', 'DOZ', 'Box', 'Pack', 'Gram', 'Bottle', 'ML', 'Liter', 'Inch'].contains(subUnitCtrl.text) ? subUnitCtrl.text : 'Bottle',
+                              decoration: const InputDecoration(labelText: 'Sub Unit', border: OutlineInputBorder()),
+                              items: const [
+                                DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                DropdownMenuItem(value: 'PCS', child: Text('Piece')),
+                                DropdownMenuItem(value: 'FT', child: Text('Feet')),
+                                DropdownMenuItem(value: 'M', child: Text('Meter')),
+                                DropdownMenuItem(value: 'TON', child: Text('Ton')),
+                                DropdownMenuItem(value: 'SET', child: Text('Set')),
+                                DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                                DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
+                                DropdownMenuItem(value: 'Box', child: Text('Box')),
+                                DropdownMenuItem(value: 'Pack', child: Text('Pack')),
+                                DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                                DropdownMenuItem(value: 'Bottle', child: Text('Bottle')),
+                                DropdownMenuItem(value: 'ML', child: Text('ML')),
+                                DropdownMenuItem(value: 'Liter', child: Text('Liter')),
+                                DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  subUnitCtrl.text = v;
+                                  setStateDialog(() {});
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: convRateCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Conversion Rate',
+                                hintText: 'How many in 1 Base Unit?',
+                                border: const OutlineInputBorder(),
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: (v) {
+                                final val = double.tryParse(v ?? '');
+                                if (val == null || val <= 0) {
+                                  return 'Invalid rate';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'If enabled, inventory can be sold in \'$unit\' or \'${subUnitCtrl.text}\'. 1 $unit = ${convRateCtrl.text} ${subUnitCtrl.text}.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                    if (fields.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(),
+                      ),
+                    ...fields.map((f) {
+                      final fId = f['id'] as int;
+                      final isReq = f['is_required'] == 1;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextFormField(
+                          controller: customCtrls[fId],
+                          decoration: InputDecoration(
+                            labelText: f['name'] + (isReq ? ' *' : ''),
+                            border: const OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              isReq && (v == null || v.trim().isEmpty)
+                              ? (loc?.required ?? 'Required')
+                              : null,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              child: const Text('Save'),
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(loc?.cancel ?? 'Cancel'),
+              ),
+              ElevatedButton(
+                child: Text(loc?.save ?? 'Save'),
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
 
-                final productId = await ProductDao.insertProduct(
-                  businessId: currentBusinessId,
-                  name: nameCtrl.text.trim(),
-                  saleUnit: unit,
-                  salePrice: double.tryParse(salePriceCtrl.text.trim()) ?? 0,
-                  costPrice: double.tryParse(buyPriceCtrl.text.trim()) ?? 0,
-                );
+                  final productId = await ProductDao.insertProduct(
+                    businessId: currentBusinessId,
+                    name: nameCtrl.text.trim(),
+                    saleUnit: unit,
+                    salePrice: double.tryParse(salePriceCtrl.text.trim()) ?? 0,
+                    costPrice: double.tryParse(buyPriceCtrl.text.trim()) ?? 0,
+                    isSubUnitEnabled: isSubUnitEnabled,
+                    subUnit: isSubUnitEnabled ? subUnitCtrl.text.trim() : null,
+                    conversionRate: isSubUnitEnabled
+                        ? (double.tryParse(convRateCtrl.text.trim()) ?? 1.0)
+                        : 1.0,
+                    openingStock: isManufactured
+                        ? (double.tryParse(openingStockCtrl.text.trim()) ?? 0.0)
+                        : 0.0,
+                    isManufactured: isManufactured,
+                  );
 
-                final customValues = customCtrls.entries
-                    .map((e) => {'field_id': e.key, 'value': e.value.text})
-                    .toList();
-                await ProductCustomFieldsDao.saveProductValues(
-                  productId,
-                  customValues,
-                );
+                  final customValues = customCtrls.entries
+                      .map((e) => {'field_id': e.key, 'value': e.value.text})
+                      .toList();
+                  await ProductCustomFieldsDao.saveProductValues(
+                    productId,
+                    customValues,
+                  );
 
-                await _loadBaseData();
-                if (!context.mounted) return;
-                Navigator.pop(context);
-              },
-            ),
-          ],
-        ),
+                  await _loadBaseData();
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }

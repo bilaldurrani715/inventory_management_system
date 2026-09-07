@@ -226,13 +226,17 @@ CREATE TABLE IF NOT EXISTS transactions (
     party_uuid TEXT,
     type TEXT CHECK(type IN ('sale','purchase','cash','sale_return','purchase_return')),
     total REAL NOT NULL,
+    discount REAL DEFAULT 0.0,
+    discount_percent REAL DEFAULT 0.0,
     bill_no TEXT,
+    salesman TEXT,
     sale_mode TEXT CHECK(sale_mode IN ('DIRECT','RESERVED')) DEFAULT 'DIRECT',
     sale_status TEXT CHECK(sale_status IN ('RESERVED','COMPLETED')) DEFAULT 'COMPLETED',
     release_date TEXT,
     transaction_date TEXT,
     due_date TEXT,
     invoice_discount REAL DEFAULT 0.0,
+    edit_locked INTEGER DEFAULT 0,
     is_return INTEGER DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT,
@@ -304,10 +308,13 @@ CREATE TABLE IF NOT EXISTS payment_details (
     business_uuid TEXT,
     transaction_id INTEGER,
     transaction_uuid TEXT,
-    paid_amount REAL NOT NULL,
-    payment_method TEXT,
+    payment_type TEXT,
+    bank_name TEXT,
+    account TEXT,
     transaction_ref TEXT,
     payment_date TEXT,
+    paid_amount REAL DEFAULT 0.0,
+    payment_method TEXT,
     source TEXT DEFAULT 'bill',
     voucher_id TEXT,
     edit_locked INTEGER DEFAULT 0,
@@ -482,6 +489,40 @@ CREATE TABLE IF NOT EXISTS devices (
     is_deleted INTEGER DEFAULT 0
 );
 
+-- 29. QARZA PERSONS (LOAN ACCOUNTS)
+CREATE TABLE IF NOT EXISTS qarza_persons (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,
+    name TEXT NOT NULL,
+    phone TEXT,
+    address TEXT,
+    type TEXT CHECK(type IN ('TAKEN', 'GIVEN', 'BOTH')) DEFAULT 'BOTH',
+    notes TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+-- 30. QARZA TRANSACTIONS (LOAN LEDGER ENTRIES)
+CREATE TABLE IF NOT EXISTS qarza_transactions (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,
+    person_id INTEGER,
+    person_uuid TEXT,
+    type TEXT CHECK(type IN ('TAKEN', 'TAKEN_RETURN', 'GIVEN', 'GIVEN_RETURN')),
+    amount REAL NOT NULL,
+    date TEXT NOT NULL,
+    payment_method TEXT DEFAULT 'CASH',
+    note TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
 -- =======================================================================================
 -- INDEXES FOR FAST PERFORMANCE & SYNC
 -- =======================================================================================
@@ -495,6 +536,9 @@ CREATE INDEX IF NOT EXISTS idx_cash_entries_tx_uuid ON cash_entries(transaction_
 CREATE INDEX IF NOT EXISTS idx_stock_batches_business_uuid ON stock_batches(business_uuid);
 CREATE INDEX IF NOT EXISTS idx_journal_lines_entry_uuid ON journal_lines(journal_entry_uuid);
 CREATE INDEX IF NOT EXISTS idx_expenses_business_uuid ON expenses(business_uuid);
+CREATE INDEX IF NOT EXISTS idx_qarza_persons_business_uuid ON qarza_persons(business_uuid);
+CREATE INDEX IF NOT EXISTS idx_qarza_transactions_business_uuid ON qarza_transactions(business_uuid);
+CREATE INDEX IF NOT EXISTS idx_qarza_transactions_person_uuid ON qarza_transactions(person_uuid);
 
 -- =======================================================================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
@@ -508,7 +552,7 @@ DECLARE
         'investors', 'investor_transactions', 'stock_batches', 'transactions', 'transaction_items',
         'transaction_charges', 'stock_transactions', 'payment_details', 'cash_entries', 'cash_ledger',
         'accounts', 'journal_entries', 'journal_lines', 'expenses', 'direct_sales',
-        'bank_accounts', 'bank_transactions', 'devices'
+        'bank_accounts', 'bank_transactions', 'devices', 'qarza_persons', 'qarza_transactions'
     ];
 BEGIN
     FOREACH t IN ARRAY tables LOOP
@@ -742,5 +786,3 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.check_has_super_admin() TO anon, authenticated, service_role;
-
-

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SyncState { idle, syncing, pending, error }
@@ -46,7 +47,10 @@ class CloudSyncService {
     'transaction_charges',
     'product_units',
     'cash_ledger',
-    'app_settings',
+    'bank_accounts',
+    'bank_transactions',
+    'qarza_persons',
+    'qarza_transactions',
     'devices',
   ];
 
@@ -55,6 +59,11 @@ class CloudSyncService {
     'parties': {'business_id': 'businesses'},
     'investors': {'business_id': 'businesses'},
     'investor_transactions': {'investor_id': 'investors'},
+    'qarza_persons': {'business_id': 'businesses'},
+    'qarza_transactions': {
+      'business_id': 'businesses',
+      'person_id': 'qarza_persons',
+    },
     'products': {'business_id': 'businesses'},
     'product_custom_fields': {'business_id': 'businesses'},
     'product_custom_values': {
@@ -100,7 +109,10 @@ class CloudSyncService {
       'customer_id': 'parties',
       'product_id': 'products',
     },
-    'transaction_charges': {'transaction_id': 'transactions'},
+    'transaction_charges': {
+      'business_id': 'businesses',
+      'transaction_id': 'transactions',
+    },
     'product_units': {'product_id': 'products'},
     'cash_ledger': {
       'business_id': 'businesses',
@@ -109,6 +121,11 @@ class CloudSyncService {
     'expenses': {'business_id': 'businesses'},
     'business_settings': {'business_id': 'businesses'},
     'business_features': {'business_id': 'businesses'},
+    'bank_accounts': {'business_id': 'businesses'},
+    'bank_transactions': {
+      'business_id': 'businesses',
+      'account_id': 'bank_accounts',
+    },
   };
 
   /// Push local changes to Supabase
@@ -152,11 +169,7 @@ class CloudSyncService {
       for (final row in unsynced) {
         final data = Map<String, dynamic>.from(row);
 
-        final bool isAppSettings = table == 'app_settings';
         data.remove('id');
-        if (isAppSettings) {
-          data['user_id'] = _supabase.auth.currentUser?.id;
-        }
 
         try {
           // 🔎 RESOLVE RELATIONSHIPS (IDs -> UUIDs)
@@ -177,6 +190,7 @@ class CloudSyncService {
                 }
               }
 
+              final uuidCol = idCol.replaceFirst('_id', '_uuid');
               if (parentId != null) {
                 final parentRes = await db.query(
                   parentTable,
@@ -186,35 +200,33 @@ class CloudSyncService {
                   limit: 1,
                 );
                 if (parentRes.isNotEmpty) {
-                  final uuidCol = idCol.replaceFirst('_id', '_uuid');
                   data[uuidCol] = parentRes.first['uuid'];
                 }
               }
+
+              // 🔥 RESILIENCY FOR business_id: If business_uuid is still null, fallback to the default local business UUID
+              if ((idCol == 'business_id' || idCol == 'assigned_business_id') &&
+                  (data[uuidCol] == null || data[uuidCol].toString().isEmpty)) {
+                final allBusinesses = await db.query(
+                  'businesses',
+                  columns: ['uuid'],
+                  where: 'is_deleted = 0',
+                  limit: 1,
+                );
+                if (allBusinesses.isNotEmpty) {
+                  data[uuidCol] = allBusinesses.first['uuid'];
+                }
+              }
+
               // 🚀 Remove the local integer ID column so we don't send it to Supabase
               data.remove(idCol);
             }
           }
 
           const conflictTarget = 'uuid';
-          try {
-            await _supabase
-                .from(table)
-                .upsert(data, onConflict: conflictTarget);
-          } on PostgrestException catch (e) {
-            // 🚀 If cloud is missing 'password' column, retry by mapping password back to pin for legacy cloud compatibility
-            if (isAppSettings &&
-                e.code == '42703' &&
-                data.containsKey('password')) {
-              final legacyData = Map<String, dynamic>.from(data);
-              legacyData['pin'] = data['password'];
-              legacyData.remove('password');
-              await _supabase
-                  .from(table)
-                  .upsert(legacyData, onConflict: conflictTarget);
-            } else {
-              rethrow;
-            }
-          }
+          await _supabase
+              .from(table)
+              .upsert(data, onConflict: conflictTarget);
 
           await db.update(
             table,
@@ -305,24 +317,15 @@ class CloudSyncService {
 
         for (final remoteRow in remoteData) {
           final uuid = remoteRow['uuid'] as String?;
-          final isAppSettings = table == 'app_settings';
-
-          if (uuid == null && !isAppSettings) continue;
+          if (uuid == null) continue;
 
           try {
-            // For app_settings, we must match local row id = 1 because it's a singleton
-            final local = isAppSettings
-                ? await db.query(
-                    table,
-                    where: 'id = 1',
-                    limit: 1,
-                  )
-                : await db.query(
-                    table,
-                    where: 'uuid = ?',
-                    whereArgs: [uuid],
-                    limit: 1,
-                  );
+            final local = await db.query(
+              table,
+              where: 'uuid = ?',
+              whereArgs: [uuid],
+              limit: 1,
+            );
 
             // 🔎 RESOLVE RELATIONSHIPS (UUIDs -> Local IDs)
             final data = Map<String, dynamic>.from(remoteRow);
@@ -330,13 +333,6 @@ class CloudSyncService {
             // 🔥 CRITICAL: Remove remote primary key 'id' to let local SQLite auto-increment.
             // This prevents conflicts between different device ID ranges.
             data.remove('id');
-
-            // 🚀 Migration Support: If remote has 'pin' but not 'password', map it
-            if (isAppSettings &&
-                !data.containsKey('password') &&
-                data.containsKey('pin')) {
-              data['password'] = data['pin'];
-            }
 
             if (_tableRelations.containsKey(table)) {
               final relations = _tableRelations[table]!;
@@ -372,7 +368,7 @@ class CloudSyncService {
                     data[idCol] = null;
 
                     // 🔥 Resiliency: If this is business_id and mapping failed, default to first business if only one exists.
-                    if (idCol == 'business_id') {
+                    if (idCol == 'business_id' || idCol == 'assigned_business_id') {
                       final allBusinesses = await db.query(
                         'businesses',
                         columns: ['id'],
@@ -382,6 +378,18 @@ class CloudSyncService {
                         // Default to the first business if mapping failed (usually there's only one)
                         data[idCol] = allBusinesses.first['id'];
                       }
+                    }
+                  }
+                } else {
+                  // 🔥 If parentUuid is null but column is business_id, fallback to first local business
+                  if (idCol == 'business_id' || idCol == 'assigned_business_id') {
+                    final allBusinesses = await db.query(
+                      'businesses',
+                      columns: ['id'],
+                      where: 'is_deleted = 0',
+                    );
+                    if (allBusinesses.isNotEmpty) {
+                      data[idCol] = allBusinesses.first['id'];
                     }
                   }
                 }
@@ -433,23 +441,12 @@ class CloudSyncService {
                   data['is_synced'] = 1;
                   data['is_deleted'] ??= 0;
 
-                  if (isAppSettings) {
-                    if (uuid != null) {
-                      await db.delete('app_settings', where: 'id != 1 AND uuid = ?', whereArgs: [uuid]);
-                    }
-                    await db.update(
-                      table,
-                      data,
-                      where: 'id = 1',
-                    );
-                  } else {
-                    await db.update(
-                      table,
-                      data,
-                      where: 'uuid = ?',
-                      whereArgs: [uuid],
-                    );
-                  }
+                  await db.update(
+                    table,
+                    data,
+                    where: 'uuid = ?',
+                    whereArgs: [uuid],
+                  );
                 }
               }
             }
@@ -479,9 +476,41 @@ class CloudSyncService {
       }
     }
 
+    // 🔥 CRITICAL: Ensure all parties with non-zero balance have an Opening Balance transaction if no transactions exist
+    final partiesWithBal = await db.query(
+      'parties',
+      where: 'is_deleted = 0 AND balance != 0',
+    );
+    for (var party in partiesWithBal) {
+      final id = party['id'] as int;
+      final bizId = party['business_id'] as int? ?? 1;
+      final type = party['type'] as String;
+      final bal = (party['balance'] as num).toDouble();
+
+      final existingTx = await db.query(
+        'transactions',
+        where: 'party_id = ? AND is_deleted = 0',
+        whereArgs: [id],
+      );
+
+      if (existingTx.isEmpty && bal.abs() > 0.001) {
+        await DatabaseHelper.instance.insertSync('transactions', {
+          'business_id': bizId,
+          'party_id': id,
+          'type': type == 'customer' ? (bal >= 0 ? 'sale' : 'purchase') : (bal >= 0 ? 'purchase' : 'sale'),
+          'total': bal.abs(),
+          'bill_no': 'Opening Balance',
+          'created_at': party['created_at'] ?? DateTime.now().toIso8601String(),
+        });
+      }
+    }
+
     await db.update('app_settings', {
       'last_sync_time': DateTime.now().toIso8601String(),
     }, where: 'id = 1');
+
+    // 🔥 CRITICAL: If current user is blocked on remote, force immediate lock
+    await UserDao.forceLockIfBlocked();
 
     // 🔥 Notify all screens that sync has finished and data should be reloaded
     syncFinishedTrigger.value++;
@@ -530,6 +559,9 @@ class CloudSyncService {
         },
       );
 
+      // Security check right after sync completes
+      await UserDao.forceLockIfBlocked();
+
       state.value = SyncState.idle;
       progress.value = 1.0;
       currentAction.value = 'Complete';
@@ -544,6 +576,9 @@ class CloudSyncService {
   /// Check for any unsynced changes locally
   Future<void> checkStatus() async {
     if (state.value == SyncState.syncing) return;
+
+    // Periodically verify user blocked status against remote
+    UserDao.checkRemoteUserBlockedStatus();
 
     final db = await DatabaseHelper.instance.database;
     int unsyncedTotal = 0;

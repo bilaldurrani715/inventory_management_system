@@ -33,6 +33,9 @@ class InvoiceTemplateConfig {
   /// 🔥 Show Investors Module (Sidebar menu and investment tracking).
   static bool showInvestors = false;
 
+  /// 🔥 Show Qarza / Loan Management Module (Sidebar menu and loan tracking).
+  static bool showQarza = true;
+
   /// 🔥 Enable Role-Based Access Control & Staff Management.
   static bool enableRoleBasedAccess = false;
 
@@ -56,6 +59,8 @@ class InvoiceTemplateConfig {
         requirePasswordForProfit = enabled;
       } else if (name == 'show_investors') {
         showInvestors = enabled;
+      } else if (name == 'show_qarza') {
+        showQarza = enabled;
       } else if (name == 'enable_role_based_access') {
         enableRoleBasedAccess = enabled;
         hasExplicitRoleFeature = true;

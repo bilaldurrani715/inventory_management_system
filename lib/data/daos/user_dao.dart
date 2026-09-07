@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:inventory_management_system/core/utils/logger_service.dart';
@@ -14,6 +17,10 @@ class UserDao {
   static const _passwordKey = 'app_secure_password';
   static const _oldPinKey = 'app_secure_pin';
   static const _activeBusinessKey = 'active_business_id';
+
+  static final ValueNotifier<bool> isBlockedNotifier = ValueNotifier<bool>(false);
+  static RealtimeChannel? _userWatcherChannel;
+  static Timer? _blockedCheckTimer;
 
   // ---------------------------------------------------------
   // BUSINESS MANAGEMENT
@@ -39,6 +46,23 @@ class UserDao {
         if (exists.isNotEmpty) {
           return savedId;
         }
+      }
+    }
+
+    // Check if the current logged-in user has an assigned business
+    final user = await getActiveUserRow();
+    if (user != null && user['assigned_business_id'] != null) {
+      final assignedId = user['assigned_business_id'] as int;
+      final exists = await db.query(
+        'businesses',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [assignedId],
+        limit: 1,
+      );
+      if (exists.isNotEmpty) {
+        await setActiveBusinessId(assignedId);
+        return assignedId;
       }
     }
 
@@ -231,6 +255,18 @@ class UserDao {
       );
       if (res.isNotEmpty) return res.first;
     }
+
+    final currentEmail = Supabase.instance.client.auth.currentUser?.email;
+    if (currentEmail != null && currentEmail.isNotEmpty) {
+      final res = await db.query(
+        'users',
+        where: 'LOWER(email) = ?',
+        whereArgs: [currentEmail.toLowerCase()],
+        limit: 1,
+      );
+      if (res.isNotEmpty) return res.first;
+    }
+
     // Fallback if not logged in or sync hasn't run yet
     final res = await db.query('users', limit: 1);
     if (res.isNotEmpty) return res.first;
@@ -279,9 +315,142 @@ class UserDao {
   static Future<bool> isCurrentUserBlocked() async {
     final user = await getActiveUserRow();
     if (user != null) {
-      return (user['is_blocked'] as int? ?? 0) == 1;
+      final blocked = (user['is_blocked'] as int? ?? 0) == 1;
+      isBlockedNotifier.value = blocked;
+      return blocked;
     }
     return false;
+  }
+
+  /// 🔒 Force immediate lock out to Login screen if blocked
+  static Future<bool> forceLockIfBlocked() async {
+    final blocked = await isCurrentUserBlocked();
+    if (blocked) {
+      await handleUserBlocked();
+      return true;
+    }
+    return false;
+  }
+
+  /// 🔒 Trigger immediate redirection to login screen with blocked state
+  static Future<void> handleUserBlocked() async {
+    isBlockedNotifier.value = true;
+    AppLogger.w('🔒 Staff account blocked by Admin! Forcing immediate lock.');
+    final nav = AppRoutes.navigatorKey.currentState;
+    if (nav != null) {
+      nav.pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (route) => false,
+      );
+    }
+  }
+
+  /// 🌐 Check status directly against cloud database and update locally
+  static Future<bool> checkRemoteUserBlockedStatus() async {
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session == null) return false;
+
+      final res = await Supabase.instance.client
+          .from('users')
+          .select('is_blocked, role, assigned_business_id, assigned_business_uuid')
+          .eq('uuid', session.user.id)
+          .maybeSingle();
+
+      if (res != null) {
+        final isBlocked = (res['is_blocked'] as int? ?? 0) == 1;
+        final db = await DatabaseHelper.instance.database;
+        await db.update(
+          'users',
+          {
+            'is_blocked': isBlocked ? 1 : 0,
+            if (res['role'] != null) 'role': res['role'],
+            'assigned_business_id': res['assigned_business_id'],
+            'assigned_business_uuid': res['assigned_business_uuid'],
+          },
+          where: 'uuid = ?',
+          whereArgs: [session.user.id],
+        );
+
+        isBlockedNotifier.value = isBlocked;
+
+        if (isBlocked) {
+          await handleUserBlocked();
+          return true;
+        }
+      }
+    } catch (e) {
+      // Ignore network errors in periodic check
+    }
+    return await isCurrentUserBlocked();
+  }
+
+  /// 🛡️ Start real-time security watcher for instant block/unblock detection
+  static void startSecurityWatcher() {
+    stopSecurityWatcher();
+
+    // 1. Periodic check every 10 seconds (guaranteed fallback across all platforms)
+    _blockedCheckTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      checkRemoteUserBlockedStatus();
+    });
+
+    // 2. Realtime listener via Supabase postgres_changes for immediate sub-second response
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        _userWatcherChannel = Supabase.instance.client
+            .channel('public_users_${user.id}')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'users',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'uuid',
+                value: user.id,
+              ),
+              callback: (payload) async {
+                final newRecord = payload.newRecord;
+                if (newRecord.isNotEmpty) {
+                  final isBlocked = (newRecord['is_blocked'] as int? ?? 0) == 1;
+                  final db = await DatabaseHelper.instance.database;
+                  await db.update(
+                    'users',
+                    {
+                      'is_blocked': isBlocked ? 1 : 0,
+                      if (newRecord['role'] != null) 'role': newRecord['role'],
+                      'assigned_business_id': newRecord['assigned_business_id'],
+                      'assigned_business_uuid': newRecord['assigned_business_uuid'],
+                    },
+                    where: 'uuid = ?',
+                    whereArgs: [user.id],
+                  );
+
+                  isBlockedNotifier.value = isBlocked;
+
+                  if (isBlocked) {
+                    await handleUserBlocked();
+                  }
+                }
+              },
+            )
+            .subscribe();
+      }
+    } catch (e) {
+      AppLogger.w('Realtime user security watcher setup error: $e');
+    }
+  }
+
+  /// Stop the security watcher
+  static void stopSecurityWatcher() {
+    _blockedCheckTimer?.cancel();
+    _blockedCheckTimer = null;
+    if (_userWatcherChannel != null) {
+      try {
+        Supabase.instance.client.removeChannel(_userWatcherChannel!);
+      } catch (_) {}
+      _userWatcherChannel = null;
+    }
   }
 
   static Future<void> toggleBlockUser(int userId, bool isBlocked) async {

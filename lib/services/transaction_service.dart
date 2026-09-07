@@ -154,6 +154,7 @@ class TransactionService {
 
         for (final charge in charges) {
           await DatabaseHelper.instance.insertSync('transaction_charges', {
+            'business_id': businessId,
             'transaction_id': txId,
             'charge_type': charge.type,
             'amount': charge.amount,
@@ -732,6 +733,7 @@ class TransactionService {
 
         for (final charge in charges) {
           await DatabaseHelper.instance.insertSync('transaction_charges', {
+            'business_id': businessId,
             'transaction_id': transactionId,
             'charge_type': charge.type,
             'amount': charge.amount,

@@ -3976,7 +3976,7 @@ class PdfService {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a5,
-        margin: const pw.EdgeInsets.all(16),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         theme: pw.ThemeData.withFont(
           base: font,
           bold: font,
@@ -3991,45 +3991,41 @@ class PdfService {
                 'SUFYAN AND BROTHERS',
                 style: pw.TextStyle(
                   color: primaryRed,
-                  fontSize: 18,
+                  fontSize: 13,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.SizedBox(height: 2),
+              pw.SizedBox(height: 1),
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 2,
+                  horizontal: 6,
+                  vertical: 1,
                 ),
                 decoration: pw.BoxDecoration(
                   color: primaryRed,
-                  borderRadius: pw.BorderRadius.circular(4),
+                  borderRadius: pw.BorderRadius.circular(2),
                 ),
                 child: pw.Text(
-                  'Hole Sale',
+                  'WholeSale',
                   style: pw.TextStyle(
                     color: PdfColors.white,
-                    fontSize: 10,
+                    fontSize: 7.5,
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
               ),
-              pw.SizedBox(height: 4),
+              pw.SizedBox(height: 2),
               pw.Text(
                 'Mandan Road Kakki Adda Bannu City',
-                style: pw.TextStyle(color: primaryRed, fontSize: 9),
+                style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
               ),
               pw.Text(
-                'Prop: Shahzeb : 0335-5915940, 0300-0744940',
-                style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                'Prop: Shahzeb : 0335-5915940, 0300-0744940 | Sufyan: 0334-8482082',
+                style: pw.TextStyle(color: primaryRed, fontSize: 7),
               ),
-              pw.Text(
-                'Sufyan: 0334-8482082',
-                style: pw.TextStyle(color: primaryRed, fontSize: 8),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Divider(color: primaryRed, thickness: 1),
               pw.SizedBox(height: 2),
+              pw.Divider(color: primaryRed, thickness: 0.5),
+              pw.SizedBox(height: 1),
             ],
           ),
 
@@ -4038,24 +4034,24 @@ class PdfService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              // Left: Date
+              // Left: Date & Salesman
               pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Text(
                     'Date: ',
-                    style: pw.TextStyle(color: primaryRed, fontSize: 14),
+                    style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                   ),
                   pw.Container(
-                    width: 70,
+                    width: 55,
                     decoration: pw.BoxDecoration(
                       border: pw.Border(
-                        bottom: pw.BorderSide(color: primaryRed),
+                        bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                       ),
                     ),
                     child: pw.Text(
                       date,
-                      style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                      style: pw.TextStyle(color: primaryRed, fontSize: 8),
                       textAlign: pw.TextAlign.center,
                     ),
                   ),
@@ -4063,18 +4059,18 @@ class PdfService {
                     pw.SizedBox(width: 4),
                     pw.Text(
                       'Salesman: ',
-                      style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                      style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                     ),
                     pw.Container(
-                      width: 70,
+                      width: 55,
                       decoration: pw.BoxDecoration(
                         border: pw.Border(
-                          bottom: pw.BorderSide(color: primaryRed),
+                          bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                         ),
                       ),
                       child: pw.Text(
                         salesman,
-                        style: pw.TextStyle(color: primaryRed, fontSize: 10),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
@@ -4090,66 +4086,71 @@ class PdfService {
                     children: [
                       pw.Text(
                         'No. ',
-                        style: pw.TextStyle(color: primaryRed, fontSize: 14),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                       ),
                       pw.Container(
-                        width: 50,
+                        width: 40,
                         decoration: pw.BoxDecoration(
                           border: pw.Border(
-                            bottom: pw.BorderSide(color: primaryRed),
+                            bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                           ),
                         ),
                         child: pw.Text(
                           invoiceNumber,
-                          style: pw.TextStyle(color: primaryRed, fontSize: 14),
+                          style: pw.TextStyle(
+                            color: primaryRed,
+                            fontSize: 8.5,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                           textAlign: pw.TextAlign.center,
                         ),
                       ),
                     ],
                   ),
-                  pw.SizedBox(height: 4),
+                  pw.SizedBox(height: 2),
                   pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
                         'Bill To: ',
-                        style: pw.TextStyle(color: primaryRed, fontSize: 14),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                       ),
                       pw.Container(
-                        width: 100,
+                        width: 85,
                         decoration: pw.BoxDecoration(
                           border: pw.Border(
-                            bottom: pw.BorderSide(color: primaryRed),
+                            bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                           ),
                         ),
                         child: pw.Text(
                           party['name']?.toString() ?? 'Walking Customer',
-                          style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
                           textAlign: pw.TextAlign.center,
                           maxLines: 1,
                         ),
                       ),
                     ],
                   ),
-                  if (party['address'] != null && party['address'].toString().isNotEmpty) ...[
-                    pw.SizedBox(height: 4),
+                  if (party['address'] != null &&
+                      party['address'].toString().isNotEmpty) ...[
+                    pw.SizedBox(height: 2),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Text(
                           'Address: ',
-                          style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         ),
                         pw.Container(
-                          width: 100,
+                          width: 85,
                           decoration: pw.BoxDecoration(
                             border: pw.Border(
-                              bottom: pw.BorderSide(color: primaryRed),
+                              bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                             ),
                           ),
                           child: pw.Text(
                             party['address'].toString(),
-                            style: pw.TextStyle(color: primaryRed, fontSize: 10),
+                            style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                             textAlign: pw.TextAlign.center,
                             maxLines: 1,
                           ),
@@ -4161,17 +4162,17 @@ class PdfService {
               ),
             ],
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 4),
 
           // Items Table
           pw.Table(
-            border: pw.TableBorder.all(color: primaryRed, width: 1),
+            border: pw.TableBorder.all(color: primaryRed, width: 0.5),
             columnWidths: {
-              0: const pw.FlexColumnWidth(1), // Sr No#
-              1: const pw.FlexColumnWidth(1.5), // Quantity
-              2: const pw.FlexColumnWidth(4), // Description
-              3: const pw.FlexColumnWidth(1.5), // Rate
-              4: const pw.FlexColumnWidth(2), // Amount (Rupees)
+              0: const pw.FlexColumnWidth(0.8), // Sr No#
+              1: const pw.FlexColumnWidth(1.2), // Quantity
+              2: const pw.FlexColumnWidth(4.5), // Description
+              3: const pw.FlexColumnWidth(1.3), // Rate
+              4: const pw.FlexColumnWidth(1.7), // Amount (Rupees)
             },
             children: [
               // Table Header
@@ -4179,60 +4180,60 @@ class PdfService {
                 decoration: pw.BoxDecoration(color: lightRed),
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.all(2),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: pw.Text(
                       'Sr No#',
                       style: pw.TextStyle(
                         color: primaryRed,
-                        fontSize: 9,
+                        fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
                       textAlign: pw.TextAlign.center,
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.all(2),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: pw.Text(
                       'Qty',
                       style: pw.TextStyle(
                         color: primaryRed,
-                        fontSize: 9,
+                        fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
                       textAlign: pw.TextAlign.center,
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.all(2),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: pw.Text(
                       'Description',
                       style: pw.TextStyle(
                         color: primaryRed,
-                        fontSize: 9,
+                        fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
                       textAlign: pw.TextAlign.center,
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.all(2),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: pw.Text(
                       'Rate',
                       style: pw.TextStyle(
                         color: primaryRed,
-                        fontSize: 9,
+                        fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
                       textAlign: pw.TextAlign.center,
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.all(2),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: pw.Text(
                       'Amount',
                       style: pw.TextStyle(
                         color: primaryRed,
-                        fontSize: 9,
+                        fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
                       textAlign: pw.TextAlign.center,
@@ -4252,45 +4253,45 @@ class PdfService {
                 return pw.TableRow(
                   children: [
                     pw.Padding(
-                      padding: const pw.EdgeInsets.all(2),
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
                         '${index + 1}',
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
                     pw.Padding(
-                      padding: const pw.EdgeInsets.all(2),
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
                         formatQuantity(qty) +
                             (item['base_unit'] != null
                                 ? ' ${item['base_unit']}'
                                 : ''),
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
                     pw.Padding(
-                      padding: const pw.EdgeInsets.all(2),
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
                         item['product_name']?.toString() ?? ' ',
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
-                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
+                        textAlign: pw.TextAlign.start,
                       ),
                     ),
                     pw.Padding(
-                      padding: const pw.EdgeInsets.all(2),
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
                         formatCurrency(price),
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
                     pw.Padding(
-                      padding: const pw.EdgeInsets.all(2),
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
                         formatCurrency(amount),
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                         textAlign: pw.TextAlign.center,
                       ),
                     ),
@@ -4300,8 +4301,8 @@ class PdfService {
             ],
           ),
 
-          // Ensure spacing before footer
-          pw.SizedBox(height: 16),
+          // Spacing before footer
+          pw.SizedBox(height: 6),
 
           // Footer (Total and Signature)
           pw.Row(
@@ -4312,75 +4313,33 @@ class PdfService {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  if (InvoiceTemplateConfig.showProductDiscount)
-                    pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Container(
-                          width: 75,
-                          padding: const pw.EdgeInsets.all(2),
-                          decoration: pw.BoxDecoration(
-                            color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 1),
-                          ),
-                          child: pw.Text(
-                            discountLabel,
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 10,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Container(
-                          width: 80,
-                          padding: const pw.EdgeInsets.all(2),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 1),
-                          ),
-                          child: pw.Text(
-                            formatCurrency(totalDiscount),
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 10,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-                  if (InvoiceTemplateConfig.showProductDiscount)
-                    pw.SizedBox(height: 4),
                   if (party['name'] != null &&
                       party['name'] != 'Walking Customer') ...[
-                    pw.SizedBox(height: 4),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Container(
-                          width: 75,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 62,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
                             color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             'Current Bill',
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Container(
-                          width: 80,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 68,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             formatCurrency(
@@ -4388,7 +4347,7 @@ class PdfService {
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
@@ -4396,32 +4355,73 @@ class PdfService {
                         ),
                       ],
                     ),
-                    pw.SizedBox(height: 4),
+                    if (InvoiceTemplateConfig.showProductDiscount) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Row(
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          pw.Container(
+                            width: 62,
+                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+                            decoration: pw.BoxDecoration(
+                              color: lightRed,
+                              border: pw.Border.all(color: primaryRed, width: 0.5),
+                            ),
+                            child: pw.Text(
+                              discountLabel,
+                              style: pw.TextStyle(
+                                color: primaryRed,
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                              textAlign: pw.TextAlign.center,
+                            ),
+                          ),
+                          pw.Container(
+                            width: 68,
+                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border.all(color: primaryRed, width: 0.5),
+                            ),
+                            child: pw.Text(
+                              formatCurrency(totalDiscount),
+                              style: pw.TextStyle(
+                                color: primaryRed,
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                              textAlign: pw.TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    pw.SizedBox(height: 2),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Container(
-                          width: 75,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 62,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
                             color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             'Previous Bal',
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Container(
-                          width: 80,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 68,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             formatCurrency(
@@ -4450,7 +4450,7 @@ class PdfService {
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
@@ -4458,32 +4458,32 @@ class PdfService {
                         ),
                       ],
                     ),
-                    pw.SizedBox(height: 4),
+                    pw.SizedBox(height: 2),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Container(
-                          width: 75,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 62,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
                             color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             'Total Balance',
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Container(
-                          width: 80,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 68,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             formatCurrency(
@@ -4498,7 +4498,7 @@ class PdfService {
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
@@ -4507,32 +4507,72 @@ class PdfService {
                       ],
                     ),
                   ] else ...[
-                    pw.SizedBox(height: 4),
+                    if (InvoiceTemplateConfig.showProductDiscount) ...[
+                      pw.Row(
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          pw.Container(
+                            width: 62,
+                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+                            decoration: pw.BoxDecoration(
+                              color: lightRed,
+                              border: pw.Border.all(color: primaryRed, width: 0.5),
+                            ),
+                            child: pw.Text(
+                              discountLabel,
+                              style: pw.TextStyle(
+                                color: primaryRed,
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                              textAlign: pw.TextAlign.center,
+                            ),
+                          ),
+                          pw.Container(
+                            width: 68,
+                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border.all(color: primaryRed, width: 0.5),
+                            ),
+                            child: pw.Text(
+                              formatCurrency(totalDiscount),
+                              style: pw.TextStyle(
+                                color: primaryRed,
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                              textAlign: pw.TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                      pw.SizedBox(height: 2),
+                    ],
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Container(
-                          width: 75,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 62,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
                             color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             'Total - Discount',
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
                         pw.Container(
-                          width: 80,
-                          padding: const pw.EdgeInsets.all(2),
+                          width: 68,
+                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                           decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 1),
+                            border: pw.Border.all(color: primaryRed, width: 0.5),
                           ),
                           child: pw.Text(
                             formatCurrency(
@@ -4540,7 +4580,7 @@ class PdfService {
                             ),
                             style: pw.TextStyle(
                               color: primaryRed,
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: pw.FontWeight.bold,
                             ),
                             textAlign: pw.TextAlign.center,
@@ -4556,16 +4596,16 @@ class PdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Container(
-                    width: 80,
+                    width: 60,
                     decoration: pw.BoxDecoration(
                       border: pw.Border(
-                        bottom: pw.BorderSide(color: primaryRed),
+                        bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                       ),
                     ),
                   ),
                   pw.Text(
                     ' Signature',
-                    style: pw.TextStyle(color: primaryRed, fontSize: 12),
+                    style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                   ),
                 ],
               ),
