@@ -479,27 +479,48 @@ WHERE t.party_id = ?
   }
 
   static Future<String> getNextSaleBillNo(int businessId) async {
+    return _getNextBillNo(businessId: businessId, type: 'sale');
+  }
+
+  static Future<String> getNextPurchaseBillNo(int businessId) async {
+    return _getNextBillNo(businessId: businessId, type: 'purchase');
+  }
+
+  static Future<String> _getNextBillNo({
+    required int businessId,
+    required String type,
+  }) async {
     final db = await DatabaseHelper.instance.database;
 
     final res = await db.rawQuery('''
-    SELECT bill_no
-    FROM transactions
-    WHERE type = 'sale'
-      AND bill_no IS NOT NULL
-      AND business_id = ?
-    ORDER BY id DESC
-    LIMIT 1
-  ''', [businessId]);
+      SELECT bill_no
+      FROM transactions
+      WHERE type = ?
+        AND (business_id = ? OR business_id IS NULL)
+        AND is_deleted = 0
+        AND bill_no IS NOT NULL
+        AND bill_no != ''
+        AND bill_no != 'Opening Balance'
+        AND bill_no != 'Quotation'
+        AND bill_no NOT LIKE 'RET-%'
+    ''', [type, businessId]);
 
-    if (res.isEmpty || res.first['bill_no'] == null) {
-      return '1';
+    int maxNo = 0;
+    for (final row in res) {
+      final billNoStr = row['bill_no']?.toString().trim() ?? '';
+      if (billNoStr.isEmpty) continue;
+
+      final matches = RegExp(r'(\d+)').allMatches(billNoStr);
+      if (matches.isNotEmpty) {
+        final lastMatch = matches.last.group(0);
+        final numVal = int.tryParse(lastMatch ?? '');
+        if (numVal != null && numVal > maxNo) {
+          maxNo = numVal;
+        }
+      }
     }
 
-    final last = res.first['bill_no'].toString();
-
-    // Supports formats like: S-1, S-25
-    final numPart = int.tryParse(last.split('-').last) ?? 0;
-    return '${numPart + 1}';
+    return (maxNo + 1).toString();
   }
 
   static Future<bool> billExists({
@@ -507,13 +528,22 @@ WHERE t.party_id = ?
     required int businessId,
     required String billNo,
     required String type,
+    int? excludeTransactionId,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
+    final where = excludeTransactionId != null
+        ? "bill_no = ? AND type = ? AND (business_id = ? OR business_id IS NULL) AND is_deleted = 0 AND bill_no != 'Opening Balance' AND bill_no != 'Quotation' AND id != ?"
+        : "bill_no = ? AND type = ? AND (business_id = ? OR business_id IS NULL) AND is_deleted = 0 AND bill_no != 'Opening Balance' AND bill_no != 'Quotation'";
+
+    final whereArgs = excludeTransactionId != null
+        ? [billNo, type, businessId, excludeTransactionId]
+        : [billNo, type, businessId];
+
     final res = await executor.query(
       'transactions',
-      where: 'bill_no = ? AND type = ? AND business_id = ? AND is_deleted = 0',
-      whereArgs: [billNo, type, businessId],
+      where: where,
+      whereArgs: whereArgs,
       limit: 1,
     );
 
@@ -1159,19 +1189,6 @@ WHERE t.party_id = ?
     });
 
     return dailyRecoveries;
-  }
-
-  static Future<String> getNextPurchaseBillNo(int businessId) async {
-    final db = await DatabaseHelper.instance.database;
-
-    final result = await db.rawQuery('''
-    SELECT MAX(CAST(bill_no AS INTEGER)) as max_no
-    FROM transactions
-    WHERE type = 'purchase' AND business_id = ?
-  ''', [businessId]);
-
-    final maxNo = result.first['max_no'] as int?;
-    return ((maxNo ?? 0) + 1).toString();
   }
 
   static Future<Map<int, double>> getReturnedQuantities(String originalBillNo) async {

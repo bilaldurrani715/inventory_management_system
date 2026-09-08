@@ -6486,6 +6486,392 @@ class PdfService {
       await _handleOutput(pdf, share, 'SupplierBatchReport_$safeName.pdf', context: context);
     }
   }
+
+  /// =========================================================
+  /// GENERATE INVESTOR FINANCIAL & STOCK REPORT PDF
+  /// =========================================================
+  static Future<void> generateInvestorReportPdf({
+    required BuildContext context,
+    required Map<String, dynamic> investor,
+    required Map<String, dynamic> summary,
+    required List<Map<String, dynamic>> transactions,
+    required List<Map<String, dynamic>> products,
+    required String dateRangeLabel,
+    bool share = false,
+  }) async {
+    final pdf = pw.Document();
+
+    final activeBizId = await UserDao.getActiveBusinessId();
+    final business = await BusinessDao.getById(activeBizId);
+    final settings = await BusinessSettingsDao.getSettings(activeBizId);
+
+    final bizName = business?['name']?.toString().toUpperCase() ?? 'BUSINESS NAME';
+    final bizPhone = settings?['phone']?.toString() ?? '';
+    final bizAddress = settings?['address']?.toString() ?? '';
+
+    final investorName = investor['name']?.toString() ?? 'Investor';
+    final investorPhone = investor['phone']?.toString() ?? '';
+
+    final totalInvested = (summary['total_invested'] as num?)?.toDouble() ?? 0.0;
+    final totalProfit = (summary['total_profit'] as num?)?.toDouble() ?? 0.0;
+    final totalWithdrawal = (summary['total_withdrawal'] as num?)?.toDouble() ?? 0.0;
+    final totalLoss = (summary['total_loss'] as num?)?.toDouble() ?? 0.0;
+    final currentBalance = (summary['closing_balance'] ?? summary['net_balance'] ?? summary['current_balance'] as num?)?.toDouble() ?? 0.0;
+
+    final nowStr = DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
+
+    pw.Widget cell(
+      String text, {
+      bool isHeader = false,
+      bool alignRight = false,
+      bool isBold = false,
+      PdfColor? textColor,
+    }) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+        child: pw.Text(
+          text,
+          textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
+          style: pw.TextStyle(
+            fontSize: isHeader ? 8 : 7.5,
+            fontWeight: (isHeader || isBold) ? pw.FontWeight.bold : pw.FontWeight.normal,
+            color: textColor ?? (isHeader ? PdfColors.black : PdfColors.grey900),
+          ),
+        ),
+      );
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(24),
+        build: (pw.Context ctx) {
+          return [
+            // HEADER
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      bizName,
+                      style: pw.TextStyle(
+                        fontSize: 16,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.blue900,
+                      ),
+                    ),
+                    if (bizAddress.isNotEmpty)
+                      pw.Text(
+                        bizAddress,
+                        style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      ),
+                    if (bizPhone.isNotEmpty)
+                      pw.Text(
+                        'Phone: $bizPhone',
+                        style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: const pw.BoxDecoration(
+                        color: PdfColors.blue800,
+                        borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
+                      ),
+                      child: pw.Text(
+                        'INVESTOR FINANCIAL REPORT',
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.white,
+                        ),
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      'Investor: $investorName',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.black,
+                      ),
+                    ),
+                    if (investorPhone.isNotEmpty)
+                      pw.Text(
+                        'Contact: $investorPhone',
+                        style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      ),
+                    pw.Text(
+                      'Period: $dateRangeLabel',
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey800,
+                      ),
+                    ),
+                    pw.Text(
+                      'Generated: $nowStr',
+                      style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.Divider(thickness: 1, color: PdfColors.blue900),
+            pw.SizedBox(height: 6),
+
+            // SUMMARY KPI CARDS
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+                children: [
+                  pw.Column(
+                    children: [
+                      pw.Text('Total Invested', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('Rs ${CurrencyFormatter.format(totalInvested)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                    ],
+                  ),
+                  pw.Container(height: 20, width: 0.5, color: PdfColors.grey400),
+                  pw.Column(
+                    children: [
+                      pw.Text('Total Profit', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('Rs ${CurrencyFormatter.format(totalProfit)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.green800)),
+                    ],
+                  ),
+                  pw.Container(height: 20, width: 0.5, color: PdfColors.grey400),
+                  pw.Column(
+                    children: [
+                      pw.Text('Payback / Withdrawn', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('Rs ${CurrencyFormatter.format(totalWithdrawal + totalLoss)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.orange900)),
+                    ],
+                  ),
+                  pw.Container(height: 20, width: 0.5, color: PdfColors.grey400),
+                  pw.Column(
+                    children: [
+                      pw.Text('Current Net Balance', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('Rs ${CurrencyFormatter.format(currentBalance)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: currentBalance >= 0 ? PdfColors.green900 : PdfColors.red900)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 14),
+
+            // SECTION 1: DATE-WISE TRANSACTIONS
+            pw.Text(
+              'TRANSACTION & LEDGER HISTORY',
+              style: pw.TextStyle(
+                fontSize: 9,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.blue900,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+
+            if (transactions.isEmpty)
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                child: pw.Text('No transactions found in this period.', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+              )
+            else
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+                columnWidths: {
+                  0: const pw.FixedColumnWidth(22), // S.#
+                  1: const pw.FlexColumnWidth(1.2), // Date
+                  2: const pw.FlexColumnWidth(1.1), // Type
+                  3: const pw.FlexColumnWidth(2.6), // Note / Ref
+                  4: const pw.FlexColumnWidth(1.4), // Amount
+                  5: const pw.FlexColumnWidth(1.4), // Balance
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                    children: [
+                      cell('S.#', isHeader: true),
+                      cell('DATE', isHeader: true),
+                      cell('TYPE', isHeader: true),
+                      cell('NOTE / DESCRIPTION', isHeader: true),
+                      cell('AMOUNT (RS)', isHeader: true, alignRight: true),
+                      cell('BALANCE (RS)', isHeader: true, alignRight: true),
+                    ],
+                  ),
+                  for (int i = 0; i < transactions.length; i++)
+                    () {
+                      final tx = transactions[i];
+                      final rawDate = tx['transaction_date']?.toString() ?? tx['created_at']?.toString() ?? '';
+                      String formattedDate = rawDate;
+                      if (rawDate.isNotEmpty) {
+                        try {
+                          formattedDate = DateFormat('dd-MM-yyyy').format(DateTime.parse(rawDate));
+                        } catch (_) {}
+                      }
+
+                      final type = tx['type']?.toString().toUpperCase() ?? 'DEPOSIT';
+                      final note = tx['note']?.toString() ?? '-';
+                      final amount = (tx['amount'] as num?)?.toDouble() ?? 0.0;
+                      final isPositive = type == 'DEPOSIT' || type == 'PROFIT';
+                      final runningBal = (tx['running_balance'] as num?)?.toDouble() ?? 0.0;
+
+                      return pw.TableRow(
+                        children: [
+                          cell('${i + 1}'),
+                          cell(formattedDate),
+                          cell(type, isBold: true, textColor: isPositive ? PdfColors.green800 : PdfColors.red800),
+                          cell(note.isNotEmpty ? note : '-'),
+                          cell('${isPositive ? '+' : '-'} ${CurrencyFormatter.format(amount)}', alignRight: true, isBold: true, textColor: isPositive ? PdfColors.green900 : PdfColors.red900),
+                          cell(CurrencyFormatter.format(runningBal), alignRight: true),
+                        ],
+                      );
+                    }(),
+                ],
+              ),
+
+            pw.SizedBox(height: 16),
+
+            // SECTION 2: PRODUCT-WISE BREAKDOWN
+            if (products.isNotEmpty) ...[
+              pw.Text(
+                'PRODUCT & STOCK BATCH BREAKDOWN',
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.blue900,
+                ),
+              ),
+              pw.SizedBox(height: 4),
+
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+                columnWidths: {
+                  0: const pw.FixedColumnWidth(22), // S.#
+                  1: const pw.FlexColumnWidth(1.2), // Batch
+                  2: const pw.FlexColumnWidth(2.2), // Product
+                  3: const pw.FlexColumnWidth(1.1), // Rec Qty
+                  4: const pw.FlexColumnWidth(1.1), // Sold Qty
+                  5: const pw.FlexColumnWidth(1.1), // Rem Qty
+                  6: const pw.FlexColumnWidth(1.3), // Invested
+                  7: const pw.FlexColumnWidth(1.3), // Sales
+                  8: const pw.FlexColumnWidth(1.3), // Profit
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                    children: [
+                      cell('S.#', isHeader: true),
+                      cell('BATCH', isHeader: true),
+                      cell('PRODUCT', isHeader: true),
+                      cell('REC QTY', isHeader: true, alignRight: true),
+                      cell('SOLD', isHeader: true, alignRight: true),
+                      cell('REMAIN', isHeader: true, alignRight: true),
+                      cell('INVEST (RS)', isHeader: true, alignRight: true),
+                      cell('SALES (RS)', isHeader: true, alignRight: true),
+                      cell('PROFIT (RS)', isHeader: true, alignRight: true),
+                    ],
+                  ),
+                  for (int i = 0; i < products.length; i++)
+                    () {
+                      final p = products[i];
+                      final batchNo = p['container_no']?.toString() ?? '-';
+                      final pName = p['product_name']?.toString() ?? '';
+                      final unit = p['unit']?.toString() ?? '';
+                      final recQty = (p['received_qty'] as num?)?.toDouble() ?? 0.0;
+                      final soldQty = (p['sold_qty'] as num?)?.toDouble() ?? 0.0;
+                      final remQty = (p['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+                      final investment = (p['total_investment'] as num?)?.toDouble() ?? 0.0;
+                      final sales = (p['sales_revenue'] as num?)?.toDouble() ?? 0.0;
+                      final profit = (p['realized_profit'] as num?)?.toDouble() ?? 0.0;
+
+                      return pw.TableRow(
+                        children: [
+                          cell('${i + 1}'),
+                          cell(batchNo),
+                          cell(pName),
+                          cell('${recQty.toStringAsFixed(1)} $unit', alignRight: true),
+                          cell('${soldQty.toStringAsFixed(1)} $unit', alignRight: true),
+                          cell('${remQty.toStringAsFixed(1)} $unit', alignRight: true),
+                          cell(CurrencyFormatter.format(investment), alignRight: true),
+                          cell(CurrencyFormatter.format(sales), alignRight: true),
+                          cell(CurrencyFormatter.format(profit), alignRight: true, isBold: true, textColor: profit >= 0 ? PdfColors.green800 : PdfColors.red800),
+                        ],
+                      );
+                    }(),
+                  // TOTAL ROW
+                  () {
+                    double totRec = 0;
+                    double totSold = 0;
+                    double totRem = 0;
+                    double totInv = 0;
+                    double totSales = 0;
+                    double totProf = 0;
+                    for (var p in products) {
+                      totRec += (p['received_qty'] as num?)?.toDouble() ?? 0;
+                      totSold += (p['sold_qty'] as num?)?.toDouble() ?? 0;
+                      totRem += (p['remaining_qty'] as num?)?.toDouble() ?? 0;
+                      totInv += (p['total_investment'] as num?)?.toDouble() ?? 0;
+                      totSales += (p['sales_revenue'] as num?)?.toDouble() ?? 0;
+                      totProf += (p['realized_profit'] as num?)?.toDouble() ?? 0;
+                    }
+                    return pw.TableRow(
+                      decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                      children: [
+                        cell(''),
+                        cell(''),
+                        cell('TOTAL', isHeader: true),
+                        cell(totRec.toStringAsFixed(1), isHeader: true, alignRight: true),
+                        cell(totSold.toStringAsFixed(1), isHeader: true, alignRight: true),
+                        cell(totRem.toStringAsFixed(1), isHeader: true, alignRight: true),
+                        cell(CurrencyFormatter.format(totInv), isHeader: true, alignRight: true),
+                        cell(CurrencyFormatter.format(totSales), isHeader: true, alignRight: true),
+                        cell(CurrencyFormatter.format(totProf), isHeader: true, alignRight: true, textColor: totProf >= 0 ? PdfColors.green900 : PdfColors.red900),
+                      ],
+                    );
+                  }(),
+                ],
+              ),
+              pw.SizedBox(height: 14),
+            ],
+
+            pw.SizedBox(height: 12),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Verified by Management',
+                  style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.grey800),
+                ),
+                pw.Text(
+                  'Investor Signature: _______________________',
+                  style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey800),
+                ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    final safeName = investorName.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (context.mounted) {
+      await _handleOutput(pdf, share, 'InvestorReport_$safeName.pdf', context: context);
+    }
+  }
 }
 
 

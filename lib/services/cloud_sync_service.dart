@@ -293,6 +293,16 @@ class CloudSyncService {
         ? settings.first['last_sync_time'] as String?
         : null;
 
+    String? lastSyncFilter;
+    if (lastSyncStr != null) {
+      try {
+        final dt = DateTime.parse(lastSyncStr).toUtc().subtract(const Duration(minutes: 30));
+        lastSyncFilter = dt.toIso8601String();
+      } catch (_) {
+        lastSyncFilter = null;
+      }
+    }
+
     for (int i = 0; i < _syncTables.length; i++) {
       final table = _syncTables[i];
       bool hasMore = true;
@@ -305,8 +315,8 @@ class CloudSyncService {
         }
 
         var query = _supabase.from(table).select();
-        if (lastSyncStr != null) {
-          query = query.gt('updated_at', lastSyncStr);
+        if (lastSyncFilter != null) {
+          query = query.gt('updated_at', lastSyncFilter);
         }
 
         // Apply pagination with explicit ordering for consistency
@@ -368,7 +378,6 @@ class CloudSyncService {
                     data[idCol] = parentRes.first['id'];
                   } else {
                     // 🚨 UUID mapping failed.
-                    // To prevent using a stale numeric ID from another device, nullify it.
                     data[idCol] = null;
 
                     // 🔥 Resiliency: If this is business_id and mapping failed, default to first business if only one exists.
@@ -379,7 +388,6 @@ class CloudSyncService {
                         where: 'is_deleted = 0',
                       );
                       if (allBusinesses.isNotEmpty) {
-                        // Default to the first business if mapping failed (usually there's only one)
                         data[idCol] = allBusinesses.first['id'];
                       }
                     }
@@ -432,26 +440,32 @@ class CloudSyncService {
               final localUpdatedAtStr = local.first['updated_at'] as String?;
               final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
 
-              if (forceFullDownload ||
-                  (localUpdatedAtStr != null && remoteUpdatedAtStr != null)) {
-                bool shouldUpdate = forceFullDownload;
-                if (!shouldUpdate) {
-                  final localUpdatedAt = DateTime.parse(localUpdatedAtStr!);
-                  final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr!);
-                  shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt);
+              bool shouldUpdate = forceFullDownload;
+              if (!shouldUpdate) {
+                if (localUpdatedAtStr != null && remoteUpdatedAtStr != null) {
+                  try {
+                    final localUpdatedAt = DateTime.parse(localUpdatedAtStr).toUtc();
+                    final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr).toUtc();
+                    shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt) ||
+                        remoteUpdatedAt.difference(localUpdatedAt).abs().inSeconds > 2;
+                  } catch (_) {
+                    shouldUpdate = true;
+                  }
+                } else {
+                  shouldUpdate = true;
                 }
+              }
 
-                if (shouldUpdate) {
-                  data['is_synced'] = 1;
-                  data['is_deleted'] ??= 0;
+              if (shouldUpdate) {
+                data['is_synced'] = 1;
+                data['is_deleted'] ??= 0;
 
-                  await db.update(
-                    table,
-                    data,
-                    where: 'uuid = ?',
-                    whereArgs: [uuid],
-                  );
-                }
+                await db.update(
+                  table,
+                  data,
+                  where: 'uuid = ?',
+                  whereArgs: [uuid],
+                );
               }
             }
             totalSynced++;
@@ -480,37 +494,46 @@ class CloudSyncService {
       }
     }
 
-    // 🔥 CRITICAL: Ensure all parties with non-zero balance have an Opening Balance transaction if no transactions exist
-    final partiesWithBal = await db.query(
-      'parties',
-      where: 'is_deleted = 0 AND balance != 0',
-    );
-    for (var party in partiesWithBal) {
+    // 🔥 CRITICAL: Automatically recalculate all party balances from ledger
+    final parties = await db.query('parties', where: 'is_deleted = 0');
+    for (var party in parties) {
       final id = party['id'] as int;
-      final bizId = party['business_id'] as int? ?? 1;
       final type = party['type'] as String;
-      final bal = (party['balance'] as num).toDouble();
 
-      final existingTx = await db.query(
-        'transactions',
-        where: 'party_id = ? AND is_deleted = 0',
-        whereArgs: [id],
-      );
+      final txs = await db.rawQuery('''
+        SELECT type, SUM(total) as sum_total 
+        FROM transactions 
+        WHERE party_id = ? AND is_deleted = 0 
+        GROUP BY type
+      ''', [id]);
 
-      if (existingTx.isEmpty && bal.abs() > 0.001) {
-        await DatabaseHelper.instance.insertSync('transactions', {
-          'business_id': bizId,
-          'party_id': id,
-          'type': type == 'customer' ? (bal >= 0 ? 'sale' : 'purchase') : (bal >= 0 ? 'purchase' : 'sale'),
-          'total': bal.abs(),
-          'bill_no': 'Opening Balance',
-          'created_at': party['created_at'] ?? DateTime.now().toIso8601String(),
-        });
+      double balance = 0.0;
+      for (var tx in txs) {
+        final txType = tx['type'] as String;
+        final sumTotal = (tx['sum_total'] as num).toDouble();
+        
+        if (type == 'customer') {
+          if (txType == 'sale' || txType == 'purchase_return') {
+            balance += sumTotal;
+          } else if (txType == 'purchase' || txType == 'sale_return') {
+            balance -= sumTotal;
+          }
+        } else {
+          if (txType == 'purchase' || txType == 'sale_return') {
+            balance += sumTotal;
+          } else if (txType == 'sale' || txType == 'purchase_return') {
+            balance -= sumTotal;
+          }
+        }
       }
+
+      await db.update('parties', {
+        'balance': balance,
+      }, where: 'id = ?', whereArgs: [id]);
     }
 
     await db.update('app_settings', {
-      'last_sync_time': DateTime.now().toIso8601String(),
+      'last_sync_time': DateTime.now().toUtc().toIso8601String(),
     }, where: 'id = 1');
 
     // 🔥 CRITICAL: If current user is blocked on remote, force immediate lock

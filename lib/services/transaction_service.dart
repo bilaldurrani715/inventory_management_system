@@ -135,16 +135,37 @@ class TransactionService {
 
         final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
         final saleStatus = isReservedSale ? 'RESERVED' : 'COMPLETED';
+        final txType = flow == CashFlow.cashIn ? 'sale' : 'purchase';
+
+        String finalBillNo = billNo;
+        if (finalBillNo.isNotEmpty &&
+            finalBillNo != 'Opening Balance' &&
+            finalBillNo != 'Quotation' &&
+            !finalBillNo.startsWith('RET-')) {
+          final exists = await TransactionDao.billExists(
+            db: txn,
+            businessId: businessId,
+            billNo: finalBillNo,
+            type: txType,
+          );
+          if (exists) {
+            final nextNo = flow == CashFlow.cashIn
+                ? await TransactionDao.getNextSaleBillNo(businessId)
+                : await TransactionDao.getNextPurchaseBillNo(businessId);
+            AppLogger.w('⚠️ Duplicate bill_no $finalBillNo detected. Auto-assigning unique bill_no: $nextNo');
+            finalBillNo = nextNo;
+          }
+        }
 
         final txId = await TransactionDao.createTransaction(
           db: txn,
           businessId: businessId,
           partyId: partyId,
-          type: flow == CashFlow.cashIn ? 'sale' : 'purchase',
+          type: txType,
           total: grandTotal,
           discount: discount,
           discountPercent: discountPercent,
-          billNo: billNo,
+          billNo: finalBillNo,
           salesman: salesman,
           saleMode: saleMode,
           saleStatus: saleStatus,

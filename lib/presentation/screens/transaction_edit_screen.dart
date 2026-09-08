@@ -513,6 +513,17 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         );
       }
 
+      final newBillNo = billNoCtrl.text.trim();
+      final duplicateExists = await TransactionDao.billExists(
+        businessId: businessId,
+        billNo: newBillNo,
+        type: txType,
+        excludeTransactionId: transactionId,
+      );
+      if (duplicateExists) {
+        throw Exception('Bill #$newBillNo already exists. Please choose a unique bill number.');
+      }
+
       final paidAmount = double.tryParse(paidCtrl.text.trim()) ?? 0;
 
       await TransactionService.updateTransaction(
@@ -523,7 +534,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         discountPercent: isDiscountPercent
             ? (double.tryParse(discountCtrl.text) ?? 0.0)
             : 0.0,
-        newBillNo: billNoCtrl.text.trim(),
+        newBillNo: newBillNo,
         newPartyId: selectedPartyId!,
         charges: charges,
         paidAmount: paidAmount,

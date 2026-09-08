@@ -122,6 +122,15 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
             centerTitle: true,
             backgroundColor: Colors.white,
             foregroundColor: AppColors.primary,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.assessment_outlined),
+                tooltip: 'Investor Reports',
+                onPressed: () {
+                  Navigator.pushNamed(context, AppRoutes.investorReport);
+                },
+              ),
+            ],
           ),
           drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.investors),
           floatingActionButton: FloatingActionButton(
@@ -148,24 +157,41 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                 elevation: 3,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 child: ListTile(
-                                  contentPadding: const EdgeInsets.all(16),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                                   title: Text(
                                     investor['name'],
                                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
                                   ),
                                   subtitle: Text(investor['phone'] ?? 'No Phone'),
-                                  trailing: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Text('Balance', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                      Text(
-                                        'Rs. ${bal.toStringAsFixed(2)}',
-                                        style: TextStyle(
-                                          color: bal >= 0 ? Colors.green : Colors.red,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
+                                      Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          const Text('Balance', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                          Text(
+                                            'Rs. ${bal.toStringAsFixed(2)}',
+                                            style: TextStyle(
+                                              color: bal >= 0 ? Colors.green : Colors.red,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4)),
+                                        tooltip: 'View Report',
+                                        onPressed: () {
+                                          Navigator.pushNamed(
+                                            context,
+                                            AppRoutes.investorReport,
+                                            arguments: {'investorId': investor['id']},
+                                          );
+                                        },
                                       ),
                                     ],
                                   ),
@@ -274,6 +300,19 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
         elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.assessment_outlined),
+            tooltip: 'Investor Report',
+            onPressed: () {
+              Navigator.pushNamed(
+                context,
+                AppRoutes.investorReport,
+                arguments: {'investorId': widget.investorId},
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [

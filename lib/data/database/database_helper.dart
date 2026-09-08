@@ -186,32 +186,83 @@ class DatabaseHelper {
       WHERE business_id IS NULL
     ''');
 
-    // 🔥 CRITICAL: Ensure all parties with non-zero balance have an Opening Balance transaction if no transactions exist
-    final partiesWithBal = await db.query(
-      'parties',
-      where: 'is_deleted = 0 AND balance != 0',
-    );
-    for (var party in partiesWithBal) {
-      final id = party['id'] as int;
-      final bizId = party['business_id'] as int? ?? 1;
-      final type = party['type'] as String;
-      final bal = (party['balance'] as num).toDouble();
-
-      final existingTx = await db.query(
+    // 🔥 Deduplicate multiple Opening Balance transactions per party (keep only the earliest)
+    final partiesWithDupes = await db.rawQuery('''
+      SELECT party_id 
+      FROM transactions 
+      WHERE bill_no = 'Opening Balance' AND is_deleted = 0 
+      GROUP BY party_id 
+      HAVING COUNT(*) > 1
+    ''');
+    for (var row in partiesWithDupes) {
+      final pid = row['party_id'] as int;
+      final openingTxs = await db.query(
         'transactions',
-        where: 'party_id = ? AND is_deleted = 0',
-        whereArgs: [id],
+        where: "party_id = ? AND bill_no = 'Opening Balance' AND is_deleted = 0",
+        whereArgs: [pid],
+        orderBy: 'id ASC',
       );
+      // Keep the first (earliest) opening balance, soft-delete the duplicates
+      for (int i = 1; i < openingTxs.length; i++) {
+        await db.update(
+          'transactions',
+          {'is_deleted': 1, 'is_synced': 0, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [openingTxs[i]['id']],
+        );
+      }
+    }
 
-      if (existingTx.isEmpty && bal.abs() > 0.001) {
-        await DatabaseHelper.instance.insertSync('transactions', {
-          'business_id': bizId,
-          'party_id': id,
-          'type': type == 'customer' ? (bal >= 0 ? 'sale' : 'purchase') : (bal >= 0 ? 'purchase' : 'sale'),
-          'total': bal.abs(),
-          'bill_no': 'Opening Balance',
-          'created_at': party['created_at'] ?? DateTime.now().toIso8601String(),
-        }, executor: db);
+    // 🔥 Clean and renumber duplicate non-Opening-Balance bill numbers
+    final duplicateBills = await db.rawQuery('''
+      SELECT bill_no, type, business_id
+      FROM transactions
+      WHERE is_deleted = 0 
+        AND bill_no IS NOT NULL 
+        AND bill_no != '' 
+        AND bill_no != 'Opening Balance' 
+        AND bill_no != 'Quotation' 
+        AND bill_no NOT LIKE 'RET-%'
+      GROUP BY bill_no, type, business_id
+      HAVING COUNT(*) > 1
+    ''');
+    for (var dup in duplicateBills) {
+      final bNo = dup['bill_no'] as String;
+      final bType = dup['type'] as String;
+
+      final txRows = await db.query(
+        'transactions',
+        where: "bill_no = ? AND type = ? AND is_deleted = 0",
+        whereArgs: [bNo, bType],
+        orderBy: 'created_at ASC, id ASC',
+      );
+      for (int i = 1; i < txRows.length; i++) {
+        final row = txRows[i];
+        final allBills = await db.rawQuery('''
+          SELECT bill_no FROM transactions 
+          WHERE type = ? AND is_deleted = 0 AND bill_no IS NOT NULL AND bill_no != '' 
+            AND bill_no != 'Opening Balance' AND bill_no != 'Quotation' AND bill_no NOT LIKE 'RET-%'
+        ''', [bType]);
+        int maxNo = 0;
+        for (final b in allBills) {
+          final s = b['bill_no']?.toString().trim() ?? '';
+          final m = RegExp(r'(\d+)').allMatches(s);
+          if (m.isNotEmpty) {
+            final n = int.tryParse(m.last.group(0) ?? '');
+            if (n != null && n > maxNo) maxNo = n;
+          }
+        }
+        final nextUnique = (maxNo + 1).toString();
+        await db.update(
+          'transactions',
+          {
+            'bill_no': nextUnique,
+            'is_synced': 0,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
       }
     }
 
@@ -304,7 +355,7 @@ class DatabaseHelper {
     map['uuid'] ??= _uuid.v4();
     map['is_synced'] = 0;
     map['is_deleted'] ??= 0;
-    map['updated_at'] = DateTime.now().toIso8601String();
+    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final result = await db.insert(table, map);
     if (triggerSync) {
       CloudSyncService().triggerAutoSync();
@@ -331,7 +382,7 @@ class DatabaseHelper {
     });
 
     map['is_synced'] = 0;
-    map['updated_at'] = DateTime.now().toIso8601String();
+    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final result = await db.update(table, map, where: where, whereArgs: whereArgs);
     if (triggerSync) {
       CloudSyncService().triggerAutoSync();

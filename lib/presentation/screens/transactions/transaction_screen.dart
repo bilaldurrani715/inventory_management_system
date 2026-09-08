@@ -753,7 +753,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
         return;
       }
 
-      if (billNoCtrl.text.trim().isEmpty) {
+      final enteredBillNo = billNoCtrl.text.trim();
+      if (enteredBillNo.isEmpty) {
         _msg(
           flow == CashFlow.cashIn
               ? (AppLocalizations.of(context)?.billNumberRequired ??
@@ -761,6 +762,22 @@ class _TransactionScreenState extends State<TransactionScreen> {
               : (AppLocalizations.of(context)?.batchNumberRequired ??
                     'Batch number is required'),
         );
+        return;
+      }
+
+      final txType = flow == CashFlow.cashIn ? 'sale' : 'purchase';
+      final duplicateExists = await TransactionDao.billExists(
+        businessId: currentBusinessId,
+        billNo: enteredBillNo,
+        type: txType,
+      );
+      if (duplicateExists) {
+        final nextSuggested = flow == CashFlow.cashIn
+            ? await TransactionDao.getNextSaleBillNo(currentBusinessId)
+            : await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
+        _msg('Bill #$enteredBillNo already exists! Auto-updated to next available Bill #$nextSuggested');
+        billNoCtrl.text = nextSuggested;
+        setState(() {});
         return;
       }
 

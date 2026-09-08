@@ -31,6 +31,7 @@ import 'package:inventory_management_system/presentation/screens/bank/bank_repor
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_list_screen.dart';
 import 'package:inventory_management_system/presentation/screens/salesman/salesman_detail_screen.dart';
 import 'package:inventory_management_system/presentation/screens/reports/supplier_batch_report_screen.dart';
+import 'package:inventory_management_system/presentation/screens/reports/investor_report_screen.dart';
 import 'package:inventory_management_system/presentation/screens/qarza/qarza_dashboard_screen.dart';
 import 'package:inventory_management_system/presentation/screens/qarza/qarza_detail_screen.dart';
 import 'package:sqflite_common/sqlite_api.dart';
@@ -62,6 +63,7 @@ class AppRoutes {
   static const String partyOutstandingReport = '/reports/party-outstanding';
   static const String trialBalanceReport = '/reports/trial-balance';
   static const String supplierBatchReport = '/reports/supplier-batch';
+  static const String investorReport = '/reports/investor-report';
 
   static const transactionEdit = '/transaction-edit';
   // app_routes.dart
@@ -159,6 +161,12 @@ class AppRoutes {
         break;
       case partyOutstandingReport:
         page = const PartyOutstandingReportScreen();
+        break;
+      case investorReport:
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        page = InvestorReportScreen(
+          initialInvestorId: args['investorId'],
+        );
         break;
       case AppRoutes.transactionEdit:
         return _buildModernRoute(
