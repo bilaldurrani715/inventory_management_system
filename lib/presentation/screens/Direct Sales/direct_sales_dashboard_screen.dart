@@ -10,6 +10,8 @@ import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/screens/Direct Sales/direct_sale_form.dart';
 import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= CONSTANTS ========================= */
 
@@ -41,13 +43,16 @@ class _DirectSalesDashboardScreenState
   void initState() {
     super.initState();
     _init();
+    CloudSyncService().syncFinishedTrigger.addListener(_load);
   }
 
   @override
   void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_load);
     _customerSearchCtrl.dispose();
     super.dispose();
   }
+
 
   Future<void> _init() async {
     final db = await DatabaseHelper.instance.database;
@@ -249,7 +254,7 @@ class _DirectSalesDashboardScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              isMoney ? 'Rs ${v.toStringAsFixed(0)}' : v.toString(),
+              isMoney ? 'Rs ${CurrencyFormatter.format(v)}' : v.toString(),
               style: Theme.of(context).textTheme.titleLarge!.copyWith(
                 fontWeight: FontWeight.bold,
                 color: valueColor,

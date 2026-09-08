@@ -4,6 +4,7 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/data/daos/qarza_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/services/qarza_pdf_service.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class QarzaDetailScreen extends StatefulWidget {
   final int personId;
@@ -43,7 +44,15 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   void initState() {
     super.initState();
     _loadData();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadData);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadData);
+    super.dispose();
+  }
+
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);

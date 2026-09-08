@@ -7,6 +7,7 @@ import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
 
 enum BatchReportPeriod {
@@ -32,7 +33,6 @@ class SupplierBatchReportScreen extends StatefulWidget {
 }
 
 class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
-  final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
   final TextEditingController _searchCtrl = TextEditingController();
 
   Map<String, dynamic>? _party;
@@ -595,7 +595,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
             ),
             _kpiCard(
               title: 'Total Purchase Amount',
-              value: 'Rs ${_currency.format(_totalAmount.round())}',
+              value: 'Rs ${CurrencyFormatter.format(_totalAmount)}',
               icon: Icons.payments_outlined,
               color: const Color(0xFF059669),
               bgColor: const Color(0xFFECFDF5),
@@ -824,11 +824,11 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                         ),
                       ),
                       DataCell(
-                        Text('Rs ${_currency.format(unitPrice.round())}'),
+                        Text('Rs ${CurrencyFormatter.format(unitPrice)}'),
                       ),
                       DataCell(
                         Text(
-                          'Rs ${_currency.format(totalPrice.round())}',
+                          'Rs ${CurrencyFormatter.format(totalPrice)}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF0F172A),
@@ -866,7 +866,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                     const DataCell(Text('')),
                     DataCell(
                       Text(
-                        'Rs ${_currency.format(_totalAmount.round())}',
+                        'Rs ${CurrencyFormatter.format(_totalAmount)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF0F172A),

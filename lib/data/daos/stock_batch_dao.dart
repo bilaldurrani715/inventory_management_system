@@ -243,7 +243,7 @@ class StockBatchDao {
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
-    return executor.rawQuery(
+    final suppliers = await executor.rawQuery(
       '''
     SELECT DISTINCT p.id, p.name
     FROM stock_batches sb
@@ -252,14 +252,43 @@ class StockBatchDao {
   ''',
       [productId],
     );
+
+    final list = List<Map<String, dynamic>>.from(suppliers);
+
+    // Check if there are in-house / self-manufactured batches (supplier_id IS NULL)
+    final inHouse = await executor.rawQuery(
+      '''
+    SELECT COUNT(*) as count
+    FROM stock_batches
+    WHERE product_id = ? AND supplier_id IS NULL AND remaining_qty > 0 AND is_deleted = 0
+  ''',
+      [productId],
+    );
+    final inHouseCount = (inHouse.first['count'] as num?)?.toInt() ?? 0;
+
+    if (inHouseCount > 0 && list.isNotEmpty) {
+      list.insert(0, {'id': -1, 'name': 'Self-Manufactured (In-House)'});
+    }
+
+    return list;
   }
 
   static Future<List<Map<String, dynamic>>> getBatchesForSale({
     required int productId,
-    required int supplierId,
+    required int? supplierId,
     DatabaseExecutor? db,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
+
+    if (supplierId == null || supplierId == -1) {
+      return executor.query(
+        'stock_batches',
+        where:
+            'product_id = ? AND supplier_id IS NULL AND remaining_qty > 0 AND is_deleted = 0',
+        whereArgs: [productId],
+        orderBy: 'received_at ASC',
+      );
+    }
 
     return executor.query(
       'stock_batches',

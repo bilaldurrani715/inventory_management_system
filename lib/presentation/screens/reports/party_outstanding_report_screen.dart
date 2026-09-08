@@ -9,6 +9,8 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class PartyOutstandingReportScreen extends StatefulWidget {
   const PartyOutstandingReportScreen({super.key});
@@ -31,7 +33,15 @@ class _PartyOutstandingReportScreenState
   void initState() {
     super.initState();
     _load();
+    CloudSyncService().syncFinishedTrigger.addListener(_load);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_load);
+    super.dispose();
+  }
+
 
   /* ===================== DATA ===================== */
 
@@ -272,14 +282,14 @@ class _PartyOutstandingReportScreenState
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Rs ${outstanding.toStringAsFixed(0)}',
+                    'Rs ${CurrencyFormatter.format(outstanding)}',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: isCustomer ? Colors.green : Colors.red,
                     ),
                   ),
                   Text(
-                    'Bill: Rs ${total.toStringAsFixed(0)}',
+                    'Bill: Rs ${CurrencyFormatter.format(total)}',
                     style: const TextStyle(fontSize: 10, color: Colors.grey),
                   ),
                 ],
@@ -316,11 +326,11 @@ class _PartyOutstandingReportScreenState
             cells: [
               DataCell(Text(r['name'])),
               DataCell(Text(isCustomer ? 'Customer' : 'Supplier')),
-              DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
-              DataCell(Text('Rs ${cash.toStringAsFixed(0)}')),
+              DataCell(Text('Rs ${CurrencyFormatter.format(total)}')),
+              DataCell(Text('Rs ${CurrencyFormatter.format(cash)}')),
               DataCell(
                 Text(
-                  'Rs ${outstanding.toStringAsFixed(0)}',
+                  'Rs ${CurrencyFormatter.format(outstanding)}',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: isCustomer ? Colors.green : Colors.red,
@@ -342,7 +352,7 @@ class _PartyOutstandingReportScreenState
         sections: [
           PieChartSectionData(
             value: receivable == 0 ? 1 : receivable,
-            title: 'Receivable\nRs ${receivable.toStringAsFixed(0)}',
+            title: 'Receivable\nRs ${CurrencyFormatter.format(receivable)}',
             color: Colors.green,
             radius: 90,
             titleStyle: const TextStyle(
@@ -352,7 +362,7 @@ class _PartyOutstandingReportScreenState
           ),
           PieChartSectionData(
             value: payable == 0 ? 1 : payable,
-            title: 'Payable\nRs ${payable.toStringAsFixed(0)}',
+            title: 'Payable\nRs ${CurrencyFormatter.format(payable)}',
             color: Colors.red,
             radius: 80,
             titleStyle: const TextStyle(
@@ -379,7 +389,7 @@ class _PartyOutstandingReportScreenState
           Text(label, style: const TextStyle(color: Colors.black54)),
           const SizedBox(height: 8),
           Text(
-            'Rs ${value.toStringAsFixed(0)}',
+            'Rs ${CurrencyFormatter.format(value)}',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,

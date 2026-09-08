@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/bank_transaction_dao.dart';
 import 'package:intl/intl.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class BankTransactionHistoryScreen extends StatefulWidget {
   final int businessId;
@@ -24,7 +25,15 @@ class _BankTransactionHistoryScreenState extends State<BankTransactionHistoryScr
   void initState() {
     super.initState();
     _loadTransactions();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadTransactions);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadTransactions);
+    super.dispose();
+  }
+
 
   Future<void> _loadTransactions() async {
     setState(() => _isLoading = true);

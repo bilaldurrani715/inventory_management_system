@@ -7,6 +7,7 @@ import 'package:inventory_management_system/data/daos/qarza_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/screens/qarza/qarza_detail_screen.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class QarzaDashboardScreen extends StatefulWidget {
   const QarzaDashboardScreen({super.key});
@@ -37,13 +38,16 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
   void initState() {
     super.initState();
     _loadData();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadData);
   }
 
   @override
   void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadData);
     _searchCtrl.dispose();
     super.dispose();
   }
+
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);

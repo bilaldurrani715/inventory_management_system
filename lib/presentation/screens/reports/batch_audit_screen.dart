@@ -3,6 +3,7 @@ import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:intl/intl.dart';
 
 class BatchAuditScreen extends StatefulWidget {
@@ -243,7 +244,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Total: Rs ${total.toStringAsFixed(0)}',
+                        'Total: Rs ${CurrencyFormatter.format(total)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Colors.green,
@@ -259,11 +260,11 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Qty: ${qty.toStringAsFixed(2)} @ Rs ${price.toStringAsFixed(2)}',
+                              'Qty: ${qty.toStringAsFixed(2)} @ Rs ${CurrencyFormatter.format(price)}',
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              'Profit/Loss: Rs ${profit.toStringAsFixed(0)}',
+                              'Profit/Loss: Rs ${CurrencyFormatter.format(profit)}',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: profit >= 0 ? Colors.green : Colors.red,
@@ -322,7 +323,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
-                'Rs ${totalRevenue.toStringAsFixed(0)}',
+                'Rs ${CurrencyFormatter.format(totalRevenue)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
@@ -339,7 +340,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
-                'Rs ${totalProfit.toStringAsFixed(0)}',
+                'Rs ${CurrencyFormatter.format(totalProfit)}',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: totalProfit >= 0 ? Colors.green : Colors.red,
@@ -356,7 +357,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
-                'Rs ${stockValue.toStringAsFixed(0)}',
+                'Rs ${CurrencyFormatter.format(stockValue)}',
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ],

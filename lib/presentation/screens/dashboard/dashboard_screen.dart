@@ -16,6 +16,7 @@ import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* ========================= BREAKPOINTS ========================= */
@@ -23,7 +24,11 @@ import 'package:inventory_management_system/l10n/app_localizations.dart';
 const double kTabletWidth = 900;
 const double kDesktopWidth = 1200;
 
-final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
+class _CurrencyWrapper {
+  String format(dynamic v) => CurrencyFormatter.format((v as num?)?.toDouble());
+}
+
+final _currency = _CurrencyWrapper();
 final DateFormat _dateTimeFormat = DateFormat('dd/MM/yyyy • hh:mm a');
 
 String _fdt(dynamic v) {

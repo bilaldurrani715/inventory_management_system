@@ -5,6 +5,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class InvestorsScreen extends StatefulWidget {
   const InvestorsScreen({super.key});
@@ -21,7 +22,15 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
   void initState() {
     super.initState();
     _loadInvestors();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadInvestors);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadInvestors);
+    super.dispose();
+  }
+
 
   Future<void> _loadInvestors() async {
     setState(() => _isLoading = true);

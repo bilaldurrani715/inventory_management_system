@@ -10,11 +10,17 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
 const double kTabletWidth = 900;
-final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
+
+class _CurrencyWrapper {
+  String format(dynamic v) => CurrencyFormatter.format((v as num?)?.toDouble());
+}
+
+final _currency = _CurrencyWrapper();
 
 enum CashFlowStatType { income, expense, net }
 

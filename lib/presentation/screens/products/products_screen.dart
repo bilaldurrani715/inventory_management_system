@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
@@ -13,6 +14,7 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
@@ -846,73 +848,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _showSecretProductDetails(Map<String, dynamic> p) async {
-    final businessId = await UserDao.getActiveBusinessId();
-    final settings = await BusinessSettingsDao.getSettings(businessId);
-    final secretPass = settings?['secret_password'] ?? '';
-
-    if (secretPass.isEmpty) {
-      if (!mounted) return;
-      final loc = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            loc?.setSecretPassFirst ??
-                'Please set a secret password in Business Settings first.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    final passCtrl = TextEditingController();
-    bool authenticated = false;
+    final ok = await AppSecretPasswordDialog.confirm(context);
+    if (!ok) return;
 
     if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (context) {
-        final loc = AppLocalizations.of(context);
-        return AlertDialog(
-          title: Text(loc?.enterSecretPass ?? 'Enter Secret Password'),
-          content: TextField(
-            controller: passCtrl,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: loc?.password ?? 'Password',
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(loc?.cancel ?? 'Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (passCtrl.text == secretPass) {
-                  authenticated = true;
-                  Navigator.pop(context);
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        loc?.incorrectPass ?? 'Incorrect password!',
-                      ),
-                    ),
-                  );
-                }
-              },
-              child: Text(loc?.verify ?? 'Verify'),
-            ),
-          ],
-        );
-      },
+    final customValues = await ProductCustomFieldsDao.getProductValues(
+      p['id'],
     );
-
-    if (authenticated && mounted) {
-      final customValues = await ProductCustomFieldsDao.getProductValues(
-        p['id'],
-      );
 
       if (!mounted) return;
       showDialog(
@@ -984,7 +926,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
           );
         },
       );
-    }
   }
 
   @override
@@ -1392,8 +1333,8 @@ class _ProductsListOrTable extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         InvoiceTemplateConfig.showProductUnit
-                            ? '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}'
-                            : '${loc?.salePrice ?? 'Price'}: Rs ${price.toStringAsFixed(0)}',
+                            ? '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${CurrencyFormatter.format(price)}'
+                            : '${loc?.salePrice ?? 'Price'}: Rs ${CurrencyFormatter.format(price)}',
                         style: TextStyle(
                           color: AppColors.textLight,
                           fontSize: 13,
@@ -1555,7 +1496,7 @@ class _ProductsListOrTable extends StatelessWidget {
               ),
               if (InvoiceTemplateConfig.showProductUnit)
                 DataCell(Text(p['unit'])),
-              DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
+              DataCell(Text('Rs ${CurrencyFormatter.format(price)}')),
               DataCell(Text(formattedStockStr)),
               DataCell(_StatusBadge(text: statusText, color: statusColor)),
               DataCell(

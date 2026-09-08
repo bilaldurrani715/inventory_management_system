@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
@@ -14,7 +15,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
-  static const int _dbVersion = 33;
+  static const int _dbVersion = 34;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -52,6 +53,7 @@ class DatabaseHelper {
 
   Future<void> _onOpen(Database db) async {
     await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
     await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
     await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
@@ -280,12 +282,14 @@ class DatabaseHelper {
   }
 
   static double _roundValue(double value) =>
-      double.parse(value.toStringAsFixed(2));
+      double.parse(value.toStringAsFixed(4));
+
 
   Future<int> insertSync(
     String table,
     Map<String, dynamic> values, {
     DatabaseExecutor? executor,
+    bool triggerSync = true,
   }) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
@@ -301,7 +305,11 @@ class DatabaseHelper {
     map['is_synced'] = 0;
     map['is_deleted'] ??= 0;
     map['updated_at'] = DateTime.now().toIso8601String();
-    return db.insert(table, map);
+    final result = await db.insert(table, map);
+    if (triggerSync) {
+      CloudSyncService().triggerAutoSync();
+    }
+    return result;
   }
 
   Future<int> updateSync(
@@ -310,6 +318,7 @@ class DatabaseHelper {
     String? where,
     List<Object?>? whereArgs,
     DatabaseExecutor? executor,
+    bool triggerSync = true,
   }) async {
     final db = executor ?? await database;
     final map = Map<String, dynamic>.from(values);
@@ -323,7 +332,11 @@ class DatabaseHelper {
 
     map['is_synced'] = 0;
     map['updated_at'] = DateTime.now().toIso8601String();
-    return db.update(table, map, where: where, whereArgs: whereArgs);
+    final result = await db.update(table, map, where: where, whereArgs: whereArgs);
+    if (triggerSync) {
+      CloudSyncService().triggerAutoSync();
+    }
+    return result;
   }
 
   Future<void> resetSyncStatus() async {
@@ -363,6 +376,7 @@ class DatabaseHelper {
     for (final table in tables) {
       await db.update(table, {'is_synced': 0});
     }
+    CloudSyncService().triggerAutoSync();
   }
 
   Future<int> deleteSync(
@@ -370,9 +384,10 @@ class DatabaseHelper {
     String? where,
     List<Object?>? whereArgs,
     DatabaseExecutor? executor,
+    bool triggerSync = true,
   }) async {
     final db = executor ?? await database;
-    return db.update(
+    final result = await db.update(
       table,
       {
         'is_deleted': 1,
@@ -382,6 +397,10 @@ class DatabaseHelper {
       where: where,
       whereArgs: whereArgs,
     );
+    if (triggerSync) {
+      CloudSyncService().triggerAutoSync();
+    }
+    return result;
   }
 
   /// Wipes all tables except app_settings for a clean restore
@@ -460,6 +479,7 @@ class DatabaseHelper {
         role TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN',
         assigned_business_id INTEGER,
         is_blocked INTEGER DEFAULT 0,
+        secret_password TEXT,
         $_syncColumns
       )
     ''');
@@ -1470,6 +1490,10 @@ class DatabaseHelper {
 
     if (oldVersion < 32) {
       await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
+    }
+
+    if (oldVersion < 34) {
+      await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
     }
   }
 

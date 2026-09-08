@@ -9,6 +9,7 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 
 class QuotationItemRow {
@@ -50,6 +51,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
 
   @override
   void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadBaseData);
     _paidAmountCtrl.dispose();
     _previousAmountCtrl.dispose();
     _partyNameCtrl.dispose();
@@ -62,7 +64,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
     super.initState();
     _loadBaseData();
     _addRow();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadBaseData);
   }
+
 
   Future<void> _loadBaseData() async {
     _businessId = await UserDao.getActiveBusinessId();

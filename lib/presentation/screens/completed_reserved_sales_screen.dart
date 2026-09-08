@@ -6,6 +6,7 @@ import 'package:inventory_management_system/presentation/widgets/dialogs/app_con
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 const double kTabletWidth = 900;
 
@@ -26,7 +27,15 @@ class _CompletedReservedSalesScreenState
   void initState() {
     super.initState();
     _loadSales();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadSales);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadSales);
+    super.dispose();
+  }
+
 
   Future<void> _loadSales() async {
     setState(() => loading = true);

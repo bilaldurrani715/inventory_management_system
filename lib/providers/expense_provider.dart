@@ -2,11 +2,20 @@ import 'package:inventory_management_system/data/daos/expense_dao.dart';
 import 'package:inventory_management_system/data/models/daily_expense.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class ExpenseProvider extends ChangeNotifier {
   final ExpenseDao dao;
 
-  ExpenseProvider(this.dao);
+  ExpenseProvider(this.dao) {
+    CloudSyncService().syncFinishedTrigger.addListener(load);
+  }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(load);
+    super.dispose();
+  }
 
   DateTime selectedDate = DateTime.now();
   DateTime? startDate;

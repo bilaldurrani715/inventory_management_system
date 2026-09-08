@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/bank_transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 
 const double kTabletWidth = 900;
@@ -172,7 +173,7 @@ class _BankReportsScreenState extends State<BankReportsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Rs. ${amount.toStringAsFixed(0)}',
+                    'Rs. ${CurrencyFormatter.format(amount)}',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,

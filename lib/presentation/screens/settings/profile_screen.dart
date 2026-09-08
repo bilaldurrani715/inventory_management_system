@@ -8,6 +8,7 @@ import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -482,34 +483,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _showEditProfileDialog() async {
+    final activeUser = await UserDao.getActiveUserRow();
     final nameCtrl = TextEditingController(text: _name);
     final phoneCtrl = TextEditingController(text: _phone);
+    final secretCodeCtrl = TextEditingController(
+      text: (activeUser?['secret_password'] as String?) ?? '',
+    );
 
+    if (!mounted) return;
     await showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: Text(AppLocalizations.of(context)?.editProfile ?? 'Edit Profile'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  border: OutlineInputBorder(),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: phoneCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone',
+                    border: OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.phone,
                 ),
-                keyboardType: TextInputType.phone,
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: secretCodeCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Personal Secret Code (for Edit/Delete)',
+                    border: OutlineInputBorder(),
+                    helperText: 'Used to authorize editing/deleting entries & viewing profit',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -518,13 +536,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             ElevatedButton(
               onPressed: () async {
-                final activeUser = await UserDao.getActiveUserRow();
+                final secretVal = secretCodeCtrl.text.trim().isNotEmpty
+                    ? secretCodeCtrl.text.trim()
+                    : null;
 
                 if (activeUser != null) {
                   final id = activeUser['id'] as int;
                   await DatabaseHelper.instance.updateSync(
                     'users',
-                    {'name': nameCtrl.text, 'phone': phoneCtrl.text},
+                    {
+                      'name': nameCtrl.text,
+                      'phone': phoneCtrl.text,
+                      'secret_password': secretVal,
+                      'updated_at': DateTime.now().toIso8601String(),
+                    },
                     where: 'id = ?',
                     whereArgs: [id],
                   );
@@ -532,10 +557,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   await DatabaseHelper.instance.insertSync('users', {
                     'name': nameCtrl.text,
                     'phone': phoneCtrl.text,
+                    'secret_password': secretVal,
                     'uuid': Supabase.instance.client.auth.currentUser?.id,
                     'created_at': DateTime.now().toIso8601String(),
                   });
                 }
+
+                CloudSyncService().pushChanges();
 
                 if (!context.mounted) return;
                 setState(() {
@@ -543,6 +571,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _phone = phoneCtrl.text;
                 });
                 Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Profile updated successfully!')),
+                );
               },
               child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
             ),

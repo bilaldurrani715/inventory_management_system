@@ -4,6 +4,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/screens/bank/bank_transaction_history_screen.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 const double kTabletWidth = 900;
 
@@ -23,7 +24,15 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
   void initState() {
     super.initState();
     _loadAccounts();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadAccounts);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadAccounts);
+    super.dispose();
+  }
+
 
   Future<void> _loadAccounts() async {
     setState(() => _isLoading = true);

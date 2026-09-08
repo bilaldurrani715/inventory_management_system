@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
@@ -367,7 +368,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'This transaction is fully paid. You cannot lower the total below Rs ${initialPaidAmount.toStringAsFixed(0)}.',
+              'This transaction is fully paid. You cannot lower the total below Rs ${CurrencyFormatter.format(initialPaidAmount)}.',
             ),
             duration: const Duration(seconds: 4),
           ),
@@ -427,7 +428,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           throw Exception('Price must be greater than zero');
         }
 
-        if (!simpleSalesMode && txType == 'sale' && e.batchId == null) {
+        if (!simpleSalesMode && txType == 'sale' && e.batchId == null && e.batches.isNotEmpty) {
           // 🔥 NEW FLOW: Robust check for reserved sales.
           // Case-insensitive and handles nulls safely.
           final String currentMode = saleMode?.toUpperCase() ?? '';
@@ -1157,7 +1158,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                   : result['cost_price'] as num)
                               .toDouble();
                       final p = row.defaultBasePrice;
-                      row.priceCtrl.text = p > 0 ? p.toStringAsFixed(0) : '';
+                      row.priceCtrl.text = p > 0 ? CurrencyFormatter.formatRaw(p) : '';
 
                       // Default qty to 1 if not already set
                       if ((double.tryParse(row.qtyCtrl.text) ?? 0) <= 0) {
@@ -1169,11 +1170,23 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                       /// SALE → load suppliers
                       if (txType == 'sale' && v != null) {
-                        row.suppliers = List<Map<String, dynamic>>.from(
+                        final suppliers = List<Map<String, dynamic>>.from(
                           await StockBatchDao.getSuppliersByProduct(
                             productId: v,
                           ),
                         );
+                        row.suppliers = suppliers;
+                        if (suppliers.isEmpty) {
+                          final batches = List<Map<String, dynamic>>.from(
+                            await StockBatchDao.getAvailableBatches(
+                              productId: v,
+                            ),
+                          );
+                          row.batches = batches;
+                          if (batches.isNotEmpty) {
+                            row.batchId = batches.first['id'] as int;
+                          }
+                        }
                       }
 
                       setState(() {});
@@ -1215,39 +1228,43 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           if (!simpleSalesMode &&
               txType == 'sale' &&
               !(saleMode == 'RESERVED' && saleStatus != 'COMPLETED')) ...[
-            AppDropdown<int>(
-              value: row.suppliers.any((s) => s['id'] == row.supplierId)
-                  ? row.supplierId
-                  : null,
-              label: (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
-              items: row.suppliers
-                  .map(
-                    (s) => DropdownMenuItem<int>(
-                      value: s['id'],
-                      child: Text(s['name']),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (v) async {
-                row.supplierId = v;
-                row.batchId = null;
+            if (row.suppliers.isNotEmpty) ...[
+              AppDropdown<int>(
+                value: row.suppliers.any((s) => s['id'] == row.supplierId)
+                    ? row.supplierId
+                    : null,
+                label: (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
+                items: row.suppliers
+                    .map(
+                      (s) => DropdownMenuItem<int>(
+                        value: s['id'],
+                        child: Text(s['name']),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) async {
+                  row.supplierId = v;
+                  row.batchId = null;
 
-                if (v != null) {
-                  row.batches = List<Map<String, dynamic>>.from(
-                    await StockBatchDao.getBatchesForSale(
-                      productId: row.productId!,
-                      supplierId: v,
-                    ),
-                  );
-                }
+                  if (v != null) {
+                    row.batches = List<Map<String, dynamic>>.from(
+                      await StockBatchDao.getBatchesForSale(
+                        productId: row.productId!,
+                        supplierId: v,
+                      ),
+                    );
+                    if (row.batches.isNotEmpty) {
+                      row.batchId = row.batches.first['id'] as int;
+                    }
+                  }
 
-                setState(() {});
-              },
-            ),
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
 
-            const SizedBox(height: 12),
-
-            if (row.productId != null)
+            if (row.productId != null && row.batches.isNotEmpty)
               AppDropdown<int>(
                 value: row.batches.any((b) => b['id'] == row.batchId)
                     ? row.batchId
@@ -1515,9 +1532,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                                         row.saleUnit = v ? (row.subUnit ?? '') : row.baseUnit;
                                         
                                         if (v) {
-                                          row.priceCtrl.text = (row.defaultBasePrice / row.subUnitConversionRate).toStringAsFixed(2);
+                                          row.priceCtrl.text = CurrencyFormatter.formatRaw(row.defaultBasePrice / row.subUnitConversionRate);
                                         } else {
-                                          row.priceCtrl.text = row.defaultBasePrice.toStringAsFixed(2);
+                                          row.priceCtrl.text = CurrencyFormatter.formatRaw(row.defaultBasePrice);
                                         }
                                       });
                                     }

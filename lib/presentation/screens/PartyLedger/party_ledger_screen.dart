@@ -12,6 +12,9 @@ import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:intl/intl.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+
 class PartyLedgerScreen extends StatefulWidget {
   const PartyLedgerScreen({super.key});
 
@@ -20,8 +23,8 @@ class PartyLedgerScreen extends StatefulWidget {
 }
 
 class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
-  final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
   Map<String, dynamic>? party;
+
   bool loading = true;
   int? _expandedProductId;
 
@@ -91,7 +94,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     final addressCtrl = TextEditingController(text: party!['address'] ?? '');
     
     final double currentOpeningBalance = await PartyDao.getOpeningBalance(party!['id']);
-    final openingBalanceCtrl = TextEditingController(text: currentOpeningBalance > 0 ? currentOpeningBalance.toStringAsFixed(0) : '');
+    final openingBalanceCtrl = TextEditingController(
+      text: currentOpeningBalance > 0 ? CurrencyFormatter.formatRaw(currentOpeningBalance) : '',
+    );
+
 
     if (!mounted) return;
 
@@ -258,6 +264,27 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    CloudSyncService().syncFinishedTrigger.addListener(_onSyncRefresh);
+  }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_onSyncRefresh);
+    super.dispose();
+  }
+
+  Future<void> _onSyncRefresh() async {
+    if (!mounted || party == null) return;
+    final freshParty = await PartyDao.getById(party!['id']);
+    if (freshParty != null && mounted) {
+      party = freshParty;
+      await _load();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
 
@@ -278,6 +305,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
       _load();
     });
   }
+
 
   Future<void> _load() async {
     _batchCache.clear();
@@ -505,11 +533,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                 const SizedBox(height: 12),
                 _summaryItemLine(
                   isCustomer ? 'Total Sales' : 'Total Purchases',
-                  'Rs ${totalBusiness.toStringAsFixed(0)}',
+                  'Rs ${CurrencyFormatter.format(totalBusiness)}',
                 ),
                 _summaryItemLine(
                   isCustomer ? 'Received' : 'Paid',
-                  'Rs ${totalCash.toStringAsFixed(0)}',
+                  'Rs ${CurrencyFormatter.format(totalCash)}',
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -525,10 +553,10 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     ),
                     Text(
                       balance.abs() < 0.001
-                          ? 'Rs 0'
+                          ? 'Rs 0.00'
                           : (balance < 0
-                              ? '- Rs ${balance.abs().toStringAsFixed(0)}'
-                              : 'Rs ${balance.abs().toStringAsFixed(0)}'),
+                              ? '- Rs ${CurrencyFormatter.format(balance.abs())}'
+                              : 'Rs ${CurrencyFormatter.format(balance.abs())}'),
                       style: TextStyle(
                         color: balance.abs() < 0.001
                             ? AppColors.textLight
@@ -552,14 +580,14 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             ? AppColors.textLight
             : (isReceivable ? AppColors.success : Theme.of(context).colorScheme.error);
         final String balanceText = isZero
-            ? '${loc?.balance ?? 'Balance'}: Rs 0'
+            ? '${loc?.balance ?? 'Balance'}: Rs 0.00'
             : (isCustomer
                 ? (balance > 0
-                    ? '${loc?.balance ?? 'Balance'} (To Receive): Rs ${balance.abs().toStringAsFixed(0)}'
-                    : '${loc?.balance ?? 'Balance'} (To Pay / Adv): - Rs ${balance.abs().toStringAsFixed(0)}')
+                    ? '${loc?.balance ?? 'Balance'} (To Receive): Rs ${CurrencyFormatter.format(balance.abs())}'
+                    : '${loc?.balance ?? 'Balance'} (To Pay / Adv): - Rs ${CurrencyFormatter.format(balance.abs())}')
                 : (balance > 0
-                    ? '${loc?.balance ?? 'Balance'} (To Pay): Rs ${balance.abs().toStringAsFixed(0)}'
-                    : '${loc?.balance ?? 'Balance'} (To Receive / Adv): - Rs ${balance.abs().toStringAsFixed(0)}'));
+                    ? '${loc?.balance ?? 'Balance'} (To Pay): Rs ${CurrencyFormatter.format(balance.abs())}'
+                    : '${loc?.balance ?? 'Balance'} (To Receive / Adv): - Rs ${CurrencyFormatter.format(balance.abs())}'));
 
         return AppCard(
           padding: const EdgeInsets.all(16),
@@ -660,13 +688,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ),
                   Text(
                     isCustomer
-                        ? '${loc?.totalSales ?? 'Total Sales'}: Rs ${totalBusiness.toStringAsFixed(0)}'
-                        : '${loc?.totalPurchases ?? 'Total Purchases'}: Rs ${totalBusiness.toStringAsFixed(0)}',
+                        ? '${loc?.totalSales ?? 'Total Sales'}: Rs ${CurrencyFormatter.format(totalBusiness)}'
+                        : '${loc?.totalPurchases ?? 'Total Purchases'}: Rs ${CurrencyFormatter.format(totalBusiness)}',
                   ),
                   Text(
                     isCustomer
-                        ? '${loc?.received ?? 'Received'}: Rs ${totalCash.toStringAsFixed(0)}'
-                        : '${loc?.paid ?? 'Paid'}: Rs ${totalCash.toStringAsFixed(0)}',
+                        ? '${loc?.received ?? 'Received'}: Rs ${CurrencyFormatter.format(totalCash)}'
+                        : '${loc?.paid ?? 'Paid'}: Rs ${CurrencyFormatter.format(totalCash)}',
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -682,6 +710,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
             ],
           ),
         );
+
       },
     );
   }
@@ -776,7 +805,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Rs ${_currency.format(totalAmount)}',
+                          'Rs ${CurrencyFormatter.format(totalAmount)}',
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
@@ -835,7 +864,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                     if (billTotal > 0) ...[
                                       const SizedBox(width: 8),
                                       Text(
-                                        '(Total: Rs ${_currency.format(billTotal)})',
+                                        '(Total: Rs ${CurrencyFormatter.format(billTotal)})',
                                         style: const TextStyle(fontSize: 11, color: Colors.grey),
                                       ),
                                     ],
@@ -853,7 +882,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                               children: [
                                 const Text('Paid Amount', style: TextStyle(fontSize: 10, color: Colors.grey)),
                                 Text(
-                                  'Rs ${_currency.format(paidAmt)}',
+                                  'Rs ${CurrencyFormatter.format(paidAmt)}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14,
@@ -937,7 +966,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                               ],
                             ),
                             Text(
-                              'Rs ${_currency.format(amount)}',
+                              'Rs ${CurrencyFormatter.format(amount)}',
                               style: TextStyle(
                                 color: isIn ? Colors.green : Colors.red,
                                 fontWeight: FontWeight.bold,
@@ -1101,7 +1130,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         DataCell(Text(detail)),
                         DataCell(
                           Text(
-                            'Rs ${_currency.format(amount)}',
+                            'Rs ${CurrencyFormatter.format(amount)}',
                             style: TextStyle(
                               color: isIn ? Colors.green : Colors.red,
                               fontWeight: FontWeight.bold,
@@ -1252,7 +1281,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Rate: Rs ${formatRate(rate)} | Bill Total: Rs ${(b['bill_total'] ?? (purchased * rate)).toStringAsFixed(0)}',
+                                'Rate: Rs ${CurrencyFormatter.format(rate)} | Bill Total: Rs ${CurrencyFormatter.format(b['bill_total'] ?? (purchased * rate))}',
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
@@ -1264,7 +1293,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4.0),
                                   child: Text(
-                                    'Labour: Rs ${(b['labour_charge'] ?? 0).toStringAsFixed(0)} | Transport: Rs ${(b['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                                    'Labour: Rs ${CurrencyFormatter.format(b['labour_charge'] ?? 0)} | Transport: Rs ${CurrencyFormatter.format(b['transport_charge'] ?? 0)}',
                                     style: const TextStyle(
                                       fontSize: 11,
                                       color: Colors.blueGrey,
@@ -1272,6 +1301,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                                     ),
                                   ),
                                 ),
+
                               const Divider(height: 20),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
@@ -1387,27 +1417,27 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     ],
                   ),
                   subtitle: Text(
-                    'Qty: ${qty.toStringAsFixed(2)} | Rs ${price.toStringAsFixed(0)}',
+                    'Qty: ${qty.toStringAsFixed(2)} | Rs ${CurrencyFormatter.format(price)}',
                   ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        'Item: Rs ${total.toStringAsFixed(0)}',
+                        'Item: Rs ${CurrencyFormatter.format(total)}',
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       if ((r['labour_charge'] ?? 0) > 0 ||
                           (r['transport_charge'] ?? 0) > 0)
                         Text(
-                          'L: Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)} | T: Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                          'L: Rs ${CurrencyFormatter.format(r['labour_charge'] ?? 0)} | T: Rs ${CurrencyFormatter.format(r['transport_charge'] ?? 0)}',
                           style: const TextStyle(
                             fontSize: 10,
                             color: Colors.blueGrey,
                           ),
                         ),
                       Text(
-                        'Bill Total: Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}',
+                        'Bill Total: Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text(
@@ -1470,22 +1500,23 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     Text(r['bill_no'] != null ? '${r['bill_no']}' : '-'),
                   ),
                   DataCell(Text(qty.toStringAsFixed(2))),
-                  DataCell(Text('Rs ${price.toStringAsFixed(0)}')),
-                  DataCell(Text('Rs ${total.toStringAsFixed(0)}')),
+                  DataCell(Text('Rs ${CurrencyFormatter.format(price)}')),
+                  DataCell(Text('Rs ${CurrencyFormatter.format(total)}')),
                   DataCell(
-                    Text('Rs ${(r['labour_charge'] ?? 0).toStringAsFixed(0)}'),
+                    Text('Rs ${CurrencyFormatter.format(r['labour_charge'] ?? 0)}'),
                   ),
                   DataCell(
                     Text(
-                      'Rs ${(r['transport_charge'] ?? 0).toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(r['transport_charge'] ?? 0)}',
                     ),
                   ),
                   DataCell(
                     Text(
-                      'Rs ${(r['bill_total'] ?? total).toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
+
                   DataCell(
                     Row(
                       children: [

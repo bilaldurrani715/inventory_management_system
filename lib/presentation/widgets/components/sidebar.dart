@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
-import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
@@ -40,6 +39,9 @@ class _SidebarState extends State<Sidebar> {
     super.initState();
     _menuScrollCtrl = ScrollController();
 
+    // Start periodic auto-sync (pulls/pushes every 30s)
+    syncService.startPeriodicSync(interval: const Duration(seconds: 30));
+
     // Check sync status every 30 seconds
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       syncService.checkStatus();
@@ -47,7 +49,7 @@ class _SidebarState extends State<Sidebar> {
     });
     // Auto-reload businesses when sync finishes
     syncService.syncFinishedTrigger.addListener(_loadBusinesses);
-    // Initial check
+    // Initial check & pull
     syncService.checkStatus();
     _loadBusinesses();
   }
@@ -142,7 +144,7 @@ class _SidebarState extends State<Sidebar> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    
+
     return Container(
       width: 260,
       decoration: const BoxDecoration(
@@ -161,15 +163,15 @@ class _SidebarState extends State<Sidebar> {
               color: _userRole == 'SUPER_ADMIN'
                   ? const Color(0xFF4F46E5).withValues(alpha: 0.08)
                   : _userRole == 'BRANCH_ADMIN'
-                      ? const Color(0xFF0284C7).withValues(alpha: 0.08)
-                      : const Color(0xFF059669).withValues(alpha: 0.08),
+                  ? const Color(0xFF0284C7).withValues(alpha: 0.08)
+                  : const Color(0xFF059669).withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: _userRole == 'SUPER_ADMIN'
                     ? const Color(0xFF4F46E5).withValues(alpha: 0.3)
                     : _userRole == 'BRANCH_ADMIN'
-                        ? const Color(0xFF0284C7).withValues(alpha: 0.3)
-                        : const Color(0xFF059669).withValues(alpha: 0.3),
+                    ? const Color(0xFF0284C7).withValues(alpha: 0.3)
+                    : const Color(0xFF059669).withValues(alpha: 0.3),
               ),
             ),
             child: Row(
@@ -178,14 +180,14 @@ class _SidebarState extends State<Sidebar> {
                   _userRole == 'SUPER_ADMIN'
                       ? Icons.admin_panel_settings
                       : _userRole == 'BRANCH_ADMIN'
-                          ? Icons.business_center
-                          : Icons.badge,
+                      ? Icons.business_center
+                      : Icons.badge,
                   size: 20,
                   color: _userRole == 'SUPER_ADMIN'
                       ? const Color(0xFF4F46E5)
                       : _userRole == 'BRANCH_ADMIN'
-                          ? const Color(0xFF0284C7)
-                          : const Color(0xFF059669),
+                      ? const Color(0xFF0284C7)
+                      : const Color(0xFF059669),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -197,8 +199,8 @@ class _SidebarState extends State<Sidebar> {
                         _userRole == 'SUPER_ADMIN'
                             ? 'SUPER ADMIN'
                             : _userRole == 'BRANCH_ADMIN'
-                                ? 'BRANCH ADMIN'
-                                : 'SALESMAN',
+                            ? 'BRANCH ADMIN'
+                            : 'SALESMAN',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -206,12 +208,15 @@ class _SidebarState extends State<Sidebar> {
                           color: _userRole == 'SUPER_ADMIN'
                               ? const Color(0xFF4F46E5)
                               : _userRole == 'BRANCH_ADMIN'
-                                  ? const Color(0xFF0284C7)
-                                  : const Color(0xFF059669),
+                              ? const Color(0xFF0284C7)
+                              : const Color(0xFF059669),
                         ),
                       ),
                       Text(
-                        (_activeUser?['name'] ?? _activeUser?['email'] ?? 'Active Account').toString(),
+                        (_activeUser?['name'] ??
+                                _activeUser?['email'] ??
+                                'Active Account')
+                            .toString(),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -233,116 +238,124 @@ class _SidebarState extends State<Sidebar> {
             child: _businesses.isEmpty
                 ? const CircularProgressIndicator()
                 : _userRole == 'SALESMAN'
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF9FAFB),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.storefront,
+                          color: Color(0xFF1152D4),
+                          size: 18,
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.storefront,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _businesses.any((b) => b['id'] == _activeBusinessId)
+                                ? (_businesses.firstWhere(
+                                        (b) => b['id'] == _activeBusinessId,
+                                      )['name']
+                                      as String)
+                                : (_businesses.first['name'] as String),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      value:
+                          _businesses.any((b) => b['id'] == _activeBusinessId)
+                          ? _activeBusinessId
+                          : _businesses.first['id'] as int,
+                      icon: _isSuperAdmin
+                          ? const Icon(
+                              Icons.swap_vert,
                               color: Color(0xFF1152D4),
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _businesses.any((b) => b['id'] == _activeBusinessId)
-                                    ? (_businesses.firstWhere((b) => b['id'] == _activeBusinessId)['name'] as String)
-                                    : (_businesses.first['name'] as String),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : DropdownButtonHideUnderline(
-                        child: DropdownButton<int>(
-                          isExpanded: true,
-                          value:
-                              _businesses.any((b) => b['id'] == _activeBusinessId)
-                              ? _activeBusinessId
-                              : _businesses.first['id'] as int,
-                          icon: _isSuperAdmin 
-                              ? const Icon(
-                                  Icons.swap_vert,
+                            )
+                          : const SizedBox.shrink(),
+                      items: [
+                        ..._businesses.map((b) {
+                          return DropdownMenuItem<int>(
+                            value: b['id'] as int,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.storefront,
                                   color: Color(0xFF1152D4),
-                                )
-                              : const SizedBox.shrink(),
-                          items: [
-                            ..._businesses.map((b) {
-                              return DropdownMenuItem<int>(
-                                value: b['id'] as int,
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.storefront,
-                                      color: Color(0xFF1152D4),
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        b['name'] as String,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
+                                  size: 20,
                                 ),
-                              );
-                            }),
-                            if (kAllowMultipleBusinesses && _isSuperAdmin)
-                              DropdownMenuItem<int>(
-                                value: -1,
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.add_business,
-                                      color: Color(0xFF1152D4),
-                                      size: 20,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    b['name'] as String,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        loc?.addNewBusiness ?? 'Add New Business',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                          color: Color(0xFF1152D4),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                          ],
-                          onChanged: !_isSuperAdmin ? null : (newId) async {
-                            if (newId == -1) {
-                              _showAddBusinessDialog(context);
-                            } else if (newId != null &&
-                                newId != _activeBusinessId) {
-                              await UserDao.setActiveBusinessId(newId);
-                              if (context.mounted) {
-                                Navigator.pushReplacementNamed(
-                                  context,
-                                  AppRoutes.dashboard,
-                                );
+                              ],
+                            ),
+                          );
+                        }),
+                        if (kAllowMultipleBusinesses && _isSuperAdmin)
+                          DropdownMenuItem<int>(
+                            value: -1,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.add_business,
+                                  color: Color(0xFF1152D4),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    loc?.addNewBusiness ?? 'Add New Business',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: Color(0xFF1152D4),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: !_isSuperAdmin
+                          ? null
+                          : (newId) async {
+                              if (newId == -1) {
+                                _showAddBusinessDialog(context);
+                              } else if (newId != null &&
+                                  newId != _activeBusinessId) {
+                                await UserDao.setActiveBusinessId(newId);
+                                if (context.mounted) {
+                                  Navigator.pushReplacementNamed(
+                                    context,
+                                    AppRoutes.dashboard,
+                                  );
+                                }
                               }
-                            }
-                          },
-                        ),
-                      ),
+                            },
+                    ),
+                  ),
           ),
 
           const Divider(height: 1),
@@ -376,7 +389,8 @@ class _SidebarState extends State<Sidebar> {
                       title: loc?.parties ?? 'Parties',
                       route: AppRoutes.parties,
                     ),
-                    if (InvoiceTemplateConfig.showInvestors && _userRole != 'SALESMAN')
+                    if (InvoiceTemplateConfig.showInvestors &&
+                        _userRole != 'SALESMAN')
                       _navItem(
                         context,
                         icon: Icons.monetization_on,
@@ -390,7 +404,8 @@ class _SidebarState extends State<Sidebar> {
                       route: AppRoutes.transaction,
                     ),
 
-                    if (InvoiceTemplateConfig.showSalesmanInInvoice && _userRole != 'SALESMAN')
+                    if (InvoiceTemplateConfig.showSalesmanInInvoice &&
+                        _userRole != 'SALESMAN')
                       _navItem(
                         context,
                         icon: Icons.badge,
@@ -461,7 +476,8 @@ class _SidebarState extends State<Sidebar> {
                         route: AppRoutes.reports,
                       ),
                     ],
-                    if (_userRole == 'SUPER_ADMIN' || _userRole == 'BRANCH_ADMIN')
+                    if (_userRole == 'SUPER_ADMIN' ||
+                        _userRole == 'BRANCH_ADMIN')
                       _navItem(
                         context,
                         icon: Icons.people_outline,
@@ -548,106 +564,63 @@ class _CloudStatusWidget extends StatelessWidget {
     return ValueListenableBuilder<SyncState>(
       valueListenable: syncService.state,
       builder: (context, state, child) {
-        return ValueListenableBuilder<double>(
-          valueListenable: syncService.progress,
-          builder: (context, progress, child) {
-            return ValueListenableBuilder<String>(
-              valueListenable: syncService.currentAction,
-              builder: (context, action, child) {
-                Color color;
-                IconData icon;
-                String label;
-                bool isSyncing = state == SyncState.syncing;
+        Color color;
+        IconData icon;
+        String label;
+        bool isSyncing = state == SyncState.syncing;
 
-                switch (state) {
-                  case SyncState.syncing:
-                    color = Colors.blue;
-                    icon = Icons.sync;
-                    label = action.isNotEmpty ? action : 'Syncing...';
-                    break;
-                  case SyncState.pending:
-                    color = Colors.orange;
-                    icon = Icons.cloud_upload_outlined;
-                    label = 'Changes Pending';
-                    break;
-                  case SyncState.error:
-                    color = Colors.red;
-                    icon = Icons.sync_problem;
-                    label = 'Sync Error';
-                    break;
-                  case SyncState.idle:
-                    color = Colors.green;
-                    icon = Icons.cloud_done_outlined;
-                    label = 'Cloud Backed Up';
-                    break;
-                }
+        switch (state) {
+          case SyncState.syncing:
+            color = Colors.blue;
+            icon = Icons.sync;
+            label = 'Syncing...';
+            break;
+          case SyncState.pending:
+            color = Colors.orange;
+            icon = Icons.cloud_upload_outlined;
+            label = 'Changes Pending';
+            break;
+          case SyncState.error:
+            color = Colors.red;
+            icon = Icons.sync_problem;
+            label = 'Sync Error';
+            break;
+          case SyncState.idle:
+            color = Colors.green;
+            icon = Icons.cloud_done_outlined;
+            label = 'Cloud Backed Up';
+            break;
+        }
 
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          isSyncing
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation(
-                                      Colors.blue,
-                                    ),
-                                  ),
-                                )
-                              : Icon(icon, color: color, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              label,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: color.withValues(alpha: 0.8),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              isSyncing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(Colors.blue),
                       ),
-                      if (isSyncing) ...[
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: Colors.blue.withValues(alpha: 0.1),
-                            valueColor: const AlwaysStoppedAnimation(
-                              Colors.blue,
-                            ),
-                            minHeight: 4,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(progress * 100).toInt()}% completed',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.blue.withAlpha(200),
-                          ),
-                        ),
-                      ],
-                    ],
+                    )
+                  : Icon(icon, color: color, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: color.withValues(alpha: 0.85),
                   ),
-                );
-              },
-            );
-          },
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

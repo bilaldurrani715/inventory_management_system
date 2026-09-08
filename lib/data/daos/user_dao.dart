@@ -277,6 +277,71 @@ class UserDao {
   static bool get enableRoleBasedAccess => InvoiceTemplateConfig.enableRoleBasedAccess;
   static set enableRoleBasedAccess(bool val) => InvoiceTemplateConfig.enableRoleBasedAccess = val;
 
+  /// =========================
+  /// USER SECRET CODE (FOR EDIT / DELETE / SENSITIVE ACTIONS)
+  /// =========================
+  static Future<String?> getActiveUserSecretPassword() async {
+    final user = await getActiveUserRow();
+    if (user != null) {
+      final userSecret = (user['secret_password'] as String?)?.trim();
+      if (userSecret != null && userSecret.isNotEmpty) {
+        return userSecret;
+      }
+    }
+
+    // Fallback: Check business settings if individual user hasn't set their own secret password
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final businessId = await getActiveBusinessId();
+      final res = await db.query(
+        'business_settings',
+        columns: ['secret_password'],
+        where: 'business_id = ? AND is_deleted = 0',
+        whereArgs: [businessId],
+        limit: 1,
+      );
+      if (res.isNotEmpty) {
+        final businessSecret = (res.first['secret_password'] as String?)?.trim();
+        if (businessSecret != null && businessSecret.isNotEmpty) {
+          return businessSecret;
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  static Future<void> saveActiveUserSecretPassword(String secretPassword) async {
+    final user = await getActiveUserRow();
+    final db = await DatabaseHelper.instance.database;
+    if (user != null && user['id'] != null) {
+      await DatabaseHelper.instance.updateSync(
+        'users',
+        {
+          'secret_password': secretPassword.trim(),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [user['id']],
+        executor: db,
+      );
+    }
+  }
+
+  static Future<void> updateUserSecretPassword(int userId, String secretPassword) async {
+    final db = await DatabaseHelper.instance.database;
+    await DatabaseHelper.instance.updateSync(
+      'users',
+      {
+        'secret_password': secretPassword.trim(),
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [userId],
+      executor: db,
+    );
+  }
+
   static Future<String> getUserRole() async {
     if (!enableRoleBasedAccess) {
       return 'SUPER_ADMIN'; // All role restrictions lifted when disabled by admin in Settings

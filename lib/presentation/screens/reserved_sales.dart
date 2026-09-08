@@ -12,6 +12,7 @@ import 'package:inventory_management_system/presentation/screens/completed_reser
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* =========================
  * BREAKPOINT
@@ -40,7 +41,15 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
   void initState() {
     super.initState();
     _loadReservedSales();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadReservedSales);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadReservedSales);
+    super.dispose();
+  }
+
 
   Future<void> _deleteSale(int txId) async {
     final ok = await AppConfirmDialog.show(

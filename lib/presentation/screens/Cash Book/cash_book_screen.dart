@@ -10,11 +10,18 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_segmented_button.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
 const double kTabletWidth = 900;
-final NumberFormat _currency = NumberFormat.decimalPattern('en_PK');
+
+class _CurrencyWrapper {
+  String format(dynamic v) => CurrencyFormatter.format((v as num?)?.toDouble());
+}
+
+final _currency = _CurrencyWrapper();
 
 /* ========================= CASH BOOK SCREEN ========================= */
 
@@ -41,7 +48,15 @@ class _CashBookScreenState extends State<CashBookScreen> {
   void initState() {
     super.initState();
     _load();
+    CloudSyncService().syncFinishedTrigger.addListener(_load);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_load);
+    super.dispose();
+  }
+
 
   /* ========================= DATA ========================= */
 

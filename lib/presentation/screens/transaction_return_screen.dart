@@ -10,8 +10,8 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
-import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 
 class ReturnItemRow {
@@ -333,7 +333,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                             Expanded(
                               flex: 2,
                               child: Text(
-                                'Rate: Rs ${item.price.toStringAsFixed(0)}',
+                                'Rate: Rs ${CurrencyFormatter.format(item.price)}',
                               ),
                             ),
                             Expanded(

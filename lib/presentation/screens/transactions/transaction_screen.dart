@@ -18,6 +18,7 @@ import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/daos/investor_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -28,6 +29,7 @@ import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/screens/transaction_return_screen.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -81,10 +83,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
   void initState() {
     super.initState();
     _loadBaseData();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadBaseData);
   }
 
   @override
   void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadBaseData);
     billNoCtrl.dispose();
     bankCtrl.dispose();
     accountCtrl.dispose();
@@ -802,6 +806,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         if (!simpleSalesMode &&
             flow == CashFlow.cashIn &&
             i.batchId == null &&
+            i.batches.isNotEmpty &&
             !isReservedSale) {
           _msg(
             (AppLocalizations.of(context)?.selectBatchForAllProducts ??
@@ -1359,7 +1364,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           .toDouble();
                   row.price = row.defaultBasePrice;
                   row.priceController.text = row.price > 0
-                      ? row.price.toStringAsFixed(0)
+                      ? CurrencyFormatter.formatRaw(row.price)
                       : '';
 
                   // Default qty to 1 if not already set
@@ -1379,9 +1384,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   final suppliers = await StockBatchDao.getSuppliersByProduct(
                     productId: row.productId!,
                   );
-                  setState(() {
-                    row.suppliers = suppliers;
-                  });
+                  row.suppliers = suppliers;
+                  if (suppliers.isEmpty) {
+                    final batches = await StockBatchDao.getAvailableBatches(
+                      productId: row.productId!,
+                    );
+                    row.batches = batches;
+                    if (batches.isNotEmpty) {
+                      row.batchId = batches.first['id'] as int;
+                    }
+                  }
+                  setState(() {});
                 } else {
                   setState(() {
                     row.investors = globalInvestors;
@@ -1448,6 +1461,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     productId: row.productId!,
                     supplierId: v,
                   );
+                  if (row.batches.isNotEmpty) {
+                    row.batchId = row.batches.first['id'] as int;
+                  }
                 }
 
                 setState(() {});
@@ -1764,7 +1780,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         row.price = row.defaultBasePrice;
                       }
                       row.priceController.text = row.price > 0
-                          ? row.price.toStringAsFixed(2)
+                          ? CurrencyFormatter.formatRaw(row.price)
                           : '';
 
                       if (v) {

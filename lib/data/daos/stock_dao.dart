@@ -8,9 +8,7 @@ class StockDao {
     required int variantId,
     required double quantity,
   }) async {
-    final db = await DatabaseHelper.instance.database;
-
-    await db.insert('stock', {
+    await DatabaseHelper.instance.insertSync('stock', {
       'variantId': variantId,
       'quantity': quantity,
       'createdAt': DateTime.now().toIso8601String(),
@@ -95,9 +93,7 @@ class StockDao {
     double? gauge,
     String? shape,
   }) async {
-    final db = await DatabaseHelper.instance.database;
-
-    return await db.insert('product_variants', {
+    return await DatabaseHelper.instance.insertSync('product_variants', {
       'productId': productId,
       'brand': brand,
       'size': size,
@@ -109,3 +105,4 @@ class StockDao {
     });
   }
 }
+

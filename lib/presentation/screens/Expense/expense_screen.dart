@@ -10,6 +10,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/presentation/widgets/components/add_expense_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 /* ========================= BREAKPOINT ========================= */
@@ -392,7 +393,7 @@ class _ExpenseListOrTable extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Rs ${e.amount.toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(e.amount)}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.red,

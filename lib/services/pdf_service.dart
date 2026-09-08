@@ -10,6 +10,7 @@ import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 // NOTE: To show or hide custom templates ('Najid Fancy Showroom' and 'Khanbaz Traders'),
@@ -5533,7 +5534,7 @@ class PdfService {
                         _recoveryCell(name),
                         _recoveryCell(address),
                         _recoveryCell(
-                          'Rs ${pending.toStringAsFixed(0)}',
+                          'Rs ${CurrencyFormatter.format(pending)}',
                           alignRight: true,
                         ),
                         _recoveryCell(''), // Rec 1
@@ -5555,7 +5556,7 @@ class PdfService {
                     ), // COMPANY NAME
                     _recoveryCell(''), // ADDRESS
                     _recoveryCell(
-                      'Rs ${grandTotalPending.toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(grandTotalPending)}',
                       isHeader: true,
                       alignRight: true,
                     ), // DEBIT
@@ -5815,15 +5816,15 @@ class PdfService {
                         _recoveryCell(timeStr),
                         _recoveryCell(partyName),
                         _recoveryCell(
-                          'Rs ${prevBal.toStringAsFixed(0)}',
+                          'Rs ${CurrencyFormatter.format(prevBal)}',
                           alignRight: true,
                         ),
                         _recoveryCell(
-                          'Rs ${amount.toStringAsFixed(0)}',
+                          'Rs ${CurrencyFormatter.format(amount)}',
                           alignRight: true,
                         ),
                         _recoveryCell(
-                          'Rs ${currentBal.toStringAsFixed(0)}',
+                          'Rs ${CurrencyFormatter.format(currentBal)}',
                           alignRight: true,
                         ),
                         _recoveryCell(''), // Sign
@@ -5842,7 +5843,7 @@ class PdfService {
                     ), // CUSTOMER NAME
                     _recoveryCell(''), // PREV BAL
                     _recoveryCell(
-                      'Rs ${totalRecovered.toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(totalRecovered)}',
                       isHeader: true,
                       alignRight: true,
                     ), // RECEIVED
@@ -6002,9 +6003,9 @@ class PdfService {
                         _recoveryCell('${i + 1}'),
                         _recoveryCell(name),
                         _recoveryCell(phone),
-                        _recoveryCell('Rs ${sale.toStringAsFixed(0)}', alignRight: true),
-                        _recoveryCell('Rs ${received.toStringAsFixed(0)}', alignRight: true),
-                        _recoveryCell('Rs ${balance.toStringAsFixed(0)}', alignRight: true),
+                        _recoveryCell('Rs ${CurrencyFormatter.format(sale)}', alignRight: true),
+                        _recoveryCell('Rs ${CurrencyFormatter.format(received)}', alignRight: true),
+                        _recoveryCell('Rs ${CurrencyFormatter.format(balance)}', alignRight: true),
                       ],
                     );
                   }(),
@@ -6015,9 +6016,9 @@ class PdfService {
                     _recoveryCell(''), // S.#
                     _recoveryCell('TOTAL', isHeader: true), // CUSTOMER NAME
                     _recoveryCell(''), // PHONE
-                    _recoveryCell('Rs ${totalSale.toStringAsFixed(0)}', isHeader: true, alignRight: true),
-                    _recoveryCell('Rs ${totalReceived.toStringAsFixed(0)}', isHeader: true, alignRight: true),
-                    _recoveryCell('Rs ${totalBalance.toStringAsFixed(0)}', isHeader: true, alignRight: true),
+                    _recoveryCell('Rs ${CurrencyFormatter.format(totalSale)}', isHeader: true, alignRight: true),
+                    _recoveryCell('Rs ${CurrencyFormatter.format(totalReceived)}', isHeader: true, alignRight: true),
+                    _recoveryCell('Rs ${CurrencyFormatter.format(totalBalance)}', isHeader: true, alignRight: true),
                   ],
                 ),
               ],
@@ -6376,7 +6377,7 @@ class PdfService {
                     children: [
                       pw.Text('Total Purchases', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
                       pw.SizedBox(height: 2),
-                      pw.Text('Rs ${grandTotalAmount.toStringAsFixed(0)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                      pw.Text('Rs ${CurrencyFormatter.format(grandTotalAmount)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
                     ],
                   ),
                 ],

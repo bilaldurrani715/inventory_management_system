@@ -224,6 +224,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _changeSecretCodeDialog() async {
+    final activeUser = await UserDao.getActiveUserRow();
+    final currentSecret = (activeUser?['secret_password'] as String?)?.trim() ?? '';
+    final hasExistingCode = currentSecret.isNotEmpty;
+
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(hasExistingCode ? 'Change Personal Secret Code' : 'Set Personal Secret Code'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This personal secret code is used to authorize sensitive actions such as editing/deleting transactions, viewing profit, and product buy prices.',
+                style: TextStyle(fontSize: 13, color: Colors.black87),
+              ),
+              const SizedBox(height: 16),
+              if (hasExistingCode) ...[
+                _passwordField('Current Secret Code', currentCtrl),
+                const SizedBox(height: 12),
+              ],
+              _passwordField('New Secret Code', newCtrl),
+              const SizedBox(height: 12),
+              _passwordField('Confirm New Secret Code', confirmCtrl),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1152D4),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save Secret Code'),
+            onPressed: () async {
+              if (hasExistingCode && currentCtrl.text.trim() != currentSecret) {
+                _msg('Incorrect current secret code');
+                return;
+              }
+
+              if (newCtrl.text.trim().isEmpty) {
+                _msg('Secret code cannot be empty');
+                return;
+              }
+
+              if (newCtrl.text.trim() != confirmCtrl.text.trim()) {
+                _msg('Secret codes do not match');
+                return;
+              }
+
+              await UserDao.saveActiveUserSecretPassword(newCtrl.text.trim());
+              CloudSyncService().pushChanges();
+              if (!mounted) return;
+              Navigator.pop(ctx);
+              _msg('Personal secret code updated successfully!');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _passwordField(String label, TextEditingController ctrl) {
     return TextField(
       controller: ctrl,
@@ -351,27 +424,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _profileSection() => _Section(
     icon: Icons.person,
-    title: AppLocalizations.of(context)?.myProfile ?? 'My Profile',
+    title: 'My Profile & Businesses',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          AppLocalizations.of(context)?.viewYourUserDetailsAndASummaryOfAllYourBusinesses ?? 'View your user details and a summary of all your businesses.',
-          style: TextStyle(color: AppColors.textLight),
+        const Text(
+          'View your account details, switch between businesses, or manage multi-branch settings.',
+          style: TextStyle(color: Colors.black54),
         ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
-          child: ElevatedButton.icon(
-            icon: const Icon(Icons.arrow_forward),
-            label: Text(AppLocalizations.of(context)?.viewProfileBusinesses ?? 'View Profile & Businesses'),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ProfileScreen()),
-              );
-            },
-          ),
+        const SizedBox(height: 12),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.account_circle),
+          label: const Text('View Profile & Businesses'),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ProfileScreen()),
+            );
+          },
         ),
       ],
     ),
@@ -386,9 +456,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text(
               AppLocalizations.of(context)?.selectAppLanguage ?? 'Select app language:',
-              style: TextStyle(color: Colors.black54),
+              style: const TextStyle(color: Colors.black54),
             ),
-            Spacer(),
+            const Spacer(),
             DropdownButton<String>(
               value: localeProvider.locale?.languageCode ?? 'en',
               items: [
@@ -408,74 +478,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
 
   Widget _businessSection() => _Section(
-    icon: Icons.storefront,
-    title: AppLocalizations.of(context)?.businessInformation ?? 'Business Information',
+    icon: Icons.business,
+    title: 'Business Information',
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _LabeledField(label: AppLocalizations.of(context)?.storeName ?? 'Store Name', controller: _businessNameCtrl),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
-          child: ElevatedButton(
-            onPressed: _saveBusiness,
-            child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
+        TextField(
+          controller: _businessNameCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Business Name',
+            border: OutlineInputBorder(),
           ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            ElevatedButton(
+              onPressed: _saveBusiness,
+              child: const Text('Save Changes'),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.tune),
+              label: const Text('More Business Settings (Invoice, Prefix, Logo...)'),
+              onPressed: () {
+                Navigator.pushNamed(context, AppRoutes.businessSettings);
+              },
+            ),
+          ],
         ),
       ],
     ),
   );
 
   Widget _staffManagementSection() => _Section(
-    icon: Icons.people,
-    title: 'Staff & Team Management',
+    icon: Icons.people_alt,
+    title: 'Staff Management',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Manage staff members, branch managers, and salesmen. Add employees, change passwords, block users, or permanently delete staff accounts.',
+          'Manage cashiers, salesmen, branch admins, and super admins with granular roles and device synchronization.',
           style: TextStyle(color: Colors.black54),
         ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1152D4),
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.group_outlined),
-            label: const Text('Manage Staff Members'),
-            onPressed: () {
-              Navigator.pushNamed(context, AppRoutes.staff);
-            },
-          ),
+        const SizedBox(height: 12),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.manage_accounts),
+          label: const Text('Manage Staff & Roles'),
+          onPressed: () {
+            Navigator.pushNamed(context, AppRoutes.staff);
+          },
         ),
       ],
     ),
   );
 
   Widget _salesPreferencesSection() => _Section(
-    icon: Icons.point_of_sale,
-    title: 'Sales Preferences',
+    icon: Icons.receipt_long,
+    title: 'Sales & Invoice Preferences',
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Simple Sales Mode'),
-          subtitle: const Text('Disable Supplier and Batch selection during sales.'),
+          title: const Text(
+            'Simple Sales Mode (Skip Customer Selection)',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'When enabled, direct sales will automatically select Walk-in Customer and go straight to checkout.',
+          ),
           value: simpleSalesMode,
           onChanged: _toggleSimpleSalesMode,
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Product Unit selection in App?'),
-          subtitle: const Text('Show or hide Product Unit dropdowns (PCS, KG, etc.) from code and UI.'),
+          title: const Text('Show Product Unit in Invoice / Receipt?'),
+          subtitle: const Text('Show or hide unit (e.g. Kg, Box, Pcs) on printed invoice items.'),
           value: _showProductUnit,
           onChanged: (val) => _toggleFeature('show_product_unit', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -483,7 +564,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Allow entering product-level discounts (percentage or fixed amount) during sales.'),
           value: _showProductDiscount,
           onChanged: (val) => _toggleFeature('show_product_discount', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -491,7 +572,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Hide to show only Current Invoice Total, Received, & Balance.'),
           value: _showPreviousBalanceInInvoice,
           onChanged: (val) => _toggleFeature('show_previous_balance_in_invoice', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -499,7 +580,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Show or hide Salesman section/name from printed invoices.'),
           value: _showSalesmanInInvoice,
           onChanged: (val) => _toggleFeature('show_salesman_in_invoice', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -507,7 +588,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Require a secret password to view/reveal Profit on the Dashboard (shows **** by default).'),
           value: _requirePasswordForProfit,
           onChanged: (val) => _toggleFeature('require_password_for_profit', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -515,7 +596,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Enable or disable Investors screen and investment tracking.'),
           value: _showInvestors,
           onChanged: (val) => _toggleFeature('show_investors', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -523,7 +604,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Enable or disable Qarza (Loans Given / Taken) screen and tracking.'),
           value: _showQarza,
           onChanged: (val) => _toggleFeature('show_qarza', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -531,7 +612,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Enable role restrictions (e.g., restrict salesman from deleting entries) and show Staff Management.'),
           value: _enableRoleBasedAccess,
           onChanged: (val) => _toggleFeature('enable_role_based_access', val),
-          activeColor: const Color(0xFF1152D4),
+          activeThumbColor: const Color(0xFF1152D4),
         ),
       ],
     ),
@@ -545,13 +626,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         Text(
           AppLocalizations.of(context)?.protectAccessUsingASecurePassword ?? 'Protect access using a secure password.',
-          style: TextStyle(color: Colors.black54),
+          style: const TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.password),
-          label: Text(AppLocalizations.of(context)?.changePassword ?? 'Change Password'),
-          onPressed: _changePasswordDialog,
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            ElevatedButton.icon(
+              icon: const Icon(Icons.password),
+              label: Text(AppLocalizations.of(context)?.changePassword ?? 'Change App Lock PIN'),
+              onPressed: _changePasswordDialog,
+            ),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.key),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1152D4),
+                foregroundColor: Colors.white,
+              ),
+              label: const Text('Set / Change Personal Secret Code'),
+              onPressed: _changeSecretCodeDialog,
+            ),
+          ],
         ),
       ],
     ),

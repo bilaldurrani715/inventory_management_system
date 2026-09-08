@@ -367,7 +367,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           controller: _secretPasswordCtrl,
           obscureText: true,
           decoration: const InputDecoration(
-            labelText: 'Secret Password (for product buy price)',
+            labelText: 'Business Default Secret Code (Fallback)',
+            helperText: 'Fallback code if a Super Admin or user has not set their personal code',
             border: OutlineInputBorder(),
           ),
         ),

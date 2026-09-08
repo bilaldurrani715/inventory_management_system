@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
-import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 class AppSecretPasswordDialog {
   AppSecretPasswordDialog._();
 
   static Future<bool> confirm(BuildContext context) async {
-    final businessId = await UserDao.getActiveBusinessId();
-    final settings = await BusinessSettingsDao.getSettings(businessId);
-    final secretPass = settings?['secret_password'] ?? '';
+    final secretPass = await UserDao.getActiveUserSecretPassword();
 
-    if (secretPass.isEmpty) {
+    if (secretPass == null || secretPass.trim().isEmpty) {
       if (!context.mounted) return false;
+      final loc = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please set a secret password in Business Settings first.')),
+        SnackBar(
+          content: Text(
+            loc?.setSecretPassFirst ??
+                'Please set your personal Secret Code in Settings > Security or Profile first.',
+          ),
+        ),
       );
       return false;
     }
@@ -24,7 +28,7 @@ class AppSecretPasswordDialog {
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => _SecretPasswordDialogContent(secretPass: secretPass),
+      builder: (dialogContext) => _SecretPasswordDialogContent(secretPass: secretPass.trim()),
     );
 
     return result == true;
@@ -57,37 +61,39 @@ class _SecretPasswordDialogContentState extends State<_SecretPasswordDialogConte
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final loc = AppLocalizations.of(context);
 
     return AlertDialog(
       title: Text(
-        'Enter Secret Password',
+        loc?.enterSecretPass ?? 'Enter Secret Password',
         style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
       ),
       content: AppTextField(
         controller: _ctrl,
-        label: 'Password',
+        label: loc?.password ?? 'Password',
         obscureText: true,
         keyboardType: TextInputType.text,
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(loc?.cancel ?? 'Cancel'),
         ),
         ElevatedButton(
           onPressed: _submit,
-          child: const Text('Confirm'),
+          child: Text(loc?.verify ?? 'Confirm'),
         ),
       ],
     );
   }
 
   void _submit() {
+    final loc = AppLocalizations.of(context);
     if (_ctrl.text.trim() == widget.secretPass) {
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Incorrect password!')),
+        SnackBar(content: Text(loc?.incorrectPass ?? 'Incorrect password!')),
       );
     }
   }

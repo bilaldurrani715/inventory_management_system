@@ -33,7 +33,15 @@ class _StaffScreenState extends State<StaffScreen> {
   void initState() {
     super.initState();
     _loadData();
+    CloudSyncService().syncFinishedTrigger.addListener(_loadData);
   }
+
+  @override
+  void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadData);
+    super.dispose();
+  }
+
 
   Future<void> _loadData() async {
     setState(() => _loading = true);
@@ -66,6 +74,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
+    final secretPassCtrl = TextEditingController();
 
     String selectedRole = 'SALESMAN';
     int? selectedBusinessId = _userRole == 'SUPER_ADMIN'
@@ -138,6 +147,15 @@ class _StaffScreenState extends State<StaffScreen> {
                             if (v.trim().length < 6) return 'Password must be at least 6 characters';
                             return null;
                           },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: secretPassCtrl,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Secret Code (Optional, for Edit/Delete actions)',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                         const SizedBox(height: 16),
 
@@ -212,6 +230,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             final password = passwordCtrl.text.trim();
                             final name = nameCtrl.text.trim();
                             final phone = phoneCtrl.text.trim();
+                            final secretCode = secretPassCtrl.text.trim();
 
                             String userUuid = const Uuid().v4();
 
@@ -236,6 +255,7 @@ class _StaffScreenState extends State<StaffScreen> {
                               'role': selectedRole,
                               'assigned_business_id': assignedId,
                               'is_blocked': 0,
+                              'secret_password': secretCode.isNotEmpty ? secretCode : null,
                               'uuid': userUuid,
                               'created_at': now,
                             });
@@ -398,6 +418,114 @@ class _StaffScreenState extends State<StaffScreen> {
     } finally {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         passCtrl.dispose();
+        confirmCtrl.dispose();
+      });
+    }
+  }
+
+  Future<void> _showChangeSecretCodeDialog(Map<String, dynamic> member) async {
+    final formKey = GlobalKey<FormState>();
+    final codeCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool isSubmitting = false;
+
+    try {
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                title: Text(
+                  'Set Secret Code for ${member['name'] ?? 'User'}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                content: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'This personal secret code is used to authorize sensitive operations like deleting/editing entries, revealing profit, and viewing secret cost prices.',
+                          style: TextStyle(fontSize: 13, color: Colors.black87),
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: codeCtrl,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'New Secret Code',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return 'Secret code is required';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: confirmCtrl,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Confirm Secret Code',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) {
+                            if (v != codeCtrl.text) return 'Secret codes do not match';
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSubmitting ? null : () => Navigator.pop(context),
+                    child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1152D4),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (!formKey.currentState!.validate()) return;
+                            setDialogState(() => isSubmitting = true);
+
+                            final id = member['id'] as int;
+                            await UserDao.updateUserSecretPassword(id, codeCtrl.text.trim());
+                            CloudSyncService().pushChanges();
+                            _loadData();
+
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Secret code for ${member['name']} updated successfully!'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          },
+                    child: isSubmitting
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('Save Secret Code'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        codeCtrl.dispose();
         confirmCtrl.dispose();
       });
     }
@@ -567,12 +695,14 @@ class _StaffScreenState extends State<StaffScreen> {
                                   final member = _staff[index];
                                   final branchId = member['assigned_business_id'] as int?;
                                   final isBlocked = (member['is_blocked'] as int? ?? 0) == 1;
-                                  final branchName = branchId == null
+                                  final bool isSuperAdmin = member['role'] == 'SUPER_ADMIN';
+                                  final branchName = (branchId == null || isSuperAdmin)
                                       ? 'All Branches (Super)'
                                       : _businesses.firstWhere(
                                           (b) => b['id'] == branchId,
-                                          orElse: () => {'name': 'Unknown Branch'},
+                                          orElse: () => {'name': _businesses.isNotEmpty ? _businesses.first['name'] : 'All Branches (Super)'},
                                         )['name'];
+
 
                                   final currentUserId = Supabase.instance.client.auth.currentUser?.id;
                                   final currentUserEmail = Supabase.instance.client.auth.currentUser?.email?.toLowerCase();
@@ -650,6 +780,8 @@ class _StaffScreenState extends State<StaffScreen> {
                                         onSelected: (action) {
                                           if (action == 'change_password') {
                                             _showChangePasswordDialog(member);
+                                          } else if (action == 'change_secret_code') {
+                                            _showChangeSecretCodeDialog(member);
                                           } else if (action == 'toggle_block') {
                                             _toggleBlockStaff(member);
                                           } else if (action == 'delete') {
@@ -663,7 +795,17 @@ class _StaffScreenState extends State<StaffScreen> {
                                               children: [
                                                 Icon(Icons.lock_reset, size: 20, color: Colors.blue),
                                                 SizedBox(width: 8),
-                                                Text('Change Password'),
+                                                Text('Change Login Password'),
+                                              ],
+                                            ),
+                                          ),
+                                          const PopupMenuItem(
+                                            value: 'change_secret_code',
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.key, size: 20, color: Colors.indigo),
+                                                SizedBox(width: 8),
+                                                Text('Set / Change Secret Code'),
                                               ],
                                             ),
                                           ),

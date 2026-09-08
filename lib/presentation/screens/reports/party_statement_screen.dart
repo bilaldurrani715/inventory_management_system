@@ -12,7 +12,9 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/page_header.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:intl/intl.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class PartyStatementScreen extends StatefulWidget {
   const PartyStatementScreen({super.key});
@@ -46,13 +48,16 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
     super.initState();
     _loadParties();
     _tabController = TabController(length: 2, vsync: this);
+    CloudSyncService().syncFinishedTrigger.addListener(_loadParties);
   }
 
   @override
   void dispose() {
+    CloudSyncService().syncFinishedTrigger.removeListener(_loadParties);
     _tabController.dispose();
     super.dispose();
   }
+
 
   Future<void> _loadParties() async {
     final businessId = await UserDao.getActiveBusinessId();
@@ -384,7 +389,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   style: TextStyle(fontSize: 14, color: Colors.black54),
                 ),
                 Text(
-                  'Rs ${openingBalance.toStringAsFixed(0)}',
+                  'Rs ${CurrencyFormatter.format(openingBalance)}',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ],
@@ -408,7 +413,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       ),
                     ),
                     Text(
-                      'Rs ${totalDebit.toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(totalDebit)}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -429,7 +434,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       ),
                     ),
                     Text(
-                      'Rs ${totalCredit.toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(totalCredit)}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -451,7 +456,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                       ),
                     ),
                     Text(
-                      'Rs ${(totalDebit - totalCredit + openingBalance).toStringAsFixed(0)}',
+                      'Rs ${CurrencyFormatter.format(totalDebit - totalCredit + openingBalance)}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -574,7 +579,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                           ),
                                         ),
                                         Text(
-                                          'Rs ${(qty * price).toStringAsFixed(0)}',
+                                          'Rs ${CurrencyFormatter.format(qty * price)}',
                                           style: const TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.bold,
@@ -583,7 +588,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                       ],
                                     ),
                                     Text(
-                                      '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? " (${qty.toStringAsFixed(2)} $sUnit)" : ""} x Rs ${price.toStringAsFixed(0)}',
+                                      '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? " (${qty.toStringAsFixed(2)} $sUnit)" : ""} x Rs ${CurrencyFormatter.format(price)}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: Colors.black54,
@@ -623,8 +628,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                                     '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}',
                                   ),
                                 ),
-                                DataCell(Text(price.toStringAsFixed(0))),
-                                DataCell(Text(total.toStringAsFixed(0))),
+                                DataCell(Text(CurrencyFormatter.format(price))),
+                                DataCell(Text(CurrencyFormatter.format(total))),
                               ],
                             );
                           },
