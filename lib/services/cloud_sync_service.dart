@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
@@ -12,6 +13,9 @@ class CloudSyncService {
   CloudSyncService._internal();
 
   final _supabase = Supabase.instance.client;
+
+  Timer? _debounceTimer;
+  Timer? _periodicSyncTimer;
 
   // Real-time State
   final ValueNotifier<SyncState> state = ValueNotifier(SyncState.idle);
@@ -600,4 +604,39 @@ class CloudSyncService {
       state.value = SyncState.idle;
     }
   }
+
+  /// 🔥 Triggers an asynchronous debounced auto-sync (default delay: 1000ms)
+  void triggerAutoSync([Duration delay = const Duration(milliseconds: 1000)]) {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(delay, () {
+      final session = _supabase.auth.currentSession;
+      if (session == null) return;
+      if (state.value != SyncState.syncing) {
+        sync().catchError((e) {
+          AppLogger.w('Auto-sync background warning: $e');
+        });
+      }
+    });
+  }
+
+  /// 🔄 Starts periodic background sync (polls every 30 seconds while app is active)
+  void startPeriodicSync({Duration interval = const Duration(seconds: 30)}) {
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = Timer.periodic(interval, (_) {
+      final session = _supabase.auth.currentSession;
+      if (session == null) return;
+      if (state.value != SyncState.syncing) {
+        sync().catchError((e) {
+          AppLogger.w('Periodic background sync warning: $e');
+        });
+      }
+    });
+  }
+
+  /// Stops periodic background sync
+  void stopPeriodicSync() {
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = null;
+  }
 }
+
