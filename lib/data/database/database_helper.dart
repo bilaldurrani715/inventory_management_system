@@ -54,6 +54,7 @@ class DatabaseHelper {
   Future<void> _onOpen(Database db) async {
     await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
+    await _addColumnIfMissing(db, 'users', 'assigned_business_uuid', 'TEXT');
     await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
     await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
@@ -529,6 +530,7 @@ class DatabaseHelper {
         created_at TEXT,
         role TEXT CHECK(role IN ('SUPER_ADMIN', 'BRANCH_ADMIN', 'SALESMAN')) DEFAULT 'SALESMAN',
         assigned_business_id INTEGER,
+        assigned_business_uuid TEXT,
         is_blocked INTEGER DEFAULT 0,
         secret_password TEXT,
         $_syncColumns

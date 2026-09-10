@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
-import 'package:inventory_management_system/data/models/transaction_charge.dart';
+import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
@@ -25,7 +24,8 @@ class ReturnItemRow {
 
   double get maxQty {
     final originalQty = (originalItem['quantity'] as num?)?.toDouble() ?? 0.0;
-    return originalQty - alreadyReturnedQty;
+    final remaining = originalQty - alreadyReturnedQty;
+    return remaining > 0 ? remaining : 0.0;
   }
 
   double get returnQty => double.tryParse(returnQtyCtrl.text) ?? 0.0;
@@ -37,13 +37,13 @@ class TransactionReturnTab extends StatefulWidget {
   const TransactionReturnTab({super.key});
 
   @override
-  State<TransactionReturnTab> createState() =>
-      _TransactionReturnTabState();
+  State<TransactionReturnTab> createState() => _TransactionReturnTabState();
 }
 
 class _TransactionReturnTabState extends State<TransactionReturnTab> {
-  late int businessId;
+  int businessId = 1;
   bool loading = true;
+  bool saving = false;
 
   List<Map<String, dynamic>> parties = [];
   int? selectedPartyId;
@@ -60,26 +60,43 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
   final noteCtrl = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (loading) {
-      final args =
-          ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-      businessId = args?['businessId'] ?? 1;
-      _loadParties();
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  @override
+  void dispose() {
+    refundAmountCtrl.dispose();
+    noteCtrl.dispose();
+    for (var item in items) {
+      item.returnQtyCtrl.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    try {
+      businessId = await UserDao.getActiveBusinessId();
+      await _loadParties();
+    } catch (e, stack) {
+      AppLogger.e('Error initializing return tab', e, stack);
+      if (mounted) setState(() => loading = false);
     }
   }
 
   Future<void> _loadParties() async {
     try {
       final pRes = await PartyDao.getAll(businessId);
-      setState(() {
-        parties = pRes;
-        loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          parties = pRes;
+          loading = false;
+        });
+      }
     } catch (e, stack) {
       AppLogger.e('Error loading parties', e, stack);
-      setState(() => loading = false);
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -93,12 +110,14 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
     });
     if (pId == null) return;
 
-    final party = parties.firstWhere((p) => p['id'] == pId);
+    final matches = parties.where((p) => p['id'] == pId);
+    if (matches.isEmpty) return;
+    final party = matches.first;
     partyType = party['type'] ?? 'customer';
 
     try {
       final invs = await TransactionDao.getInvoicesForParty(pId);
-      setState(() => invoices = invs);
+      if (mounted) setState(() => invoices = invs);
     } catch (e, stack) {
       AppLogger.e('Error loading invoices', e, stack);
     }
@@ -116,16 +135,18 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
       final tx = await TransactionDao.getTransactionWithItems(tId);
       final originalBillNo = tx['bill_no']?.toString() ?? '';
       final returnedQuantities = await TransactionDao.getReturnedQuantities(originalBillNo);
-      
-      setState(() {
-        selectedTransaction = tx;
-        final rawItems = List<Map<String, dynamic>>.from(tx['items'] ?? []);
-        items = rawItems.map((i) {
-          final productId = i['product_id'] as int;
-          final returnedQty = returnedQuantities[productId] ?? 0.0;
-          return ReturnItemRow(i, returnedQty);
-        }).where((i) => i.maxQty > 0).toList();
-      });
+
+      if (mounted) {
+        setState(() {
+          selectedTransaction = tx;
+          final rawItems = List<Map<String, dynamic>>.from(tx['items'] ?? []);
+          items = rawItems.map((i) {
+            final productId = (i['product_id'] as num?)?.toInt() ?? 0;
+            final returnedQty = returnedQuantities[productId] ?? 0.0;
+            return ReturnItemRow(i, returnedQty);
+          }).where((i) => i.maxQty > 0).toList();
+        });
+      }
     } catch (e, stack) {
       AppLogger.e('Error loading invoice details', e, stack);
     }
@@ -138,11 +159,13 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
   }
 
   Future<void> _saveReturn() async {
+    if (saving) return;
+
     if (selectedPartyId == null) {
       _showError('Select a party');
       return;
     }
-    if (selectedTransactionId == null) {
+    if (selectedTransactionId == null || selectedTransaction == null) {
       _showError('Select an invoice to return against');
       return;
     }
@@ -157,7 +180,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
     for (var i in validItems) {
       if (i.returnQty > i.maxQty) {
         _showError(
-          'Return quantity for ${i.originalItem['product_name']} cannot exceed bought quantity (${i.maxQty})',
+          'Return quantity for ${i.originalItem['product_name'] ?? 'item'} cannot exceed bought quantity (${i.maxQty})',
         );
         return;
       }
@@ -165,46 +188,40 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
 
     double refundAmt = 0.0;
     if (refundCash) {
-      refundAmt = double.tryParse(refundAmountCtrl.text) ?? 0.0;
+      refundAmt = double.tryParse(refundAmountCtrl.text.trim()) ?? 0.0;
     }
 
-    setState(() => loading = true);
+    setState(() => saving = true);
 
     try {
       final txInputItems = validItems.map((i) {
+        final double qty = i.returnQty;
+        final double unitLen = (i.originalItem['unit_length'] as num?)?.toDouble() ?? 1.0;
+        final double weightPerUnit = (i.originalItem['weight_per_unit'] as num?)?.toDouble() ?? 1.0;
+
         return TransactionItemInput(
-          productId: i.originalItem['product_id'],
-          baseQty:
-              i.returnQty *
-              (i.originalItem['unit_length'] ?? 1.0) *
-              (i.originalItem['weight_per_unit'] ?? 1.0),
-          saleQty: i.returnQty,
+          productId: (i.originalItem['product_id'] as num).toInt(),
+          baseQty: qty * unitLen * weightPerUnit,
+          saleQty: qty,
           price: i.price,
-          saleUnit: i.originalItem['sale_unit'],
-          baseUnit: i.originalItem['base_unit'],
-          unitLength: i.originalItem['unit_length'],
-          weightPerUnit: i.originalItem['weight_per_unit'],
-          batchId: i.originalItem['batch_id'],
+          saleUnit: i.originalItem['sale_unit']?.toString() ?? 'unit',
+          baseUnit: i.originalItem['base_unit']?.toString() ?? 'unit',
+          unitLength: unitLen,
+          weightPerUnit: weightPerUnit,
+          batchId: i.originalItem['batch_id'] as int?,
         );
       }).toList();
 
-      // For a customer return, cash flow is OUT (we refund them).
-      // For a supplier return, cash flow is IN (they refund us).
-      // Wait, TransactionService.createTransaction determines Sale vs Purchase by CashFlow.
-      // Customer Sale = cashIn. Customer Return = cashIn + isReturn = 1.
-      // Supplier Purchase = cashOut. Supplier Return = cashOut + isReturn = 1.
-
       final flow = partyType == 'customer' ? CashFlow.cashIn : CashFlow.cashOut;
-      final typeStr = partyType == 'customer'
-          ? 'Sale Return'
-          : 'Purchase Return';
+      final typeStr = partyType == 'customer' ? 'Sale Return' : 'Purchase Return';
+      final originalBillNo = selectedTransaction!['bill_no']?.toString() ?? '$selectedTransactionId';
 
       await TransactionService.createTransaction(
         businessId: businessId,
         flow: flow,
         paymentType: PaymentType.cash,
         partyId: selectedPartyId!,
-        billNo: 'RET-${selectedTransaction!['bill_no']}',
+        billNo: 'RET-$originalBillNo',
         items: txInputItems,
         charges: [],
         paidAmount: refundAmt,
@@ -220,30 +237,35 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
             backgroundColor: Colors.green,
           ),
         );
-        Navigator.pop(context);
+        // Safely navigate back to dashboard to refresh all states cleanly
+        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       }
     } catch (e, stack) {
       AppLogger.e('Save return error', e, stack);
-      setState(() => loading = false);
-      _showError(e.toString());
+      if (mounted) {
+        setState(() => saving = false);
+        _showError(e.toString().replaceAll('Exception: ', ''));
+      }
     }
   }
 
   void _showError(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: Colors.red),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(),
+        ),
+      );
     }
-
-    final isCustomer = partyType == 'customer';
-    final returnTitle = isCustomer ? 'Sale Return' : 'Purchase Return';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -251,35 +273,44 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Select Party',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                AppDropdown<int>(
+                  value: selectedPartyId,
+                  label: 'Select Party',
+                  items: parties
+                      .map(
+                        (p) => DropdownMenuItem(
+                          value: p['id'] as int,
+                          child: Text('${p['name']} (${p['type']})'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _onPartySelected,
+                ),
+
+                if (selectedPartyId != null) ...[
+                  const SizedBox(height: 16),
                   const Text(
-                    'Select Party',
+                    'Select Invoice',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  AppDropdown<int>(
-                    value: selectedPartyId,
-                    label: 'Select Party',
-                    items: parties
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p['id'] as int,
-                            child: Text('${p['name']} (${p['type']})'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: _onPartySelected,
-                  ),
-
-                  if (selectedPartyId != null) ...[
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Select Invoice',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
+                  if (invoices.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8.0),
+                      child: Text(
+                        'No previous invoices found for this party.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    )
+                  else
                     AppDropdown<int>(
                       value: selectedTransactionId,
                       label: 'Select Invoice to Return Against',
@@ -288,117 +319,132 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                             (i) => DropdownMenuItem(
                               value: i['id'] as int,
                               child: Text(
-                                'Bill: ${i['bill_no']} - Rs ${i['total']} (${i['created_at'].toString().substring(0, 10)})',
+                                'Bill: ${i['bill_no'] ?? '-'} - Rs ${CurrencyFormatter.format((i['total'] as num?)?.toDouble() ?? 0)} (${(i['created_at'] ?? '').toString().split('T').first})',
                               ),
                             ),
                           )
                           .toList(),
                       onChanged: _onInvoiceSelected,
                     ),
-                  ],
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          if (selectedTransactionId != null && items.isEmpty)
+            const AppCard(
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'All items in this invoice have already been returned or are not returnable.',
+                    style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ),
+            ),
+
+          if (items.isNotEmpty) ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Products in Invoice',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  ...items.map((item) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              item.originalItem['product_name'] ?? '',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              'Rate: Rs ${CurrencyFormatter.format(item.price)}',
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text('Available: ${item.maxQty}'),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: AppTextField(
+                              controller: item.returnQtyCtrl,
+                              label: 'Return Qty',
+                              keyboardType: TextInputType.number,
+                              onChanged: (val) {
+                                setState(() {
+                                  _calculateRefundAmount();
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                 ],
               ),
             ),
 
             const SizedBox(height: 16),
 
-            if (items.isNotEmpty)
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Products in Invoice',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CheckboxListTile(
+                    title: const Text('Refund Cash?'),
+                    subtitle: const Text(
+                      'Check this if you are giving/receiving cash back immediately.',
                     ),
-                    const SizedBox(height: 16),
+                    value: refundCash,
+                    onChanged: (val) {
+                      setState(() {
+                        refundCash = val ?? false;
+                        _calculateRefundAmount();
+                      });
+                    },
+                  ),
 
-                    ...items.map((item) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                item.originalItem['product_name'] ?? '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                'Rate: Rs ${CurrencyFormatter.format(item.price)}',
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text('Available: ${item.maxQty}'),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: AppTextField(
-                                controller: item.returnQtyCtrl,
-                                label: 'Return Qty',
-                                keyboardType: TextInputType.number,
-                                onChanged: (val) {
-                                  setState(() {
-                                    _calculateRefundAmount();
-                                  });
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ],
-                ),
-              ),
-
-            const SizedBox(height: 16),
-
-            if (items.isNotEmpty)
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CheckboxListTile(
-                      title: const Text('Refund Cash?'),
-                      subtitle: const Text(
-                        'Check this if you are giving/receiving cash back immediately.',
-                      ),
-                      value: refundCash,
-                      onChanged: (val) {
-                        setState(() {
-                          refundCash = val ?? false;
-                          _calculateRefundAmount();
-                        });
-                      },
+                  if (refundCash) ...[
+                    const SizedBox(height: 8),
+                    AppTextField(
+                      controller: refundAmountCtrl,
+                      label: 'Refund Amount (Rs)',
+                      keyboardType: TextInputType.number,
                     ),
-
-                    if (refundCash) ...[
-                      const SizedBox(height: 8),
-                      AppTextField(
-                        controller: refundAmountCtrl,
-                        label: 'Refund Amount (Rs)',
-                        keyboardType: TextInputType.number,
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
+            ),
 
-            const SizedBox(height: 32),
-            if (items.isNotEmpty)
-              AppButton(text: 'Confirm Return', onPressed: _saveReturn),
+            const SizedBox(height: 24),
+            AppButton(
+              text: saving ? 'Saving Return...' : 'Confirm Return',
+              onPressed: saving ? null : _saveReturn,
+            ),
           ],
-        ),
-      );
+        ],
+      ),
+    );
   }
 }

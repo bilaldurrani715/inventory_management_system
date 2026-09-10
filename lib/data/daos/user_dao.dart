@@ -239,9 +239,116 @@ class UserDao {
     }
   }
 
-  // ---------------------------------------------------------
-  // ROLE & SECURITY LOGIC
-  // ---------------------------------------------------------
+  static Future<Map<String, dynamic>?> syncCurrentUserFromCloud() async {
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session == null) return null;
+
+      final user = session.user;
+      var remoteMatches = await Supabase.instance.client
+          .from('users')
+          .select()
+          .eq('uuid', user.id);
+
+      if (remoteMatches.isEmpty && user.email != null && user.email!.isNotEmpty) {
+        remoteMatches = await Supabase.instance.client
+            .from('users')
+            .select()
+            .ilike('email', user.email!);
+      }
+
+      if (remoteMatches.isNotEmpty) {
+        final remoteUser = remoteMatches.first;
+        final isBlocked = (remoteUser['is_blocked'] as int? ?? 0) == 1;
+        final db = await DatabaseHelper.instance.database;
+
+        // Check if user exists locally
+        var localUser = await db.query(
+          'users',
+          where: 'uuid = ?',
+          whereArgs: [user.id],
+          limit: 1,
+        );
+
+        if (localUser.isEmpty && user.email != null && user.email!.isNotEmpty) {
+          localUser = await db.query(
+            'users',
+            where: 'LOWER(email) = ?',
+            whereArgs: [user.email!.toLowerCase()],
+            limit: 1,
+          );
+        }
+
+        if (localUser.isNotEmpty) {
+          await DatabaseHelper.instance.updateSync(
+            'users',
+            {
+              'uuid': user.id,
+              'name': remoteUser['name'] ?? localUser.first['name'] ?? 'Admin',
+              'email': remoteUser['email'] ?? user.email,
+              'phone': remoteUser['phone'] ?? localUser.first['phone'],
+              'role': remoteUser['role'] ?? 'SUPER_ADMIN',
+              'assigned_business_uuid': remoteUser['assigned_business_uuid'],
+              'is_blocked': isBlocked ? 1 : 0,
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [localUser.first['id']],
+            executor: db,
+          );
+        } else {
+          await DatabaseHelper.instance.insertSync(
+            'users',
+            {
+              'uuid': user.id,
+              'name': remoteUser['name'] ?? 'Admin',
+              'email': remoteUser['email'] ?? user.email,
+              'phone': remoteUser['phone'],
+              'role': remoteUser['role'] ?? 'SUPER_ADMIN',
+              'assigned_business_uuid': remoteUser['assigned_business_uuid'],
+              'is_blocked': isBlocked ? 1 : 0,
+              'created_at': remoteUser['created_at'] ?? DateTime.now().toIso8601String(),
+              'updated_at': DateTime.now().toIso8601String(),
+              'is_synced': 1,
+              'is_deleted': 0,
+            },
+            executor: db,
+          );
+        }
+
+        isBlockedNotifier.value = isBlocked;
+
+        // If assigned business is specified, set it
+        final assignedUuid = remoteUser['assigned_business_uuid'] as String?;
+        if (assignedUuid != null && assignedUuid.isNotEmpty) {
+          final bizRes = await db.query(
+            'businesses',
+            columns: ['id'],
+            where: 'uuid = ?',
+            whereArgs: [assignedUuid],
+            limit: 1,
+          );
+          if (bizRes.isNotEmpty) {
+            await setActiveBusinessId(bizRes.first['id'] as int);
+          }
+        }
+
+        // Return the updated local row
+        final updatedLocal = await db.query(
+          'users',
+          where: 'uuid = ?',
+          whereArgs: [user.id],
+          limit: 1,
+        );
+        if (updatedLocal.isNotEmpty) {
+          return updatedLocal.first;
+        }
+      }
+    } catch (e) {
+      AppLogger.w('Failed to sync current user from cloud: $e');
+    }
+    return null;
+  }
 
   static Future<Map<String, dynamic>?> getActiveUserRow() async {
     final db = await DatabaseHelper.instance.database;
@@ -265,6 +372,12 @@ class UserDao {
         limit: 1,
       );
       if (res.isNotEmpty) return res.first;
+    }
+
+    // If logged into cloud but profile missing locally in SQLite, fetch from cloud immediately
+    if (currentUuid != null || (currentEmail != null && currentEmail.isNotEmpty)) {
+      final synced = await syncCurrentUserFromCloud();
+      if (synced != null) return synced;
     }
 
     // Fallback if not logged in or sync hasn't run yet
@@ -425,7 +538,7 @@ class UserDao {
       if (res != null) {
         final isBlocked = (res['is_blocked'] as int? ?? 0) == 1;
         final db = await DatabaseHelper.instance.database;
-        await db.update(
+        final count = await db.update(
           'users',
           {
             'is_blocked': isBlocked ? 1 : 0,
@@ -436,6 +549,10 @@ class UserDao {
           where: 'uuid = ?',
           whereArgs: [session.user.id],
         );
+
+        if (count == 0) {
+          await syncCurrentUserFromCloud();
+        }
 
         isBlockedNotifier.value = isBlocked;
 

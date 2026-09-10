@@ -105,6 +105,9 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
+      // 🔄 Ensure authenticated user is synced locally with their latest profile and role
+      await UserDao.syncCurrentUserFromCloud();
+
       final hasBus = await DatabaseHelper.instance.hasBusiness();
       if (!hasBus) {
         try {
@@ -274,7 +277,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => isSyncing = true);
         await UserDao.savePassword(pass);
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       } else if (mode == AuthMode.localLogin) {
         if (pass.isEmpty) throw 'Please enter your local PIN';
         setState(() => isSyncing = true);
@@ -288,7 +291,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final ok = await UserDao.login(pass);
         if (!ok) throw 'Invalid PIN';
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       } else if (mode == AuthMode.createNew) {
         setState(() => isSyncing = true);
 
@@ -373,7 +376,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
 
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       } else if (mode == AuthMode.restore) {
         setState(() => isSyncing = true);
         await UserDao.clearActiveBusinessId();
@@ -502,7 +505,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
 
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       }
     } on AuthException catch (e) {
       if (mounted) {

@@ -785,16 +785,22 @@ ORDER BY c.created_at DESC
           t.id,
           t.business_id,
           t.total,
-          IFNULL(SUM(c.amount),0) AS paid,
-          t.total - IFNULL(SUM(c.amount),0) AS pending
+          IFNULL(SUM(c.amount), 0) AS paid,
+          ROUND(
+            t.total 
+            - IFNULL((SELECT SUM(r.total) FROM transactions r WHERE r.bill_no = 'RET-' || t.bill_no AND r.is_return = 1 AND r.is_deleted = 0), 0)
+            - IFNULL(SUM(c.amount), 0),
+            4
+          ) AS pending
       FROM transactions t
       LEFT JOIN cash_entries c 
           ON c.transaction_id = t.id AND c.is_deleted = 0
       WHERE t.party_id = ?
       AND t.is_deleted = 0
+      AND t.is_return = 0
       AND t.type IN ('sale','purchase')
       GROUP BY t.id
-      HAVING pending > 0
+      HAVING pending > 0.01
       ORDER BY t.created_at ASC
       ''',
         [partyId],
@@ -1090,21 +1096,28 @@ ORDER BY c.created_at DESC
     return db.rawQuery(
       '''
       SELECT
-  t.id,
-  t.bill_no,
-  t.total -
-  ROUND(IFNULL(SUM(c.amount), 0), 4) AS pending
-FROM transactions t
-LEFT JOIN cash_entries c
-  ON c.transaction_id = t.id AND c.is_deleted = 0
-WHERE t.party_id = ?
-  AND t.is_deleted = 0
-  AND t.bill_no IS NOT NULL
-  AND t.type IN ('sale','purchase')
-GROUP BY t.id, t.bill_no, t.total
-HAVING pending > 0.01
-ORDER BY t.created_at;
-  ''',
+        t.id,
+        t.bill_no,
+        t.type,
+        t.is_return,
+        t.total,
+        ROUND(
+          t.total 
+          - IFNULL((SELECT SUM(c.amount) FROM cash_entries c WHERE c.transaction_id = t.id AND c.is_deleted = 0), 0)
+          - IFNULL((SELECT SUM(r.total) FROM transactions r WHERE r.bill_no = 'RET-' || t.bill_no AND r.is_return = 1 AND r.is_deleted = 0), 0),
+          4
+        ) AS pending
+      FROM transactions t
+      WHERE t.party_id = ?
+        AND t.is_deleted = 0
+        AND t.is_return = 0
+        AND t.bill_no IS NOT NULL
+        AND t.bill_no NOT LIKE 'RET-%'
+        AND t.type IN ('sale','purchase')
+      GROUP BY t.id, t.bill_no, t.total, t.type, t.is_return
+      HAVING pending > 0.01
+      ORDER BY t.created_at ASC;
+      ''',
       [partyId],
     );
   }

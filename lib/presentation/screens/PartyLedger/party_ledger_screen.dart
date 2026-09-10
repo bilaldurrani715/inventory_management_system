@@ -15,6 +15,8 @@ import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 
+import '../../widgets/components/app_textfield.dart';
+
 class PartyLedgerScreen extends StatefulWidget {
   const PartyLedgerScreen({super.key});
 
@@ -523,6 +525,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         );
                       },
                     ),
+                    if (isCustomer || _userRole != 'SALESMAN') ...[
+                      const SizedBox(width: 4),
+                      ElevatedButton(
+                        onPressed: _openSettlement,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: Size.zero,
+                          backgroundColor: isCustomer ? Colors.green : Colors.orange.shade800,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: Text(isCustomer ? 'Receive' : 'Pay'),
+                      ),
+                    ],
                   ],
                 ),
                 const Divider(),
@@ -683,7 +698,18 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           },
                         ),
                       ],
-
+                      if (isCustomer || _userRole != 'SALESMAN') ...[
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: _openSettlement,
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            backgroundColor: isCustomer ? Colors.green : Colors.orange.shade800,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: Text(isCustomer ? 'Receive' : 'Pay'),
+                        ),
+                      ],
                     ],
                   ),
                   Text(
@@ -712,6 +738,326 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
         );
 
       },
+    );
+  }
+
+  void _openSettlement() async {
+    if (party == null) return;
+    final loc = AppLocalizations.of(context);
+    final summary = await PartyDao.partySummaryByItems(party!['id'] as int);
+    final double pending = (summary['balance'] as num?)?.toDouble() ?? balance;
+
+    final amountCtrl = TextEditingController();
+    final bankCtrl = TextEditingController();
+    final accCtrl = TextEditingController();
+    final refCtrl = TextEditingController();
+
+    String paymentType = 'cash';
+    DateTime date = DateTime.now();
+
+    List<Map<String, dynamic>> pendingBills = await PartyDao.getPendingBills(party!['id']);
+    String? selectedBillNo;
+    double selectedBillPending = 0;
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setM) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            isCustomer ? 'Receive Payment' : 'Pay Supplier',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 📊 TOTAL PAYABLE / RECEIVABLE SUMMARY CARD
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: (pending.abs() < 0.001
+                        ? Colors.grey.shade100
+                        : (pending > 0
+                            ? (isCustomer ? Colors.green.shade50 : Colors.orange.shade50)
+                            : Colors.blue.shade50)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: (pending.abs() < 0.001
+                          ? Colors.grey.shade300
+                          : (pending > 0
+                              ? (isCustomer ? Colors.green.shade300 : Colors.orange.shade300)
+                              : Colors.blue.shade300)),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              party!['name'] ?? '',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: pending.abs() < 0.001
+                                  ? Colors.grey.shade200
+                                  : (pending > 0
+                                      ? (isCustomer ? Colors.green.shade100 : Colors.orange.shade100)
+                                      : Colors.blue.shade100),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              pending.abs() < 0.001
+                                  ? 'Settled (برابر)'
+                                  : (isCustomer
+                                      ? (pending > 0 ? 'Receivable (لینا ہے)' : 'Advance Credit (اضافی)')
+                                      : (pending > 0 ? 'Payable (دینا ہے)' : 'Advance (اضافی دیا)')),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: pending.abs() < 0.001
+                                    ? Colors.grey.shade800
+                                    : (pending > 0
+                                        ? (isCustomer ? Colors.green.shade800 : Colors.orange.shade800)
+                                        : Colors.blue.shade800),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            pending.abs() < 0.001
+                                ? 'Status:'
+                                : (isCustomer ? 'Total Receivable:' : 'Total Payable:'),
+                            style: const TextStyle(fontSize: 12, color: Colors.black87),
+                          ),
+                          Text(
+                            pending.abs() < 0.001
+                                ? 'Rs 0.00 (Settled)'
+                                : 'Rs ${CurrencyFormatter.format(pending.abs())}',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: pending.abs() < 0.001
+                                  ? Colors.black54
+                                  : (pending > 0
+                                      ? (isCustomer ? Colors.green.shade700 : Colors.orange.shade800)
+                                      : Colors.blue.shade700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (pendingBills.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade400),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        isExpanded: true,
+                        hint: const Text('All Bills (Account Payment)'),
+                        value: selectedBillNo,
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('All Bills (Account Payment)'),
+                          ),
+                          ...pendingBills.map((bill) {
+                            final bNo = bill['bill_no'] ?? 'N/A';
+                            final bPending = (bill['pending'] as num).toDouble();
+                            return DropdownMenuItem<String>(
+                              value: bNo,
+                              child: Text(
+                                'Bill #$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) {
+                            setM(() {
+                              selectedBillNo = null;
+                              selectedBillPending = 0;
+                            });
+                            return;
+                          }
+                          final bill = pendingBills.firstWhere(
+                            (b) => b['bill_no'] == v,
+                          );
+                          final pVal = (bill['pending'] as num).toDouble();
+                          setM(() {
+                            selectedBillNo = v;
+                            selectedBillPending = pVal;
+                            if (amountCtrl.text.isEmpty || amountCtrl.text == '0') {
+                              amountCtrl.text = pVal.toStringAsFixed(2);
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+
+                if (selectedBillNo != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${loc?.billPending ?? 'Bill Pending'}: Rs ${CurrencyFormatter.format(selectedBillPending)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.blue,
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: 10),
+
+                AppTextField(
+                  controller: amountCtrl,
+                  label: loc?.amount ?? 'Amount',
+                  keyboardType: TextInputType.number,
+                ),
+
+                const SizedBox(height: 12),
+
+                /// PAYMENT MODE
+                ToggleButtons(
+                  isSelected: [paymentType == 'cash', paymentType == 'bank'],
+                  onPressed: (i) => setM(() => paymentType = i == 0 ? 'cash' : 'bank'),
+                  children: [
+                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
+                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                /// DATE
+                TextButton(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+
+                    if (d != null) {
+                      setM(() => date = d);
+                    }
+                  },
+                  child: Text(
+                    '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
+                  ),
+                ),
+
+                /// BANK DETAILS
+                if (paymentType == 'bank') ...[
+                  TextField(
+                    controller: bankCtrl,
+                    decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
+                  ),
+                  TextField(
+                    controller: accCtrl,
+                    decoration: InputDecoration(
+                      labelText: loc?.accountNo ?? 'Account No',
+                    ),
+                  ),
+                  TextField(
+                    controller: refCtrl,
+                    decoration: InputDecoration(labelText: loc?.reference ?? 'Reference'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(loc?.cancel ?? 'Cancel'),
+            ),
+
+            ElevatedButton(
+              onPressed: () async {
+                final amt = double.tryParse(amountCtrl.text) ?? 0;
+
+                if (amt <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero')),
+                  );
+                  return;
+                }
+
+                /// BILL PAYMENT VALIDATION
+                if (selectedBillNo != null) {
+                  if (amt > selectedBillPending + 0.01) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
+                          '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+                }
+
+                /// BANK VALIDATION
+                if (paymentType == 'bank' && bankCtrl.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(loc?.bankNameRequired ?? 'Bank name is required')),
+                  );
+                  return;
+                }
+
+                await PartyDao.settleAmount(
+                  partyId: party!['id'],
+                  amount: amt,
+                  isCustomer: isCustomer,
+                  paymentType: paymentType,
+                  paymentDate: date,
+                  bankName: bankCtrl.text.trim(),
+                  account: accCtrl.text.trim(),
+                  ref: refCtrl.text.trim(),
+                  billNo: selectedBillNo,
+                );
+
+                if (!context.mounted) return;
+
+                Navigator.pop(context);
+                _load();
+              },
+              child: Text(loc?.save ?? 'Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

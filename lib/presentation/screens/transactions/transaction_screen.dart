@@ -927,8 +927,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget build(BuildContext context) {
     final remaining = grandTotal - paidAmount;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= kTabletWidth;
 
         return Scaffold(
@@ -1213,7 +1219,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
           ), // closes Row
         ); // closes Scaffold
       }, // closes builder
-    ); // closes LayoutBuilder
+    ),
+    ); // closes PopScope
   }
 
   /* ========================= WIDGETS ========================= */

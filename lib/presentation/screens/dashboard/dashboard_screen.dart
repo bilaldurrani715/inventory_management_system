@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'package:inventory_management_system/core/routes/app_routes.dart';
@@ -189,24 +190,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final showSidebar = width >= kTabletWidth;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldExit = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Exit Application'),
+            content: const Text('Are you sure you want to close the app?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(loc?.cancel ?? 'Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Exit'),
+              ),
+            ],
+          ),
+        );
+        if (shouldExit == true) {
+          SystemNavigator.pop();
+        }
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final showSidebar = width >= kTabletWidth;
 
-        return Scaffold(
-          appBar: showSidebar
-              ? null
-              : AppBar(
-                  title: Text(
-                    loc?.dashboard ?? 'Dashboard',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+          return Scaffold(
+            appBar: showSidebar
+                ? null
+                : AppBar(
+                    title: Text(
+                      loc?.dashboard ?? 'Dashboard',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    centerTitle: true,
+                    elevation: 0,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
                   ),
-                  centerTitle: true,
-                  elevation: 0,
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primary,
-                ),
           drawer: showSidebar
               ? null
               : const Sidebar(activeRoute: AppRoutes.dashboard),
@@ -365,6 +391,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         );
       },
+    ),
     );
   }
 }

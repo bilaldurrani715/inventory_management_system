@@ -166,48 +166,55 @@ class _PartyListScreenState extends State<PartyListScreen>
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final bool showSidebar = width >= kTabletWidth;
-
-        return Scaffold(
-          appBar: showSidebar
-              ? null
-              : AppBar(
-                  title: Text(
-                    loc?.partiesTitle ?? 'Parties (Khata)',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  centerTitle: true,
-                  elevation: 0,
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primary,
-                  actions: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
-                      child: _buildRecoveryReportButton(isMobile: true),
-                    )
-                  ],
-                ),
-          drawer: showSidebar
-              ? null
-              : const Sidebar(activeRoute: AppRoutes.parties),
-          body: Row(
-            children: [
-              if (showSidebar) const Sidebar(activeRoute: AppRoutes.parties),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(width < 600 ? 16 : 24),
-                  child: loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _content(isMobile: width < 600),
-                ),
-              ),
-            ],
-          ),
-        );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
       },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final bool showSidebar = width >= kTabletWidth;
+
+          return Scaffold(
+            appBar: showSidebar
+                ? null
+                : AppBar(
+                    title: Text(
+                      loc?.partiesTitle ?? 'Parties (Khata)',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    centerTitle: true,
+                    elevation: 0,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
+                    actions: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
+                        child: _buildRecoveryReportButton(isMobile: true),
+                      )
+                    ],
+                  ),
+            drawer: showSidebar
+                ? null
+                : const Sidebar(activeRoute: AppRoutes.parties),
+            body: Row(
+              children: [
+                if (showSidebar) const Sidebar(activeRoute: AppRoutes.parties),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.all(width < 600 ? 16 : 24),
+                    child: loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _content(isMobile: width < 600),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -469,7 +476,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
                         onPressed: () => _deleteParty(p),
                       ),
-                    if (pending > 0 && (isCustomer || _userRole != 'SALESMAN')) ...[
+                    if (!isZero && (isCustomer || _userRole != 'SALESMAN')) ...[
                       const SizedBox(width: 8),
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
@@ -575,7 +582,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         );
                       },
                     ),
-                    if (pending > 0 && (isCustomer || _userRole != 'SALESMAN'))
+                    if (!isZero && (isCustomer || _userRole != 'SALESMAN'))
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
                         child: Text(isCustomer ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay')),
@@ -600,7 +607,9 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   void _openSettlement(Map<String, dynamic> party, bool isCustomer) async {
     final loc = AppLocalizations.of(context);
-    final double pending = ((party['total_business'] as num? ?? 0) - (party['total_cash'] as num? ?? 0)).toDouble();
+    final summary = await PartyDao.partySummaryByItems(party['id'] as int);
+    final double pending = (summary['balance'] as num?)?.toDouble() ?? 0.0;
+
     final amountCtrl = TextEditingController();
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
@@ -613,9 +622,7 @@ class _PartyListScreenState extends State<PartyListScreen>
     String? selectedBillNo;
     double selectedBillPending = 0;
 
-    if (isCustomer) {
-      pendingBills = await PartyDao.getPendingBills(party['id']);
-    }
+    pendingBills = await PartyDao.getPendingBills(party['id']);
 
     if (!mounted) return;
 
@@ -631,8 +638,96 @@ class _PartyListScreenState extends State<PartyListScreen>
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (isCustomer && pendingBills.isNotEmpty)
+                // 📊 TOTAL PAYABLE / RECEIVABLE SUMMARY CARD
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: (pending > 0
+                        ? (isCustomer ? Colors.green.shade50 : Colors.orange.shade50)
+                        : (pending < 0 ? Colors.blue.shade50 : Colors.grey.shade100)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: (pending > 0
+                          ? (isCustomer ? Colors.green.shade300 : Colors.orange.shade300)
+                          : (pending < 0 ? Colors.blue.shade300 : Colors.grey.shade300)),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              party['name'] ?? '',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: pending.abs() < 0.001
+                                  ? Colors.grey.shade200
+                                  : (pending > 0
+                                      ? (isCustomer ? Colors.green.shade100 : Colors.orange.shade100)
+                                      : Colors.blue.shade100),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              pending.abs() < 0.001
+                                  ? 'Settled (برابر)'
+                                  : (isCustomer
+                                      ? (pending > 0 ? 'Receivable (لینا ہے)' : 'Advance Credit (اضافی)')
+                                      : (pending > 0 ? 'Payable (دینا ہے)' : 'Advance (اضافی دیا)')),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: pending.abs() < 0.001
+                                    ? Colors.grey.shade800
+                                    : (pending > 0
+                                        ? (isCustomer ? Colors.green.shade800 : Colors.orange.shade800)
+                                        : Colors.blue.shade800),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            pending.abs() < 0.001
+                                ? 'Status:'
+                                : (isCustomer ? 'Total Receivable:' : 'Total Payable:'),
+                            style: const TextStyle(fontSize: 12, color: Colors.black87),
+                          ),
+                          Text(
+                            pending.abs() < 0.001
+                                ? 'Rs 0.00 (Settled)'
+                                : 'Rs ${CurrencyFormatter.format(pending.abs())}',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: pending.abs() < 0.001
+                                  ? Colors.black54
+                                  : (pending > 0
+                                      ? (isCustomer ? Colors.green.shade700 : Colors.orange.shade800)
+                                      : Colors.blue.shade700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (pendingBills.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
@@ -654,7 +749,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                             final bPending = (bill['pending'] as num).toDouble();
                             return DropdownMenuItem<String>(
                               value: bNo,
-                              child: Text('$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})'),
+                              child: Text(
+                                'Bill #$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             );
                           }),
                         ],
@@ -669,17 +767,20 @@ class _PartyListScreenState extends State<PartyListScreen>
                           final bill = pendingBills.firstWhere(
                             (b) => b['bill_no'] == v,
                           );
+                          final pVal = (bill['pending'] as num).toDouble();
                           setM(() {
                             selectedBillNo = v;
-                            selectedBillPending = (bill['pending'] as num)
-                                .toDouble();
+                            selectedBillPending = pVal;
+                            if (amountCtrl.text.isEmpty || amountCtrl.text == '0') {
+                              amountCtrl.text = pVal.toStringAsFixed(2);
+                            }
                           });
                         },
                       ),
                     ),
                   ),
-
-                const SizedBox(height: 6),
+                  const SizedBox(height: 6),
+                ],
 
                 if (selectedBillNo != null)
                   Align(
@@ -694,133 +795,123 @@ class _PartyListScreenState extends State<PartyListScreen>
                     ),
                   ),
 
-                  const SizedBox(height: 10),
+                const SizedBox(height: 10),
 
-                  AppTextField(
-                    controller: amountCtrl,
-                    label: loc?.amount ?? 'Amount',
-                    keyboardType: TextInputType.number,
-                  ),
+                AppTextField(
+                  controller: amountCtrl,
+                  label: loc?.amount ?? 'Amount',
+                  keyboardType: TextInputType.number,
+                ),
 
-                  const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-                  /// PAYMENT MODE
-                  ToggleButtons(
-                    isSelected: [mode == _PayMode.cash, mode == _PayMode.bank],
-                    onPressed: (i) => setM(() => mode = _PayMode.values[i]),
-                    children: [
-                      Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
-                      Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  /// DATE
-                  TextButton(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: date,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
-                      );
-
-                      if (d != null) {
-                        setM(() => date = d);
-                      }
-                    },
-                    child: Text(
-                      '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
-                    ),
-                  ),
-
-                  /// BANK DETAILS
-                  if (mode == _PayMode.bank) ...[
-                    TextField(
-                      controller: bankCtrl,
-                      decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
-                    ),
-                    TextField(
-                      controller: accCtrl,
-                      decoration: InputDecoration(
-                        labelText: loc?.accountNo ?? 'Account No',
-                      ),
-                    ),
-                    TextField(
-                      controller: refCtrl,
-                      decoration: InputDecoration(labelText: loc?.reference ?? 'Reference'),
-                    ),
+                /// PAYMENT MODE
+                ToggleButtons(
+                  isSelected: [mode == _PayMode.cash, mode == _PayMode.bank],
+                  onPressed: (i) => setM(() => mode = _PayMode.values[i]),
+                  children: [
+                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
+                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
                   ],
+                ),
+
+                const SizedBox(height: 12),
+
+                /// DATE
+                TextButton(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+
+                    if (d != null) {
+                      setM(() => date = d);
+                    }
+                  },
+                  child: Text(
+                    '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
+                  ),
+                ),
+
+                /// BANK DETAILS
+                if (mode == _PayMode.bank) ...[
+                  TextField(
+                    controller: bankCtrl,
+                    decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
+                  ),
+                  TextField(
+                    controller: accCtrl,
+                    decoration: InputDecoration(
+                      labelText: loc?.accountNo ?? 'Account No',
+                    ),
+                  ),
+                  TextField(
+                    controller: refCtrl,
+                    decoration: InputDecoration(labelText: loc?.reference ?? 'Reference'),
+                  ),
                 ],
-              ),
+              ],
+            ),
+          ),
+
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
 
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(loc?.cancel ?? 'Cancel'),
-              ),
+            ElevatedButton(
+              onPressed: () async {
+                final amt = double.tryParse(amountCtrl.text) ?? 0;
 
-              ElevatedButton(
-                onPressed: () async {
-                  final amt = double.tryParse(amountCtrl.text) ?? 0;
+                if (amt <= 0) {
+                  _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
+                  return;
+                }
 
-                  if (amt <= 0) {
-                    _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
+                /// BILL PAYMENT VALIDATION
+                if (selectedBillNo != null) {
+                  if (amt > selectedBillPending + 0.01) {
+                    _msg(
+                      '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
+                      '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
+                    );
                     return;
                   }
+                }
 
-                  /// BILL PAYMENT VALIDATION
-                  if (selectedBillNo != null) {
-                    if (amt > selectedBillPending) {
-                      _msg(
-                        '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
-                        '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
-                      );
-                      return;
-                    }
-                  }
-                  /// LUMP SUM VALIDATION
-                  else {
-                    if (amt > pending) {
-                      _msg(
-                        '${loc?.amountCannotExceedTotalPending ?? 'Amount cannot exceed total pending'} '
-                        '(Rs ${CurrencyFormatter.format(pending)})',
-                      );
-                      return;
-                    }
-                  }
+                /// BANK VALIDATION
+                if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
+                  _msg(loc?.bankNameRequired ?? 'Bank name is required');
+                  return;
+                }
 
-                  /// BANK VALIDATION
-                  if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
-                    _msg(loc?.bankNameRequired ?? 'Bank name is required');
-                    return;
-                  }
+                await PartyDao.settleAmount(
+                  partyId: party['id'],
+                  amount: amt,
+                  isCustomer: isCustomer,
+                  paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
+                  paymentDate: date,
+                  bankName: bankCtrl.text.trim(),
+                  account: accCtrl.text.trim(),
+                  ref: refCtrl.text.trim(),
+                  billNo: selectedBillNo,
+                );
 
-                  await PartyDao.settleAmount(
-                    partyId: party['id'],
-                    amount: amt,
-                    isCustomer: isCustomer,
-                    paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
-                    paymentDate: date,
-                    bankName: bankCtrl.text.trim(),
-                    account: accCtrl.text.trim(),
-                    ref: refCtrl.text.trim(),
-                    billNo: selectedBillNo,
-                  );
+                if (!context.mounted) return;
 
-                  if (!context.mounted) return;
-
-                  Navigator.pop(context);
-                  _load();
-                },
-                child: Text(loc?.save ?? 'Save'),
-              ),
-            ],
-          ),
+                Navigator.pop(context);
+                _load();
+              },
+              child: Text(loc?.save ?? 'Save'),
+            ),
+          ],
         ),
-      );
+      ),
+    );
   }
 
   void _msg(String text) {

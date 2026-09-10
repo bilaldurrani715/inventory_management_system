@@ -930,8 +930,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final width = constraints.maxWidth;
         final bool showSidebar = width >= kTabletWidth;
 
@@ -1050,6 +1056,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
         );
       },
+    ),
     );
   }
 }
