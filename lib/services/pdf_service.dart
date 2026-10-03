@@ -133,10 +133,23 @@ class PdfService {
     }
 
     final normalizedParty = Map<String, dynamic>.from(party);
-    if (normalizedParty['balance'] == null && normalizedParty['id'] != null) {
-      final dbParty = await PartyDao.getById(normalizedParty['id']);
-      if (dbParty != null) {
-        normalizedParty['balance'] = dbParty['balance'];
+    if (normalizedParty['id'] != null) {
+      try {
+        final freshBal = await PartyDao.reconcileBalance(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        normalizedParty['balance'] = freshBal;
+      } catch (_) {
+        final dbParty = await PartyDao.getById(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        if (dbParty != null) {
+          normalizedParty['balance'] = dbParty['balance'];
+        }
       }
     }
 
@@ -144,6 +157,8 @@ class PdfService {
         normalizedParty['balance'] != null) {
       final currentBalance = (normalizedParty['balance'] as num).toDouble();
       final total = (normalizedInvoice['total'] as num?)?.toDouble() ?? 0.0;
+      final isReturn = (normalizedInvoice['is_return'] == 1) ||
+          (normalizedInvoice['type']?.toString().toLowerCase() == 'sale_return');
       final received = (normalizedInvoice['received'] as num?)?.toDouble() ??
           (normalizedInvoice['cash_received'] as num?)?.toDouble() ??
           (normalizedInvoice['paid_amount'] as num?)?.toDouble() ??
@@ -154,9 +169,17 @@ class PdfService {
 
       double prevBal = currentBalance;
       if (type == 'sale') {
-        prevBal = currentBalance - (total - received);
+        if (isReturn) {
+          prevBal = currentBalance + (total - received);
+        } else {
+          prevBal = currentBalance - (total - received);
+        }
       } else if (type == 'purchase') {
-        prevBal = currentBalance + (total - received);
+        if (isReturn) {
+          prevBal = currentBalance - (total - received);
+        } else {
+          prevBal = currentBalance + (total - received);
+        }
       } else if (type == 'sale_return') {
         prevBal = currentBalance + (total - received);
       } else if (type == 'purchase_return') {
@@ -3918,6 +3941,29 @@ class PdfService {
     }
 
     final fallbackFont = urduFont != null ? [urduFont] : <pw.Font>[];
+
+    // Reconcile party balance if ID is present
+    final normalizedParty = Map<String, dynamic>.from(party);
+    if (normalizedParty['id'] != null) {
+      try {
+        final freshBal = await PartyDao.reconcileBalance(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        normalizedParty['balance'] = freshBal;
+      } catch (_) {
+        final dbParty = await PartyDao.getById(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        if (dbParty != null) {
+          normalizedParty['balance'] = dbParty['balance'];
+        }
+      }
+    }
+    party = normalizedParty;
 
     // Data extraction
     final invoiceNumber =

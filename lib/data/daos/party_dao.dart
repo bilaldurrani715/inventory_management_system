@@ -1,4 +1,5 @@
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
 class PartyDao {
   /// ------------------------------------
@@ -743,8 +744,9 @@ ORDER BY c.created_at DESC
           throw Exception('Invoice not found for settlement');
         }
 
-        final int invoiceId = invoice.first['id'] as int;
-        final int partyBusinessId = invoice.first['business_id'] as int;
+        final int invoiceId = (invoice.first['id'] as num).toInt();
+        final int partyBusinessId =
+            (invoice.first['business_id'] as num?)?.toInt() ?? 1;
 
         final paymentDetailId = await DatabaseHelper.instance
             .insertSync('payment_details', {
@@ -757,7 +759,7 @@ ORDER BY c.created_at DESC
               'payment_date': paymentTime,
               'created_at': now,
               'source': 'bill',
-            }, executor: txn);
+            }, executor: txn, triggerSync: false);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
           'business_id': partyBusinessId,
@@ -767,7 +769,7 @@ ORDER BY c.created_at DESC
           'amount': amount,
           'created_at': paymentTime,
           'source': 'bill',
-        }, executor: txn);
+        }, executor: txn, triggerSync: false);
 
         return;
       }
@@ -798,19 +800,20 @@ ORDER BY c.created_at DESC
       WHERE t.party_id = ?
       AND t.is_deleted = 0
       AND t.is_return = 0
-      AND t.type IN ('sale','purchase')
+      AND t.type = ?
       GROUP BY t.id
       HAVING pending > 0.01
       ORDER BY t.created_at ASC
       ''',
-        [partyId],
+        [partyId, isCustomer ? 'sale' : 'purchase'],
       );
 
       for (final inv in invoices) {
         if (remaining <= 0) break;
 
-        final int invoiceId = inv['id'] as int;
-        final int partyBusinessId = inv['business_id'] as int;
+        final int invoiceId = (inv['id'] as num).toInt();
+        final int partyBusinessId =
+            (inv['business_id'] as num?)?.toInt() ?? 1;
 
         final pending = (inv['pending'] as num).toDouble();
 
@@ -829,7 +832,7 @@ ORDER BY c.created_at DESC
               'created_at': now,
               'voucher_id': voucherId,
               'source': 'lump_sum',
-            }, executor: txn);
+            }, executor: txn, triggerSync: false);
 
         /// cash entry
         await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -841,7 +844,7 @@ ORDER BY c.created_at DESC
           'created_at': paymentTime,
           'voucher_id': voucherId,
           'source': 'lump_sum',
-        }, executor: txn);
+        }, executor: txn, triggerSync: false);
 
         remaining -= payAmount;
       }
@@ -853,7 +856,9 @@ ORDER BY c.created_at DESC
       if (remaining > 0) {
         // Fetch party's business ID for the advance transaction
         final partyRes = await txn.query('parties', columns: ['business_id'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
-        final partyBusinessId = partyRes.first['business_id'] as int;
+        final int partyBusinessId = partyRes.isNotEmpty
+            ? ((partyRes.first['business_id'] as num?)?.toInt() ?? 1)
+            : 1;
 
         final advanceTxnId = await DatabaseHelper.instance
             .insertSync('transactions', {
@@ -863,7 +868,8 @@ ORDER BY c.created_at DESC
               'total': remaining,
               'bill_no': null,
               'created_at': paymentTime,
-            }, executor: txn);
+              'transaction_date': paymentTime,
+            }, executor: txn, triggerSync: false);
 
         final paymentDetailId = await DatabaseHelper.instance
             .insertSync('payment_details', {
@@ -877,7 +883,7 @@ ORDER BY c.created_at DESC
               'created_at': now,
               'voucher_id': voucherId,
               'source': 'lump_sum',
-            }, executor: txn);
+            }, executor: txn, triggerSync: false);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
           'business_id': partyBusinessId,
@@ -888,9 +894,11 @@ ORDER BY c.created_at DESC
           'created_at': paymentTime,
           'voucher_id': voucherId,
           'source': 'lump_sum',
-        }, executor: txn);
+        }, executor: txn, triggerSync: false);
       }
     });
+
+    CloudSyncService().triggerAutoSync();
 
     await reconcileBalance(partyId);
   }

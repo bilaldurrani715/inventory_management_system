@@ -275,7 +275,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchParty.
   ///
   /// In en, this message translates to:
-  /// **'Search Party...'**
+  /// **'Search Party or Bill #...'**
   String get searchParty;
 
   /// No description provided for @recentSales.

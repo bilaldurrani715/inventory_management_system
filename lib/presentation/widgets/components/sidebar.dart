@@ -8,11 +8,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:async';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
+import 'package:inventory_management_system/core/config/feature_flags.dart';
 
-const bool kAllowMultipleBusinesses = true;
-const bool kAllowDirectSale = false;
-const bool kAllowReserveStock = false;
-const bool kAllowUnitConversion = false;
+export 'package:inventory_management_system/core/config/feature_flags.dart';
+
 
 class Sidebar extends StatefulWidget {
   final String activeRoute;

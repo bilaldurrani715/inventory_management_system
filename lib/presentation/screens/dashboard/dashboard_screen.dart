@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -53,6 +54,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   bool loading = true;
+  Timer? _searchDebounce;
 
   int totalProducts = 0;
   double totalReceivable = 0;
@@ -96,6 +98,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     CloudSyncService().syncFinishedTrigger.removeListener(_loadDashboard);
     super.dispose();
   }
@@ -163,8 +166,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     todaysSales = await DashboardDao.todaysSales(businessId);
     todaysPurchases = await DashboardDao.todaysPurchases(businessId);
 
-    recentSales = await DashboardDao.recentSales(businessId);
-    recentPurchases = await DashboardDao.recentPurchases(businessId);
+    recentSales = await DashboardDao.recentSales(
+      businessId,
+      searchQuery: _searchQuery,
+    );
+    recentPurchases = await DashboardDao.recentPurchases(
+      businessId,
+      searchQuery: _searchQuery,
+    );
     dailySales = await DashboardDao.getDailySales(businessId, days: 7);
 
     final stats = await DashboardDao.getBusinessStats(
@@ -177,10 +186,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
     periodExpenses = (stats['expenses'] as num?)?.toDouble() ?? 0.0;
 
     double cogs = (stats['cogs'] as num?)?.toDouble() ?? 0.0;
-    grossProfit = periodSales - cogs;
+    double directSaleProfit = kAllowDirectSale
+        ? ((stats['direct_sale_profit'] as num?)?.toDouble() ?? 0.0)
+        : 0.0;
+    grossProfit = (periodSales - cogs) + directSaleProfit;
     netProfit = grossProfit - periodExpenses;
 
     if (mounted) setState(() => loading = false);
+  }
+
+  void _onSearchChanged(String query) {
+    setState(() => _searchQuery = query);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () async {
+      final businessId = await UserDao.getActiveBusinessId();
+      if (_selectedTab == 0) {
+        final sales = await DashboardDao.recentSales(
+          businessId,
+          searchQuery: query,
+        );
+        if (mounted) setState(() => recentSales = sales);
+      } else {
+        final purchases = await DashboardDao.recentPurchases(
+          businessId,
+          searchQuery: query,
+        );
+        if (mounted) setState(() => recentPurchases = purchases);
+      }
+    });
+  }
+
+  void _onTabChanged(int tab) async {
+    if (_selectedTab == tab) return;
+    setState(() => _selectedTab = tab);
+    final businessId = await UserDao.getActiveBusinessId();
+    if (tab == 0) {
+      final sales = await DashboardDao.recentSales(
+        businessId,
+        searchQuery: _searchQuery,
+      );
+      if (mounted) setState(() => recentSales = sales);
+    } else {
+      final purchases = await DashboardDao.recentPurchases(
+        businessId,
+        searchQuery: _searchQuery,
+      );
+      if (mounted) setState(() => recentPurchases = purchases);
+    }
   }
 
   @override
@@ -334,7 +386,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               child: _TabButton(
                                 title: loc?.sales ?? 'Sales',
                                 isSelected: _selectedTab == 0,
-                                onTap: () => setState(() => _selectedTab = 0),
+                                onTap: () => _onTabChanged(0),
                               ),
                             ),
                             const SizedBox(width: 16),
@@ -342,7 +394,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               child: _TabButton(
                                 title: loc?.purchases ?? 'Purchases',
                                 isSelected: _selectedTab == 1,
-                                onTap: () => setState(() => _selectedTab = 1),
+                                onTap: () => _onTabChanged(1),
                               ),
                             ),
                           ],
@@ -360,7 +412,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               vertical: 14,
                             ),
                           ),
-                          onChanged: (v) => setState(() => _searchQuery = v),
+                          onChanged: _onSearchChanged,
                         ),
                         const SizedBox(height: 24),
 
@@ -368,16 +420,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           title: _selectedTab == 0
                               ? (loc?.recentSales ?? 'Recent Sales')
                               : (loc?.recentPurchases ?? 'Recent Purchases'),
-                          rows:
-                              (_selectedTab == 0
-                                      ? recentSales
-                                      : recentPurchases)
-                                  .where(
-                                    (r) => _s(r['party_name'])
-                                        .toLowerCase()
-                                        .contains(_searchQuery.toLowerCase()),
-                                  )
-                                  .toList(),
+                          rows: _selectedTab == 0
+                              ? recentSales
+                              : recentPurchases,
                           onRefresh: _loadDashboard,
                           isSale: _selectedTab == 0,
                           userRole: _userRole,
@@ -722,8 +767,9 @@ class _StatsGridState extends State<_StatsGrid> {
     Color accentColor,
   ) {
     final textTheme = Theme.of(context).textTheme;
+    final formattedAmount = _currency.format(value.abs());
     final displayValue = _showProfit
-        ? 'Rs ${_currency.format(value.abs())}'
+        ? (value < 0 ? '-Rs $formattedAmount' : 'Rs $formattedAmount')
         : 'Rs ****';
     final icon = _showProfit ? Icons.visibility : Icons.visibility_off;
 

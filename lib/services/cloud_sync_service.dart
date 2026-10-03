@@ -500,31 +500,41 @@ class CloudSyncService {
       final id = party['id'] as int;
       final type = party['type'] as String;
 
-      final txs = await db.rawQuery('''
-        SELECT type, SUM(total) as sum_total 
-        FROM transactions 
-        WHERE party_id = ? AND is_deleted = 0 
-        GROUP BY type
+      final salesRes = await db.rawQuery('''
+        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+        FROM transactions
+        WHERE party_id = ? AND type = 'sale' AND is_deleted = 0
       ''', [id]);
+      final double sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+      final purRes = await db.rawQuery('''
+        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+        FROM transactions
+        WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0
+      ''', [id]);
+      final double purchases = (purRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+      final cashInRes = await db.rawQuery('''
+        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+        FROM cash_entries c
+        JOIN transactions t ON t.id = c.transaction_id
+        WHERE t.party_id = ? AND c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
+      ''', [id]);
+      final double cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
+
+      final cashOutRes = await db.rawQuery('''
+        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+        FROM cash_entries c
+        JOIN transactions t ON t.id = c.transaction_id
+        WHERE t.party_id = ? AND c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
+      ''', [id]);
+      final double cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
       double balance = 0.0;
-      for (var tx in txs) {
-        final txType = tx['type'] as String;
-        final sumTotal = (tx['sum_total'] as num).toDouble();
-        
-        if (type == 'customer') {
-          if (txType == 'sale' || txType == 'purchase_return') {
-            balance += sumTotal;
-          } else if (txType == 'purchase' || txType == 'sale_return') {
-            balance -= sumTotal;
-          }
-        } else {
-          if (txType == 'purchase' || txType == 'sale_return') {
-            balance += sumTotal;
-          } else if (txType == 'sale' || txType == 'purchase_return') {
-            balance -= sumTotal;
-          }
-        }
+      if (type == 'customer') {
+        balance = sales - purchases - cashIn + cashOut;
+      } else {
+        balance = purchases - sales - cashOut + cashIn;
       }
 
       await db.update('parties', {

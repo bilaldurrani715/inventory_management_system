@@ -136,6 +136,23 @@ class DashboardDao {
     ''', [businessId, ...dateArgs]);
     final cogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
 
+    // 12. Direct Sales (Flow)
+    String dsDateFilter = '';
+    if (startDate != null && endDate != null) {
+      dsDateFilter = ' AND created_at >= ? AND created_at <= ?';
+    }
+    final directSalesRes = await db.rawQuery('''
+      SELECT
+        ROUND(IFNULL(SUM(profit), 0), 4) as total_profit,
+        ROUND(IFNULL(SUM(total_sale), 0), 4) as total_sale,
+        ROUND(IFNULL(SUM(total_buy), 0), 4) as total_buy
+      FROM direct_sales
+      WHERE is_deleted = 0 AND business_id = ?$dsDateFilter
+    ''', [businessId, ...dateArgs]);
+    final directSaleProfit = (directSalesRes.first['total_profit'] as num?)?.toDouble() ?? 0.0;
+    final directSaleSales = (directSalesRes.first['total_sale'] as num?)?.toDouble() ?? 0.0;
+    final directSaleCost = (directSalesRes.first['total_buy'] as num?)?.toDouble() ?? 0.0;
+
     return {
       'products': products,
       'customers': customers,
@@ -148,6 +165,9 @@ class DashboardDao {
       'expenses': expenses,
       'cash_balance': cashBalance,
       'cogs': cogs,
+      'direct_sale_profit': directSaleProfit,
+      'direct_sale_sales': directSaleSales,
+      'direct_sale_cost': directSaleCost,
     };
   }
 
@@ -328,8 +348,45 @@ class DashboardDao {
   /// ===============================
   /// RECENT SALES
   /// ===============================
-  static Future<List<Map<String, dynamic>>> recentSales(int businessId) async {
+  static Future<List<Map<String, dynamic>>> recentSales(
+    int businessId, {
+    String? searchQuery,
+  }) async {
     final db = await DatabaseHelper.instance.database;
+    final cleanQuery = searchQuery?.trim() ?? '';
+    final isSearching = cleanQuery.isNotEmpty;
+
+    final String txSubQuery;
+    final List<dynamic> queryArgs;
+
+    if (isSearching) {
+      txSubQuery = '''
+        SELECT t.* FROM transactions t
+        LEFT JOIN parties pr ON pr.id = t.party_id
+        WHERE t.type = 'sale' AND t.is_deleted = 0 AND t.business_id = ?
+          AND (
+            pr.name LIKE ? 
+            OR pr.phone LIKE ? 
+            OR t.bill_no LIKE ?
+            OR t.salesman LIKE ?
+          )
+        ORDER BY t.id DESC
+      ''';
+      queryArgs = [
+        businessId,
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+      ];
+    } else {
+      txSubQuery = '''
+        SELECT * FROM transactions 
+        WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
+        ORDER BY id DESC LIMIT 50
+      ''';
+      queryArgs = [businessId];
+    }
 
     return db.rawQuery(
       '''
@@ -365,9 +422,7 @@ class DashboardDao {
       COALESCE(t.transaction_date, pd_dates.payment_date, t.created_at) AS display_date
 
     FROM (
-      SELECT * FROM transactions 
-      WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
-      ORDER BY id DESC LIMIT 50
+      $txSubQuery
     ) t
 
     LEFT JOIN parties pr
@@ -391,7 +446,7 @@ class DashboardDao {
 
     ORDER BY t.id DESC
   ''',
-      [businessId],
+      queryArgs,
     );
   }
 
@@ -399,9 +454,44 @@ class DashboardDao {
   /// RECENT PURCHASES
   /// ===============================
   static Future<List<Map<String, dynamic>>> recentPurchases(
-    int businessId,
-  ) async {
+    int businessId, {
+    String? searchQuery,
+  }) async {
     final db = await DatabaseHelper.instance.database;
+    final cleanQuery = searchQuery?.trim() ?? '';
+    final isSearching = cleanQuery.isNotEmpty;
+
+    final String txSubQuery;
+    final List<dynamic> queryArgs;
+
+    if (isSearching) {
+      txSubQuery = '''
+        SELECT t.* FROM transactions t
+        LEFT JOIN parties pr ON pr.id = t.party_id
+        WHERE t.type = 'purchase' AND t.is_deleted = 0 AND t.business_id = ?
+          AND (
+            pr.name LIKE ? 
+            OR pr.phone LIKE ? 
+            OR t.bill_no LIKE ?
+            OR t.salesman LIKE ?
+          )
+        ORDER BY t.id DESC
+      ''';
+      queryArgs = [
+        businessId,
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+        '%$cleanQuery%',
+      ];
+    } else {
+      txSubQuery = '''
+        SELECT * FROM transactions 
+        WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
+        ORDER BY id DESC LIMIT 50
+      ''';
+      queryArgs = [businessId];
+    }
 
     return db.rawQuery(
       '''
@@ -435,9 +525,7 @@ class DashboardDao {
       COALESCE(t.transaction_date, pd.payment_date, t.created_at) AS display_date
 
     FROM (
-      SELECT * FROM transactions 
-      WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
-      ORDER BY id DESC LIMIT 50
+      $txSubQuery
     ) t
 
     LEFT JOIN parties pr
@@ -462,7 +550,7 @@ class DashboardDao {
 
     ORDER BY t.id DESC
   ''',
-      [businessId],
+      queryArgs,
     );
   }
 

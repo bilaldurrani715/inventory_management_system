@@ -96,7 +96,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get purchases => 'Purchases';
 
   @override
-  String get searchParty => 'Search Party...';
+  String get searchParty => 'Search Party or Bill #...';
 
   @override
   String get recentSales => 'Recent Sales';

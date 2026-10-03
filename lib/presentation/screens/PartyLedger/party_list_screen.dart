@@ -607,7 +607,8 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   void _openSettlement(Map<String, dynamic> party, bool isCustomer) async {
     final loc = AppLocalizations.of(context);
-    final summary = await PartyDao.partySummaryByItems(party['id'] as int);
+    final partyId = (party['id'] as num).toInt();
+    final summary = await PartyDao.partySummaryByItems(partyId);
     final double pending = (summary['balance'] as num?)?.toDouble() ?? 0.0;
 
     final amountCtrl = TextEditingController();
@@ -621,13 +622,26 @@ class _PartyListScreenState extends State<PartyListScreen>
     List<Map<String, dynamic>> pendingBills = [];
     String? selectedBillNo;
     double selectedBillPending = 0;
+    bool isSaving = false;
 
-    pendingBills = await PartyDao.getPendingBills(party['id']);
+    pendingBills = await PartyDao.getPendingBills(partyId);
+
+    // Deduplicate pending bills by bill_no to prevent Dropdown duplicate value crashes
+    final seenBills = <String>{};
+    final uniquePendingBills = <Map<String, dynamic>>[];
+    for (final bill in pendingBills) {
+      final bNo = bill['bill_no']?.toString();
+      if (bNo != null && bNo.isNotEmpty && !seenBills.contains(bNo)) {
+        seenBills.add(bNo);
+        uniquePendingBills.add(bill);
+      }
+    }
 
     if (!mounted) return;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (_) => StatefulBuilder(
         builder: (context, setM) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -727,7 +741,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   ),
                 ),
 
-                if (pendingBills.isNotEmpty) ...[
+                if (uniquePendingBills.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
@@ -735,19 +749,19 @@ class _PartyListScreenState extends State<PartyListScreen>
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
+                      child: DropdownButton<String?>(
                         isExpanded: true,
                         hint: const Text('All Bills (Account Payment)'),
                         value: selectedBillNo,
                         items: [
-                          const DropdownMenuItem<String>(
+                          const DropdownMenuItem<String?>(
                             value: null,
                             child: Text('All Bills (Account Payment)'),
                           ),
-                          ...pendingBills.map((bill) {
-                            final bNo = bill['bill_no'] ?? 'N/A';
-                            final bPending = (bill['pending'] as num).toDouble();
-                            return DropdownMenuItem<String>(
+                          ...uniquePendingBills.map((bill) {
+                            final bNo = bill['bill_no']?.toString() ?? 'N/A';
+                            final bPending = (bill['pending'] as num?)?.toDouble() ?? 0.0;
+                            return DropdownMenuItem<String?>(
                               value: bNo,
                               child: Text(
                                 'Bill #$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})',
@@ -764,10 +778,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                             });
                             return;
                           }
-                          final bill = pendingBills.firstWhere(
+                          final bill = uniquePendingBills.firstWhere(
                             (b) => b['bill_no'] == v,
+                            orElse: () => <String, dynamic>{},
                           );
-                          final pVal = (bill['pending'] as num).toDouble();
+                          final pVal = (bill['pending'] as num?)?.toDouble() ?? 0.0;
                           setM(() {
                             selectedBillNo = v;
                             selectedBillPending = pVal;
@@ -800,7 +815,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                 AppTextField(
                   controller: amountCtrl,
                   label: loc?.amount ?? 'Amount',
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
 
                 const SizedBox(height: 12),
@@ -859,54 +874,69 @@ class _PartyListScreenState extends State<PartyListScreen>
 
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: isSaving ? null : () => Navigator.pop(context),
               child: Text(loc?.cancel ?? 'Cancel'),
             ),
 
             ElevatedButton(
-              onPressed: () async {
-                final amt = double.tryParse(amountCtrl.text) ?? 0;
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final amt = double.tryParse(amountCtrl.text) ?? 0;
 
-                if (amt <= 0) {
-                  _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
-                  return;
-                }
+                      if (amt <= 0) {
+                        _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
+                        return;
+                      }
 
-                /// BILL PAYMENT VALIDATION
-                if (selectedBillNo != null) {
-                  if (amt > selectedBillPending + 0.01) {
-                    _msg(
-                      '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
-                      '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
-                    );
-                    return;
-                  }
-                }
+                      /// BILL PAYMENT VALIDATION
+                      if (selectedBillNo != null) {
+                        if (amt > selectedBillPending + 0.01) {
+                          _msg(
+                            '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
+                            '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
+                          );
+                          return;
+                        }
+                      }
 
-                /// BANK VALIDATION
-                if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
-                  _msg(loc?.bankNameRequired ?? 'Bank name is required');
-                  return;
-                }
+                      /// BANK VALIDATION
+                      if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
+                        _msg(loc?.bankNameRequired ?? 'Bank name is required');
+                        return;
+                      }
 
-                await PartyDao.settleAmount(
-                  partyId: party['id'],
-                  amount: amt,
-                  isCustomer: isCustomer,
-                  paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
-                  paymentDate: date,
-                  bankName: bankCtrl.text.trim(),
-                  account: accCtrl.text.trim(),
-                  ref: refCtrl.text.trim(),
-                  billNo: selectedBillNo,
-                );
+                      setM(() => isSaving = true);
 
-                if (!context.mounted) return;
+                      try {
+                        await PartyDao.settleAmount(
+                          partyId: partyId,
+                          amount: amt,
+                          isCustomer: isCustomer,
+                          paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
+                          paymentDate: date,
+                          bankName: bankCtrl.text.trim(),
+                          account: accCtrl.text.trim(),
+                          ref: refCtrl.text.trim(),
+                          billNo: selectedBillNo,
+                        );
 
-                Navigator.pop(context);
-                _load();
-              },
-              child: Text(loc?.save ?? 'Save'),
+                        if (!context.mounted) return;
+
+                        Navigator.pop(context);
+                        _load();
+                      } catch (e) {
+                        setM(() => isSaving = false);
+                        _msg('Error saving payment: $e');
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(loc?.save ?? 'Save'),
             ),
           ],
         ),
@@ -915,6 +945,7 @@ class _PartyListScreenState extends State<PartyListScreen>
   }
 
   void _msg(String text) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 

@@ -96,7 +96,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get purchases => 'خریداریاں';
 
   @override
-  String get searchParty => 'پارٹی تلاش کریں...';
+  String get searchParty => 'پارٹی یا بل نمبر تلاش کریں...';
 
   @override
   String get recentSales => 'حالیہ فروخت';
