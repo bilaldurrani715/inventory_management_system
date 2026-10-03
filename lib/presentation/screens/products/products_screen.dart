@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
+import 'package:inventory_management_system/data/daos/product_materials_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
@@ -11,7 +12,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
-import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
+
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
@@ -195,12 +196,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
       customCtrls[fId] = TextEditingController(text: initVal);
     }
 
+    final existingMaterials = await ProductMaterialsDao.getMaterials(p['id']);
+    final List<Map<String, dynamic>> materialsList = existingMaterials.map((m) {
+      return {
+        'material_product_id': m['material_product_id'] as int?,
+        'ctrl': TextEditingController(
+          text: (m['quantity_per_unit'] as num).toDouble().toString(),
+        ),
+      };
+    }).toList();
+
     if (!mounted) return;
     await showDialog(
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setStateDialog) {
           final loc = AppLocalizations.of(context);
+          final availableMaterials = _allProducts
+              .where((item) => item['id'] != p['id'])
+              .toList();
+
           return AlertDialog(
             title: Text(loc?.editProduct ?? 'Edit Product'),
             content: SingleChildScrollView(
@@ -272,12 +287,143 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       title: const Text('Self-Manufactured (In-House)'),
-                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      subtitle: const Text('Enable to define raw materials & in-house production'),
                       value: isManufactured,
                       onChanged: (v) =>
                           setStateDialog(() => isManufactured = v ?? false),
                       controlAffinity: ListTileControlAffinity.leading,
                     ),
+                    if (isManufactured) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Row(
+                                  children: [
+                                    Icon(Icons.precision_manufacturing, size: 18, color: Color(0xFF15803D)),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Raw Materials / Recipe (BOM)',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () {
+                                    setStateDialog(() {
+                                      materialsList.add({
+                                        'material_product_id': null,
+                                        'ctrl': TextEditingController(text: '1'),
+                                      });
+                                    });
+                                  },
+                                  icon: const Icon(Icons.add, size: 16, color: Color(0xFF15803D)),
+                                  label: const Text('Add Material', style: TextStyle(fontSize: 12, color: Color(0xFF15803D))),
+                                ),
+                              ],
+                            ),
+                            if (materialsList.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'No raw materials configured. Click "+ Add Material" to select consumed products.',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                ),
+                              ),
+                            ...materialsList.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final m = entry.value;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: DropdownButtonFormField<int>(
+                                        value: m['material_product_id'],
+                                        decoration: const InputDecoration(
+                                          labelText: 'Raw Material',
+                                          isDense: true,
+                                          border: OutlineInputBorder(),
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        items: availableMaterials.map((prod) {
+                                          return DropdownMenuItem<int>(
+                                            value: prod['id'] as int,
+                                            child: Text(
+                                              '${prod['name']} (${prod['unit']})',
+                                              style: const TextStyle(fontSize: 12.5),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        }).toList(),
+                                        onChanged: (v) {
+                                          setStateDialog(() {
+                                            m['material_product_id'] = v;
+                                          });
+                                        },
+                                        validator: (v) => v == null ? 'Select' : null,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: TextFormField(
+                                        controller: m['ctrl'] as TextEditingController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty / 1 ${unitCtrl.text.isNotEmpty ? unitCtrl.text : 'Unit'}',
+                                          isDense: true,
+                                          border: const OutlineInputBorder(),
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        keyboardType: TextInputType.number,
+                                        style: const TextStyle(fontSize: 12.5),
+                                        validator: (v) {
+                                          final val = double.tryParse(v ?? '');
+                                          if (val == null || val <= 0) return 'Invalid';
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () {
+                                        setStateDialog(() {
+                                          materialsList.removeAt(index);
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     CheckboxListTile(
                       title: const Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
@@ -417,6 +563,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     isManufactured: isManufactured,
                   );
 
+                  // Save materials / BOM recipe
+                  if (isManufactured) {
+                    await ProductMaterialsDao.saveMaterials(
+                      businessId: businessId,
+                      parentProductId: p['id'],
+                      materials: materialsList.map((m) {
+                        return {
+                          'material_product_id': m['material_product_id'],
+                          'quantity_per_unit': double.tryParse((m['ctrl'] as TextEditingController).text.trim()) ?? 1.0,
+                        };
+                      }).toList(),
+                    );
+                  } else {
+                    await ProductMaterialsDao.saveMaterials(
+                      businessId: businessId,
+                      parentProductId: p['id'],
+                      materials: [],
+                    );
+                  }
+
                   final customValues = customCtrls.entries
                       .map((e) => {'field_id': e.key, 'value': e.value.text})
                       .toList();
@@ -449,6 +615,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     bool isManufactured = false;
     final subUnitCtrl = TextEditingController(text: 'Bottle');
     final convRateCtrl = TextEditingController(text: '12');
+    final List<Map<String, dynamic>> materialsList = [];
 
     final businessId = await UserDao.getActiveBusinessId();
     final fields = await ProductCustomFieldsDao.getFields(businessId);
@@ -553,7 +720,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       title: const Text('Self-Manufactured (In-House)'),
-                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      subtitle: const Text('Enable to define raw materials & in-house production'),
                       value: isManufactured,
                       onChanged: (v) =>
                           setStateDialog(() => isManufactured = v ?? false),
@@ -578,6 +745,135 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           }
                           return null;
                         },
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Row(
+                                  children: [
+                                    Icon(Icons.precision_manufacturing, size: 18, color: Color(0xFF15803D)),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Raw Materials / Recipe (BOM)',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () {
+                                    setStateDialog(() {
+                                      materialsList.add({
+                                        'material_product_id': null,
+                                        'ctrl': TextEditingController(text: '1'),
+                                      });
+                                    });
+                                  },
+                                  icon: const Icon(Icons.add, size: 16, color: Color(0xFF15803D)),
+                                  label: const Text('Add Material', style: TextStyle(fontSize: 12, color: Color(0xFF15803D))),
+                                ),
+                              ],
+                            ),
+                            if (materialsList.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'No raw materials configured. Click "+ Add Material" to select consumed products.',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                ),
+                              ),
+                            ...materialsList.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final m = entry.value;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: DropdownButtonFormField<int>(
+                                        value: m['material_product_id'],
+                                        decoration: const InputDecoration(
+                                          labelText: 'Raw Material',
+                                          isDense: true,
+                                          border: OutlineInputBorder(),
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        items: _allProducts.map((prod) {
+                                          return DropdownMenuItem<int>(
+                                            value: prod['id'] as int,
+                                            child: Text(
+                                              '${prod['name']} (${prod['unit']})',
+                                              style: const TextStyle(fontSize: 12.5),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        }).toList(),
+                                        onChanged: (v) {
+                                          setStateDialog(() {
+                                            m['material_product_id'] = v;
+                                          });
+                                        },
+                                        validator: (v) => v == null ? 'Select' : null,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: TextFormField(
+                                        controller: m['ctrl'] as TextEditingController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty / 1 $unit',
+                                          isDense: true,
+                                          border: const OutlineInputBorder(),
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        keyboardType: TextInputType.number,
+                                        style: const TextStyle(fontSize: 12.5),
+                                        validator: (v) {
+                                          final val = double.tryParse(v ?? '');
+                                          if (val == null || val <= 0) return 'Invalid';
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () {
+                                        setStateDialog(() {
+                                          materialsList.removeAt(index);
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -703,6 +999,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         : 0.0,
                     isManufactured: isManufactured,
                   );
+
+                  // Save raw materials / BOM recipe if self-manufactured
+                  if (isManufactured && materialsList.isNotEmpty) {
+                    await ProductMaterialsDao.saveMaterials(
+                      businessId: businessId,
+                      parentProductId: productId,
+                      materials: materialsList.map((m) {
+                        return {
+                          'material_product_id': m['material_product_id'],
+                          'quantity_per_unit': double.tryParse((m['ctrl'] as TextEditingController).text.trim()) ?? 1.0,
+                        };
+                      }).toList(),
+                    );
+                  }
 
                   final customValues = customCtrls.entries
                       .map((e) => {'field_id': e.key, 'value': e.value.text})
@@ -855,12 +1165,51 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final customValues = await ProductCustomFieldsDao.getProductValues(
       p['id'],
     );
+    final consumptionSummary = await ProductMaterialsDao.getConsumptionSummaryForProduct(
+      p['id'],
+    );
+    final usageSummary = await ProductMaterialsDao.getUsageSummaryForMaterial(
+      p['id'],
+    );
 
       if (!mounted) return;
       showDialog(
         context: context,
         builder: (context) {
           final loc = AppLocalizations.of(context);
+          final isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
+          final isSubUnit = p['is_sub_unit_enabled'] == 1;
+          final subUnit = p['sub_unit']?.toString();
+          final conv = (p['conversion_rate'] as num?)?.toDouble() ?? 1.0;
+          final base = p['unit']?.toString() ?? 'PCS';
+
+          final sold = (p['total_sold'] as num?)?.toDouble() ?? 0.0;
+          final consumedInMfr = (p['consumed_in_mfr'] as num?)?.toDouble() ?? 0.0;
+
+          final soldStr = StockFormatter.format(
+            sold,
+            base,
+            isSubUnitEnabled: isSubUnit,
+            subUnit: subUnit,
+            conversionRate: conv,
+          );
+
+          final consumedStr = StockFormatter.format(
+            consumedInMfr,
+            base,
+            isSubUnitEnabled: isSubUnit,
+            subUnit: subUnit,
+            conversionRate: conv,
+          );
+
+          final totalOutflowStr = StockFormatter.format(
+            sold + consumedInMfr,
+            base,
+            isSubUnitEnabled: isSubUnit,
+            subUnit: subUnit,
+            conversionRate: conv,
+          );
+
           return AlertDialog(
             title: Text(
               p['name'] ?? (loc?.productDetails ?? 'Product Details'),
@@ -892,14 +1241,181 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${loc?.currentStock ?? 'Current Stock'}: ${p['stock']}',
-                    style: const TextStyle(fontSize: 16),
+                    '${loc?.currentStock ?? 'Current Stock'}: ${p['stock']} $base',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
+                  const SizedBox(height: 8),
+                  if (isManufactured) ...[
+                    Text(
+                      'Total Mfg Sold: $soldStr',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2563EB),
+                      ),
+                    ),
+                  ] else ...[
+                    if (sold > 0)
+                      Text(
+                        'Total Direct Sold: $soldStr',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2563EB),
+                        ),
+                      ),
+                    if (consumedInMfr > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Total Used in Mfg: $consumedStr',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFD97706),
+                        ),
+                      ),
+                    ],
+                    if (sold > 0 && consumedInMfr > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Total Outflow (Sold + Mfg): $totalOutflowStr',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ],
                   const SizedBox(height: 8),
                   Text(
                     '${loc?.reservedQty ?? 'Reserved Qty'}: ${p['reserved_qty']}',
                     style: const TextStyle(fontSize: 16),
                   ),
+                  if (consumptionSummary.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(),
+                    ),
+                    const Row(
+                      children: [
+                        Icon(Icons.science_outlined, size: 18, color: Color(0xFF15803D)),
+                        SizedBox(width: 6),
+                        Text(
+                          'Raw Materials Required & Consumed:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ...consumptionSummary.map((m) {
+                      final matName = m['material_name'] ?? 'Material';
+                      final matUnit = m['material_unit'] ?? 'Unit';
+                      final qtyPerUnit = m['quantity_per_unit'];
+                      final totalConsumed = m['total_consumed'] ?? 0;
+                      final curStock = m['current_stock'] ?? 0;
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$matName ($matUnit)',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '• Recipe: $qtyPerUnit $matUnit per 1 $base',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                            ),
+                            Text(
+                              '• Total Raw Material Consumed: $totalConsumed $matUnit',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1D4ED8),
+                              ),
+                            ),
+                            Text(
+                              '• Available Material Stock: $curStock $matUnit',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                  if (usageSummary.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(),
+                    ),
+                    const Row(
+                      children: [
+                        Icon(Icons.precision_manufacturing_outlined, size: 18, color: Color(0xFFD97706)),
+                        SizedBox(width: 6),
+                        Text(
+                          'Used as Material in Self-Manufacturing:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: Color(0xFFD97706),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ...usageSummary.map((u) {
+                      final parentName = u['parent_product_name'] ?? 'Finished Product';
+                      final parentUnit = u['parent_product_unit'] ?? 'PCS';
+                      final qtyPerUnit = u['quantity_per_unit'];
+                      final parentSold = u['parent_total_sold'] ?? 0;
+                      final consumedQty = u['consumed_qty'] ?? 0;
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$parentName (Sold: $parentSold $parentUnit)',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '• Consumes $qtyPerUnit $base per 1 $parentUnit',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF78350F)),
+                            ),
+                            Text(
+                              '• Total Used by this Product: $consumedQty $base',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
                   if (customValues.isNotEmpty) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
@@ -1021,13 +1537,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     _Header(onAddProduct: _showAddProductDialog),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      child: _FilterBar(
-                        searchController: _searchCtrl,
-                        stockFilter: _stockFilter,
-                        onFilterChanged: (v) {
-                          _stockFilter = v;
-                          _applyFilters();
-                        },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _ProductSummaryCards(
+                            products: _allProducts,
+                            activeFilter: _stockFilter,
+                            onFilterSelected: (filter) {
+                              setState(() {
+                                _stockFilter = filter;
+                                _applyFilters();
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _FilterBar(
+                            searchController: _searchCtrl,
+                            stockFilter: _stockFilter,
+                            onFilterChanged: (v) {
+                              _stockFilter = v;
+                              _applyFilters();
+                            },
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(
@@ -1057,6 +1589,179 @@ class _ProductsScreenState extends State<ProductsScreen> {
         );
       },
     ),
+    );
+  }
+}
+
+/* ========================== SUMMARY CARDS ========================== */
+
+class _ProductSummaryCards extends StatelessWidget {
+  final List<Map<String, dynamic>> products;
+  final String activeFilter;
+  final ValueChanged<String> onFilterSelected;
+
+  const _ProductSummaryCards({
+    required this.products,
+    required this.activeFilter,
+    required this.onFilterSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final total = products.length;
+    final inStock = products.where((p) => (p['stock'] as num).toDouble() >= 20).length;
+    final lowStock = products.where((p) {
+      final s = (p['stock'] as num).toDouble();
+      return s > 0 && s < 20;
+    }).length;
+    final outOfStock = products.where((p) => (p['stock'] as num).toDouble() <= 0).length;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 750;
+
+        final cards = [
+          _StatCard(
+            title: 'TOTAL PRODUCTS',
+            value: '$total',
+            icon: Icons.inventory_2_rounded,
+            color: const Color(0xFF4F46E5),
+            isSelected: activeFilter == 'All',
+            onTap: () => onFilterSelected('All'),
+          ),
+          _StatCard(
+            title: 'IN STOCK',
+            value: '$inStock',
+            icon: Icons.check_circle_rounded,
+            color: const Color(0xFF10B981),
+            isSelected: activeFilter == 'In Stock',
+            onTap: () => onFilterSelected('In Stock'),
+          ),
+          _StatCard(
+            title: 'LOW STOCK',
+            value: '$lowStock',
+            icon: Icons.warning_amber_rounded,
+            color: const Color(0xFFF59E0B),
+            isSelected: activeFilter == 'Low Stock',
+            onTap: () => onFilterSelected('Low Stock'),
+          ),
+          _StatCard(
+            title: 'OUT OF STOCK',
+            value: '$outOfStock',
+            icon: Icons.remove_circle_outline_rounded,
+            color: const Color(0xFFEF4444),
+            isSelected: activeFilter == 'Out of Stock',
+            onTap: () => onFilterSelected('Out of Stock'),
+          ),
+        ];
+
+        if (isNarrow) {
+          return SizedBox(
+            height: 76,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: cards.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => SizedBox(width: 190, child: cards[i]),
+            ),
+          );
+        }
+
+        return Row(
+          children: cards
+              .map((c) => Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: c,
+                    ),
+                  ))
+              .toList(),
+        );
+      },
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _StatCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? color.withOpacity(0.06) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? color : const Color(0xFFE2E8F0),
+            width: isSelected ? 1.5 : 1.0,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: isSelected ? color.withOpacity(0.1) : Colors.black.withOpacity(0.02),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                      color: isSelected ? color : const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1217,8 +1922,6 @@ class _FilterBar extends StatelessWidget {
   }
 }
 
-/* ========================== PRODUCTS TABLE ========================== */
-
 /* ========================== PRODUCTS LIST OR TABLE ========================== */
 
 class _ProductsListOrTable extends StatelessWidget {
@@ -1245,9 +1948,24 @@ class _ProductsListOrTable extends StatelessWidget {
     final loc = AppLocalizations.of(context);
     if (products.isEmpty) {
       return Center(
-        child: Text(
-          loc?.noProducts ?? 'No products found',
-          style: Theme.of(context).textTheme.bodyMedium,
+        child: Padding(
+          padding: const EdgeInsets.all(32.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.inventory_2_outlined, size: 54, color: Colors.grey.shade400),
+              const SizedBox(height: 12),
+              Text(
+                loc?.noProducts ?? 'No products found',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Try adjusting your search or filters',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1259,6 +1977,8 @@ class _ProductsListOrTable extends StatelessWidget {
         itemBuilder: (context, index) {
           final p = products[index];
           final stock = (p['stock'] as num).toDouble();
+          final totalSold = (p['total_sold'] as num?)?.toDouble() ?? 0.0;
+          final String? materialsConsumedText = p['materials_consumed_text']?.toString();
           final price = (p['sale_price'] as num).toDouble();
           final isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
 
@@ -1276,130 +1996,266 @@ class _ProductsListOrTable extends StatelessWidget {
             conversionRate: convRate,
           );
 
-          final Color statusColor = stock <= 0
-              ? Theme.of(context).colorScheme.error
-              : stock < 20
-              ? AppColors.warning
-              : AppColors.success;
+          final formattedSoldStr = StockFormatter.format(
+            totalSold,
+            baseUnit,
+            isSubUnitEnabled: isSubUnitEnabled,
+            subUnit: subUnit,
+            conversionRate: convRate,
+          );
 
-          return AppCard(
+          final Color statusColor = stock <= 0
+              ? const Color(0xFFEF4444)
+              : stock < 20
+                  ? const Color(0xFFF59E0B)
+                  : const Color(0xFF10B981);
+
+          final String statusText = stock <= 0
+              ? (loc?.outOfStock ?? 'Out of Stock')
+              : stock < 20
+                  ? (loc?.lowStock ?? 'Low Stock')
+                  : (loc?.inStock ?? 'In Stock');
+
+          return Container(
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.02),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
             child: Row(
               children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: isManufactured
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isManufactured
+                              ? const Color(0xFFA7F3D0)
+                              : const Color(0xFFC7D2FE),
+                        ),
+                      ),
+                      child: Icon(
+                        isManufactured
+                            ? Icons.precision_manufacturing_outlined
+                            : Icons.inventory_2_outlined,
+                        size: 22,
+                        color: isManufactured
+                            ? const Color(0xFF059669)
+                            : const Color(0xFF4F46E5),
+                      ),
+                    ),
+                    Positioned(
+                      top: -4,
+                      left: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '#${index + 1}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
                         children: [
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 6,
-                            children: [
-                              Text(
-                                p['name'],
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              if (isManufactured)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.green.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: const Text(
-                                    'Self-Mfg',
-                                    style: TextStyle(
-                                      color: Colors.green,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
+                          Text(
+                            p['name'],
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: Color(0xFF0F172A),
+                            ),
                           ),
-                          if (showCustomDetails &&
-                              p['custom_details'] != null &&
-                              p['custom_details'].toString().isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                p['custom_details'],
-                                style: const TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 12,
+                          if (isManufactured)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: const Color(0xFF86EFAC)),
+                              ),
+                              child: const Text(
+                                'Self-Mfg',
+                                style: TextStyle(
+                                  color: Color(0xFF15803D),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        InvoiceTemplateConfig.showProductUnit
-                            ? '${loc?.unit ?? 'Unit'}: ${p['unit']}  •  ${loc?.salePrice ?? 'Price'}: Rs ${CurrencyFormatter.format(price)}'
-                            : '${loc?.salePrice ?? 'Price'}: Rs ${CurrencyFormatter.format(price)}',
-                        style: TextStyle(
-                          color: AppColors.textLight,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          _StatusBadge(
-                            text: stock <= 0
-                                ? (loc?.outOfStock ?? 'Out of Stock')
-                                : (stock < 20
-                                      ? (loc?.lowStock ?? 'Low Stock')
-                                      : (loc?.inStock ?? 'In Stock')),
-                            color: statusColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${loc?.stockUpper ?? 'Stock'}: $formattedStockStr',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                      if (showCustomDetails &&
+                          p['custom_details'] != null &&
+                          p['custom_details'].toString().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            p['custom_details'],
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 12,
                             ),
                           ),
+                        ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Text(
+                            'Price: Rs ${CurrencyFormatter.format(price)}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              p['unit']?.toString().toUpperCase() ?? 'PCS',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          _StatusBadge(text: statusText, color: statusColor),
+                          Text(
+                            'Stock: $formattedStockStr',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                          if (totalSold > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: const Color(0xFFBFDBFE)),
+                              ),
+                              child: Text(
+                                'Sold: $formattedSoldStr',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1D4ED8),
+                                ),
+                              ),
+                            ),
+                          if (isManufactured && totalSold > 0 && materialsConsumedText != null && materialsConsumedText.trim().isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: const Color(0xFFFDE68A)),
+                              ),
+                              child: Text(
+                                'Used: $materialsConsumedText',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ],
                   ),
                 ),
-                Row(
+                Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (isManufactured)
-                      IconButton(
-                        icon: const Icon(
-                          Icons.add_box,
-                          color: Colors.green,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isManufactured)
+                          _ActionIconButton(
+                            icon: Icons.add_box_rounded,
+                            color: const Color(0xFF059669),
+                            backgroundColor: const Color(0xFFECFDF5),
+                            tooltip: 'Add Production',
+                            onPressed: () => onAddStock(p),
+                          ),
+                        const SizedBox(width: 4),
+                        _ActionIconButton(
+                          icon: Icons.info_outline_rounded,
+                          color: const Color(0xFF4F46E5),
+                          backgroundColor: const Color(0xFFEEF2FF),
+                          tooltip: 'View Details',
+                          onPressed: () => onInfo(p),
                         ),
-                        tooltip: 'Add Production / Stock',
-                        onPressed: () => onAddStock(p),
-                      ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.info_outline,
-                        color: Colors.blueGrey,
-                      ),
-                      onPressed: () => onInfo(p),
+                      ],
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.edit, color: AppColors.primary),
-                      onPressed: () => onEdit(p),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.delete,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      onPressed: () => onDelete(p),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _ActionIconButton(
+                          icon: Icons.edit_outlined,
+                          color: const Color(0xFFD97706),
+                          backgroundColor: const Color(0xFFFFFBEB),
+                          tooltip: 'Edit',
+                          onPressed: () => onEdit(p),
+                        ),
+                        const SizedBox(width: 4),
+                        _ActionIconButton(
+                          icon: Icons.delete_outline_rounded,
+                          color: const Color(0xFFDC2626),
+                          backgroundColor: const Color(0xFFFEF2F2),
+                          tooltip: 'Delete',
+                          onPressed: () => onDelete(p),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1410,21 +2266,71 @@ class _ProductsListOrTable extends StatelessWidget {
       );
     }
 
-    return AppCard(
-      padding: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
       child: AppPaginatedTable<Map<String, dynamic>>(
         columns: [
-          DataColumn(label: Text(loc?.productUpper ?? 'PRODUCT')),
+          const DataColumn(
+            label: Text(
+              '#',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              loc?.productUpper ?? 'PRODUCT',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
           if (InvoiceTemplateConfig.showProductUnit)
-            DataColumn(label: Text(loc?.unitUpper ?? 'UNIT')),
-          DataColumn(label: Text(loc?.unitPriceUpper ?? 'UNIT PRICE')),
-          DataColumn(label: Text(loc?.stockUpper ?? 'STOCK')),
-          DataColumn(label: Text(loc?.statusUpper ?? 'STATUS')),
-          DataColumn(label: Text(loc?.actionUpper ?? 'ACTION')),
+            DataColumn(
+              label: Text(
+                loc?.unitUpper ?? 'UNIT',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              ),
+            ),
+          DataColumn(
+            label: Text(
+              loc?.unitPriceUpper ?? 'UNIT PRICE',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              loc?.stockUpper ?? 'STOCK',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              loc?.statusUpper ?? 'STATUS',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              loc?.actionUpper ?? 'ACTION',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+            ),
+          ),
         ],
         items: products,
-        buildRow: (p) {
+        buildIndexedRow: (index, p) {
           final stock = (p['stock'] as num).toDouble();
+          final totalSold = (p['total_sold'] as num?)?.toDouble() ?? 0.0;
+          final String? materialsConsumedText = p['materials_consumed_text']?.toString();
           final price = (p['sale_price'] as num).toDouble();
           final isManufactured = (p['is_manufactured'] as num?)?.toInt() == 1;
 
@@ -1442,102 +2348,278 @@ class _ProductsListOrTable extends StatelessWidget {
             conversionRate: convRate,
           );
 
+          final formattedSoldStr = StockFormatter.format(
+            totalSold,
+            baseUnit,
+            isSubUnitEnabled: isSubUnitEnabled,
+            subUnit: subUnit,
+            conversionRate: convRate,
+          );
+
           final Color statusColor = stock <= 0
-              ? Theme.of(context).colorScheme.error
+              ? const Color(0xFFEF4444)
               : stock < 20
-              ? AppColors.warning
-              : AppColors.success;
+                  ? const Color(0xFFF59E0B)
+                  : const Color(0xFF10B981);
 
           final String statusText = stock <= 0
               ? (loc?.outOfStock ?? 'Out of Stock')
               : stock < 20
-              ? (loc?.lowStock ?? 'Low Stock')
-              : (loc?.inStock ?? 'In Stock');
+                  ? (loc?.lowStock ?? 'Low Stock')
+                  : (loc?.inStock ?? 'In Stock');
 
           return DataRow(
             cells: [
+              // SR NO
+              DataCell(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Text(
+                    '${index + 1}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Product Name & Badge
+              DataCell(
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isManufactured
+                              ? const Color(0xFFECFDF5)
+                              : const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isManufactured
+                                ? const Color(0xFFA7F3D0)
+                                : const Color(0xFFC7D2FE),
+                          ),
+                        ),
+                        child: Icon(
+                          isManufactured
+                              ? Icons.precision_manufacturing_outlined
+                              : Icons.inventory_2_outlined,
+                          size: 18,
+                          color: isManufactured
+                              ? const Color(0xFF059669)
+                              : const Color(0xFF4F46E5),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                p['name'],
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (isManufactured) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDCFCE7),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: const Color(0xFF86EFAC)),
+                                  ),
+                                  child: const Text(
+                                    'Self-Mfg',
+                                    style: TextStyle(
+                                      color: Color(0xFF15803D),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (showCustomDetails &&
+                              p['custom_details'] != null &&
+                              p['custom_details'].toString().isNotEmpty)
+                            Text(
+                              p['custom_details'],
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Unit
+              if (InvoiceTemplateConfig.showProductUnit)
+                DataCell(
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      p['unit']?.toString().toUpperCase() ?? 'PCS',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Unit Price
+              DataCell(
+                Text(
+                  'Rs ${CurrencyFormatter.format(price)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+
+              // Stock & Sold / Consumed
               DataCell(
                 Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          p['name'],
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        if (isManufactured) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.green.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'Self-Mfg',
-                              style: TextStyle(
-                                color: Colors.green,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusColor,
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          formattedStockStr,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: stock <= 0 ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+                          ),
+                        ),
                       ],
                     ),
-                    if (showCustomDetails &&
-                        p['custom_details'] != null &&
-                        p['custom_details'].toString().isNotEmpty)
-                      Text(
-                        p['custom_details'],
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
+                    if (totalSold > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, left: 16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: const Color(0xFFDBEAFE)),
+                          ),
+                          child: Text(
+                            'Sold: $formattedSoldStr',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (isManufactured && totalSold > 0 && materialsConsumedText != null && materialsConsumedText.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, left: 16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: Text(
+                            'Used: $materialsConsumedText',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFB45309),
+                            ),
+                          ),
                         ),
                       ),
                   ],
                 ),
               ),
-              if (InvoiceTemplateConfig.showProductUnit)
-                DataCell(Text(p['unit'])),
-              DataCell(Text('Rs ${CurrencyFormatter.format(price)}')),
-              DataCell(Text(formattedStockStr)),
+
+              // Status
               DataCell(_StatusBadge(text: statusText, color: statusColor)),
+
+              // Actions
               DataCell(
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (isManufactured)
-                      IconButton(
-                        icon: const Icon(
-                          Icons.add_box,
-                          size: 20,
-                          color: Colors.green,
-                        ),
+                    if (isManufactured) ...[
+                      _ActionIconButton(
+                        icon: Icons.add_box_rounded,
+                        color: const Color(0xFF059669),
+                        backgroundColor: const Color(0xFFECFDF5),
                         tooltip: 'Add Production / Stock',
                         onPressed: () => onAddStock(p),
                       ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.info_outline,
-                        size: 20,
-                        color: Colors.blueGrey,
-                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    _ActionIconButton(
+                      icon: Icons.info_outline_rounded,
+                      color: const Color(0xFF4F46E5),
+                      backgroundColor: const Color(0xFFEEF2FF),
+                      tooltip: 'View Details & Secret Cost',
                       onPressed: () => onInfo(p),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.edit, size: 20),
+                    const SizedBox(width: 6),
+                    _ActionIconButton(
+                      icon: Icons.edit_outlined,
+                      color: const Color(0xFFD97706),
+                      backgroundColor: const Color(0xFFFFFBEB),
+                      tooltip: 'Edit Product',
                       onPressed: () => onEdit(p),
                     ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.delete,
-                        size: 20,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                    const SizedBox(width: 6),
+                    _ActionIconButton(
+                      icon: Icons.delete_outline_rounded,
+                      color: const Color(0xFFDC2626),
+                      backgroundColor: const Color(0xFFFEF2F2),
+                      tooltip: 'Delete Product',
                       onPressed: () => onDelete(p),
                     ),
                   ],
@@ -1546,6 +2628,45 @@ class _ProductsListOrTable extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/* ========================== ACTION BUTTON ========================== */
+
+class _ActionIconButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color backgroundColor;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const _ActionIconButton({
+    required this.icon,
+    required this.color,
+    required this.backgroundColor,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: color.withOpacity(0.2)),
+          ),
+          child: Icon(icon, size: 16, color: color),
+        ),
       ),
     );
   }
@@ -1564,15 +2685,31 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withOpacity(0.12),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.3)),
       ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.bold,
+              fontSize: 11,
+            ),
+          ),
+        ],
       ),
     );
   }

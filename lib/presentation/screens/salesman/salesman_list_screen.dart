@@ -92,6 +92,12 @@ class _SalesmanListScreenState extends State<SalesmanListScreen> {
             padding: EdgeInsets.zero,
             child: AppPaginatedTable(
               columns: const [
+                DataColumn(
+                  label: Text(
+                    '#',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ),
                 DataColumn(label: Text('Salesman Name')),
                 DataColumn(label: Text('Total Customers')),
                 DataColumn(label: Text('Total Sale')),
@@ -100,7 +106,7 @@ class _SalesmanListScreenState extends State<SalesmanListScreen> {
                 DataColumn(label: Text('Action')),
               ],
               items: salesmen,
-              buildRow: (item) {
+              buildIndexedRow: (index, item) {
                 final String name = item['salesman'] ?? '-';
                 final int customers = item['total_customers'] as int? ?? 0;
                 final double totalSale = (item['total_sale'] as num?)?.toDouble() ?? 0.0;
@@ -109,6 +115,24 @@ class _SalesmanListScreenState extends State<SalesmanListScreen> {
 
                 return DataRow(
                   cells: [
+                    DataCell(
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ),
                     DataCell(Text(name, style: const TextStyle(fontWeight: FontWeight.w600))),
                     DataCell(Text(customers.toString())),
                     DataCell(Text(totalSale.toStringAsFixed(2))),

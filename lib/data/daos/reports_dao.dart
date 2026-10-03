@@ -98,63 +98,34 @@ class ReportDao {
     DateTime? from,
     DateTime? to,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final rows = await partyOutstandingTable(
+      businessId: businessId,
+      from: from,
+      to: to,
+    );
 
-    final whereTx = <String>['t.business_id = ?', 't.is_deleted = 0', 'ti.is_deleted = 0'];
-    final whereCash = <String>['t.business_id = ?', 't.is_deleted = 0', 'ce.is_deleted = 0'];
-    final args = <Object?>[businessId];
+    double receivable = 0;
+    double payable = 0;
 
-    if (from != null) {
-      whereTx.add('t.created_at >= ?');
-      whereCash.add('ce.created_at >= ?');
-      args.add(from.toIso8601String());
-    }
+    for (final r in rows) {
+      final double totalBusiness = (r['total_business'] as num?)?.toDouble() ?? 0;
+      final double totalCash = (r['total_cash'] as num?)?.toDouble() ?? 0;
+      final double pending = totalBusiness - totalCash;
 
-    if (to != null) {
-      final end = DateTime(to.year, to.month, to.day, 23, 59, 59);
-      whereTx.add('t.created_at <= ?');
-      whereCash.add('ce.created_at <= ?');
-      args.add(end.toIso8601String());
-    }
-
-    // 1) Total Sales & Purchases (item-based)
-    final business = await db.rawQuery('''
-      SELECT
-        t.type,
-        ROUND(SUM(ti.quantity * ti.price), 4) AS amount
-      FROM transactions t
-      JOIN transaction_items ti ON ti.transaction_id = t.id
-      ${whereTx.isNotEmpty ? 'WHERE ${whereTx.join(' AND ')}' : ''}
-      GROUP BY t.type
-    ''', args);
-
-    double totalSales = 0;
-    double totalPurchases = 0;
-
-    for (final r in business) {
-      if (r['type'] == 'sale') {
-        totalSales = (r['amount'] as num?)?.toDouble() ?? 0;
-      } else if (r['type'] == 'purchase') {
-        totalPurchases = (r['amount'] as num?)?.toDouble() ?? 0;
+      if (r['type'] == 'customer') {
+        if (pending > 0.001) {
+          receivable += pending;
+        }
+      } else if (r['type'] == 'supplier') {
+        if (pending > 0.001) {
+          payable += pending;
+        }
       }
     }
 
-    // 2) Total Cash In / Out (same period)
-    final cash = await db.rawQuery('''
-      SELECT
-        ROUND(IFNULL(SUM(CASE WHEN ce.type='in' THEN ce.amount END),0), 4) AS cash_in,
-        ROUND(IFNULL(SUM(CASE WHEN ce.type='out' THEN ce.amount END),0), 4) AS cash_out
-      FROM cash_entries ce
-      JOIN transactions t ON t.id = ce.transaction_id
-      ${whereCash.isNotEmpty ? 'WHERE ${whereCash.join(' AND ')}' : ''}
-    ''', args);
-
-    final cashIn = (cash.first['cash_in'] as num).toDouble();
-    final cashOut = (cash.first['cash_out'] as num).toDouble();
-
     return {
-      'receivable': totalSales - cashIn,
-      'payable': totalPurchases - cashOut,
+      'receivable': receivable,
+      'payable': payable,
     };
   }
 

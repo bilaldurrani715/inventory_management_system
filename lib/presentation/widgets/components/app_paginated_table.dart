@@ -4,7 +4,8 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 class AppPaginatedTable<T> extends StatefulWidget {
   final List<DataColumn> columns;
   final List<T> items;
-  final DataRow Function(T item) buildRow;
+  final DataRow Function(T item)? buildRow;
+  final DataRow Function(int index, T item)? buildIndexedRow;
   final int initialRowsPerPage;
   final List<DataRow>? footerRows;
   final WidgetStateProperty<Color?>? headingRowColor;
@@ -14,12 +15,16 @@ class AppPaginatedTable<T> extends StatefulWidget {
     super.key,
     required this.columns,
     required this.items,
-    required this.buildRow,
+    this.buildRow,
+    this.buildIndexedRow,
     this.initialRowsPerPage = 10,
     this.footerRows,
     this.headingRowColor,
     this.columnSpacing,
-  });
+  }) : assert(
+          buildRow != null || buildIndexedRow != null,
+          'Either buildRow or buildIndexedRow must be provided',
+        );
 
   @override
   State<AppPaginatedTable<T>> createState() => _AppPaginatedTableState<T>();
@@ -62,14 +67,36 @@ class _AppPaginatedTableState<T> extends State<AppPaginatedTable<T>> {
       builder: (context, constraints) {
         Widget tableContent = SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: widget.columnSpacing,
-            headingRowColor: widget.headingRowColor,
-            columns: widget.columns,
-            rows: [
-              ...paginatedItems.map(widget.buildRow),
-              if (widget.footerRows != null) ...widget.footerRows!,
-            ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: constraints.maxWidth,
+            ),
+            child: DataTable(
+              columnSpacing: widget.columnSpacing ?? 28,
+              horizontalMargin: 20,
+              headingRowColor: widget.headingRowColor ??
+                  WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+              headingTextStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                color: Color(0xFF475569),
+                letterSpacing: 0.5,
+              ),
+              dataRowMinHeight: 52,
+              dataRowMaxHeight: 66,
+              dividerThickness: 1,
+              columns: widget.columns,
+              rows: [
+                ...paginatedItems.asMap().entries.map((entry) {
+                  final globalIndex = startIndex + entry.key;
+                  if (widget.buildIndexedRow != null) {
+                    return widget.buildIndexedRow!(globalIndex, entry.value);
+                  }
+                  return widget.buildRow!(entry.value);
+                }),
+                if (widget.footerRows != null) ...widget.footerRows!,
+              ],
+            ),
           ),
         );
 

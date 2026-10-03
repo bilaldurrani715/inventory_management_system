@@ -9,7 +9,6 @@ import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:provider/provider.dart';
 import 'package:inventory_management_system/providers/locale_provider.dart';
-import '../../../core/theme/app_colors.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
@@ -287,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               await UserDao.saveActiveUserSecretPassword(newCtrl.text.trim());
               CloudSyncService().pushChanges();
-              if (!mounted) return;
+              if (!ctx.mounted) return;
               Navigator.pop(ctx);
               _msg('Personal secret code updated successfully!');
             },
@@ -400,10 +399,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 const SizedBox(height: 24),
                                 _securitySection(),
                                 const SizedBox(height: 24),
-                                if (_userRole != 'SALESMAN') ...[
-                                  _dataSection(),
-                                  const SizedBox(height: 24),
-                                ],
+                                _dataSection(),
+                                const SizedBox(height: 24),
                                 _logoutSection(),
                                 const SizedBox(height: 40),
                                 const _Footer(),
@@ -460,7 +457,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const Spacer(),
             DropdownButton<String>(
-              value: localeProvider.locale?.languageCode ?? 'en',
+              value: localeProvider.locale.languageCode,
               items: [
                 DropdownMenuItem(value: 'en', child: Text(AppLocalizations.of(context)?.english ?? 'English')),
                 DropdownMenuItem(value: 'ur', child: Text(AppLocalizations.of(context)?.unknownKey ?? 'اردو')),
@@ -1074,30 +1071,6 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _LabeledField extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-
-  const _LabeledField({required this.label, required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 class _Footer extends StatelessWidget {
   const _Footer();

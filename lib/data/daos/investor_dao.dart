@@ -12,6 +12,43 @@ class InvestorDao {
     );
   }
 
+  static Future<Map<String, dynamic>> getOverallSummary(int businessId) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final investorsRes = await db.rawQuery('''
+      SELECT 
+        COUNT(*) AS total_investors,
+        ROUND(IFNULL(SUM(balance), 0), 2) AS total_balance
+      FROM investors
+      WHERE business_id = ? AND is_deleted = 0
+    ''', [businessId]);
+
+    final txRes = await db.rawQuery('''
+      SELECT 
+        ROUND(IFNULL(SUM(CASE WHEN it.type = 'DEPOSIT' THEN it.amount ELSE 0 END), 0), 2) AS total_deposited,
+        ROUND(IFNULL(SUM(CASE WHEN it.type = 'WITHDRAWAL' THEN it.amount ELSE 0 END), 0), 2) AS total_withdrawn,
+        ROUND(IFNULL(SUM(CASE WHEN it.type = 'PROFIT' THEN it.amount ELSE 0 END), 0), 2) AS total_profit,
+        ROUND(IFNULL(SUM(CASE WHEN it.type = 'LOSS' THEN it.amount ELSE 0 END), 0), 2) AS total_loss,
+        ROUND(IFNULL(SUM(CASE WHEN it.type = 'PROFIT' THEN it.amount WHEN it.type = 'LOSS' THEN -it.amount ELSE 0 END), 0), 2) AS net_profit
+      FROM investor_transactions it
+      JOIN investors i ON i.id = it.investor_id
+      WHERE i.business_id = ? AND i.is_deleted = 0 AND it.is_deleted = 0
+    ''', [businessId]);
+
+    final inv = investorsRes.isNotEmpty ? investorsRes.first : {};
+    final tx = txRes.isNotEmpty ? txRes.first : {};
+
+    return {
+      'total_investors': (inv['total_investors'] as num?)?.toInt() ?? 0,
+      'total_balance': (inv['total_balance'] as num?)?.toDouble() ?? 0.0,
+      'total_deposited': (tx['total_deposited'] as num?)?.toDouble() ?? 0.0,
+      'total_withdrawn': (tx['total_withdrawn'] as num?)?.toDouble() ?? 0.0,
+      'total_profit': (tx['total_profit'] as num?)?.toDouble() ?? 0.0,
+      'total_loss': (tx['total_loss'] as num?)?.toDouble() ?? 0.0,
+      'net_profit': (tx['net_profit'] as num?)?.toDouble() ?? 0.0,
+    };
+  }
+
   static Future<int> insertInvestor({
     required int businessId,
     required String name,

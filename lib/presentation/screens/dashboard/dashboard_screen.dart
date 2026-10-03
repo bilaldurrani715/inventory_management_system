@@ -1088,8 +1088,9 @@ class _ExpandableTxList extends StatelessWidget {
         final head = items.first;
 
         final saleMode = head['sale_mode'] as String?;
-
         final isReserved = saleMode == 'RESERVED';
+        final isReturn = (head['is_return'] as num?)?.toInt() == 1 ||
+            (head['bill_no']?.toString().startsWith('RET-') ?? false);
 
         return AppCard(
           padding: EdgeInsets.zero,
@@ -1097,18 +1098,24 @@ class _ExpandableTxList extends StatelessWidget {
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               leading: CircleAvatar(
-                backgroundColor: isSale
-                    ? Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.1)
-                    : Theme.of(
-                        context,
-                      ).colorScheme.error.withValues(alpha: 0.1),
+                backgroundColor: isReturn
+                    ? Colors.deepOrange.withValues(alpha: 0.12)
+                    : (isSale
+                        ? Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.1)
+                        : Theme.of(
+                            context,
+                          ).colorScheme.error.withValues(alpha: 0.1)),
                 child: Icon(
-                  isSale ? Icons.shopping_bag : Icons.local_shipping,
-                  color: isSale
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.error,
+                  isReturn
+                      ? Icons.replay_rounded
+                      : (isSale ? Icons.shopping_bag : Icons.local_shipping),
+                  color: isReturn
+                      ? Colors.deepOrange
+                      : (isSale
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.error),
                 ),
               ),
               title: Row(
@@ -1127,12 +1134,31 @@ class _ExpandableTxList extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if (head['sale_mode'] == 'RESERVED')
+                  if (isReturn)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.deepOrange.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'RETURN',
+                        style: TextStyle(
+                          color: Colors.deepOrange,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    )
+                  else if (head['sale_mode'] == 'RESERVED')
                     _statusBadge(head['sale_mode'] as String?),
                 ],
               ),
               subtitle: Text(
-                '${isSale ? 'Bill No' : 'Batch No'}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['display_date'] ?? head['created_at'])}',
+                '${isReturn ? 'Return Voucher' : (isSale ? 'Bill No' : 'Batch No')}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['display_date'] ?? head['created_at'])}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.textLight,
                   fontWeight: FontWeight.w500,

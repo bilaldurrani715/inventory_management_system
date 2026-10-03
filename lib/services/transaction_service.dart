@@ -8,6 +8,7 @@ import 'package:inventory_management_system/services/account_service.dart';
 import 'package:inventory_management_system/services/journal_service.dart';
 import '../data/daos/stock_batch_dao.dart';
 import '../data/daos/investor_dao.dart';
+import '../data/daos/product_materials_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 class TransactionService {
@@ -125,7 +126,9 @@ class TransactionService {
     String? account,
     String? ref,
     String? salesman,
+    String? vehicleNo,
     bool isReturn = false,
+    int? bankAccountId,
   }) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -167,6 +170,7 @@ class TransactionService {
           discountPercent: discountPercent,
           billNo: finalBillNo,
           salesman: salesman,
+          vehicleNo: vehicleNo,
           saleMode: saleMode,
           saleStatus: saleStatus,
           transactionDate: paymentDate,
@@ -252,6 +256,7 @@ class TransactionService {
               productId: item.productId,
               supplierId: partyId,
               containerNo: billNo,
+              vehicleNo: vehicleNo,
               quantityBaseUnit: item.baseQty,
               purchaseRate: item.price,
               sourceTransactionId: txId,
@@ -400,6 +405,13 @@ class TransactionService {
                   item.productId,
                 ],
               );
+
+              // 🏭 Deduct raw materials if this product is self-manufactured with a recipe/BOM
+              await ProductMaterialsDao.deductMaterialsOnSale(
+                db: txn,
+                parentProductId: item.productId,
+                saleBaseQty: item.baseQty,
+              );
             }
           }
         }
@@ -431,6 +443,48 @@ class TransactionService {
             amount: paidAmount,
             source: 'bill',
           );
+
+          // 🔥 Bank Account Balance & Bank Transactions Integration (ONLY for Bank payments)
+          final bool isBank = paymentType != PaymentType.cash;
+          if (isBank) {
+            int? resolvedBankAccountId = bankAccountId;
+            if (resolvedBankAccountId == null) {
+              final bRes = await txn.query(
+                'bank_accounts',
+                where: 'business_id = ? AND is_deleted = 0 AND (account_number = ? OR bank_name = ?)',
+                whereArgs: [businessId, account ?? '', bank ?? ''],
+                limit: 1,
+              );
+              if (bRes.isNotEmpty) {
+                resolvedBankAccountId = bRes.first['id'] as int;
+              }
+            }
+
+            if (resolvedBankAccountId != null) {
+              final String bankTxType = (flow == CashFlow.cashIn) 
+                  ? (isReturn ? 'WITHDRAWAL' : 'DEPOSIT') 
+                  : (isReturn ? 'DEPOSIT' : 'WITHDRAWAL');
+
+              final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', whereArgs: [partyId]);
+              final partyName = partyRes.isNotEmpty ? partyRes.first['name']?.toString() ?? '' : '';
+
+              await DatabaseHelper.instance.insertSync('bank_transactions', {
+                'business_id': businessId,
+                'account_id': resolvedBankAccountId,
+                'type': bankTxType,
+                'amount': paidAmount,
+                'transaction_date': paymentDate.toIso8601String(),
+                'description': '${txType == 'sale' ? 'Sale Bill' : 'Purchase Bill'} #$finalBillNo${partyName.isNotEmpty ? ' - $partyName' : ''}',
+                'created_at': DateTime.now().toIso8601String(),
+              }, executor: txn);
+
+              final double balChange = bankTxType == 'DEPOSIT' ? paidAmount : -paidAmount;
+              await txn.rawUpdate(
+                'UPDATE bank_accounts SET balance = ROUND(balance + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                [balChange, DateTime.now().toIso8601String(), resolvedBankAccountId],
+              );
+            }
+          }
         }
 
         double supplierChargesAdjustment = 0.0;
@@ -549,6 +603,8 @@ class TransactionService {
     String? bank,
     String? account,
     String? ref,
+    String? vehicleNo,
+    int? bankAccountId,
   }) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -663,6 +719,13 @@ class TransactionService {
                 'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
                 [qty, DateTime.now().toIso8601String(), productId],
               );
+
+              // 🏭 Restore raw materials for reversed sale
+              await ProductMaterialsDao.restoreMaterialsOnSaleReversal(
+                db: txn,
+                parentProductId: productId,
+                saleBaseQty: qty,
+              );
             }
           }
         } else {
@@ -744,6 +807,7 @@ class TransactionService {
             'discount_percent': discountPercent,
             'bill_no': newBillNo,
             'party_id': newPartyId,
+            'vehicle_no': vehicleNo,
             'transaction_date': paymentDate.toIso8601String(),
             'is_deleted': 0, // Ensure it's not marked as deleted
           },
@@ -984,6 +1048,7 @@ class TransactionService {
                     'remaining_qty': baseQty - soldQty,
                     'purchase_rate': price,
                     'container_no': newBillNo,
+                    'vehicle_no': vehicleNo,
                     'supplier_id': newPartyId,
                     'product_id': productId,
                     'received_at': paymentDate.toIso8601String(),
@@ -1011,6 +1076,7 @@ class TransactionService {
                   productId: productId,
                   supplierId: newPartyId,
                   containerNo: newBillNo,
+                  vehicleNo: vehicleNo,
                   quantityBaseUnit: baseQty,
                   purchaseRate: price,
                   sourceTransactionId: transactionId,
@@ -1050,6 +1116,7 @@ class TransactionService {
                     'remaining_qty': baseQty - soldQty,
                     'purchase_rate': price,
                     'container_no': newBillNo,
+                    'vehicle_no': vehicleNo,
                     'supplier_id': newPartyId,
                     'product_id': productId,
                     'received_at': paymentDate.toIso8601String(),
@@ -1077,6 +1144,7 @@ class TransactionService {
                   productId: productId,
                   supplierId: newPartyId,
                   containerNo: newBillNo,
+                  vehicleNo: vehicleNo,
                   quantityBaseUnit: baseQty,
                   purchaseRate: price,
                   sourceTransactionId: transactionId,
@@ -1159,6 +1227,45 @@ class TransactionService {
             amount: paidAmount,
             source: 'bill',
           );
+
+          // 🔥 Bank Account Balance & Bank Transactions Integration (ONLY for Bank payments)
+          final bool isBank = paymentTypeStr != 'cash';
+          if (isBank) {
+            int? resolvedBankAccountId = bankAccountId;
+            if (resolvedBankAccountId == null) {
+              final bRes = await txn.query(
+                'bank_accounts',
+                where: 'business_id = ? AND is_deleted = 0 AND (account_number = ? OR bank_name = ?)',
+                whereArgs: [businessId, account ?? '', bank ?? ''],
+                limit: 1,
+              );
+              if (bRes.isNotEmpty) {
+                resolvedBankAccountId = bRes.first['id'] as int;
+              }
+            }
+
+            if (resolvedBankAccountId != null) {
+              final String bankTxType = oldType == 'sale' ? 'DEPOSIT' : 'WITHDRAWAL';
+              final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', whereArgs: [newPartyId]);
+              final partyName = partyRes.isNotEmpty ? partyRes.first['name']?.toString() ?? '' : '';
+
+              await DatabaseHelper.instance.insertSync('bank_transactions', {
+                'business_id': businessId,
+                'account_id': resolvedBankAccountId,
+                'type': bankTxType,
+                'amount': paidAmount,
+                'transaction_date': paymentDate.toIso8601String(),
+                'description': '${oldType == 'sale' ? 'Sale Bill' : 'Purchase Bill'} #$newBillNo${partyName.isNotEmpty ? ' - $partyName' : ''}',
+                'created_at': DateTime.now().toIso8601String(),
+              }, executor: txn);
+
+              final double balChange = bankTxType == 'DEPOSIT' ? paidAmount : -paidAmount;
+              await txn.rawUpdate(
+                'UPDATE bank_accounts SET balance = ROUND(balance + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                [balChange, DateTime.now().toIso8601String(), resolvedBankAccountId],
+              );
+            }
+          }
         }
 
         double supplierChargesAdjustment = 0.0;
@@ -1305,6 +1412,7 @@ class TransactionService {
         final total = (tx.first['total'] as num).toDouble();
         final saleMode = tx.first['sale_mode'] as String?;
         final saleStatus = tx.first['sale_status'] as String?;
+        final isReturn = (tx.first['is_return'] as num?)?.toInt() == 1;
 
         // 2️⃣ Get transaction items
         final items = await txn.query(
@@ -1314,13 +1422,40 @@ class TransactionService {
         );
 
         // 3️⃣ STOCK REVERSAL
+        // In createTransaction: stock is brought IN for (purchase && !isReturn) or (sale && isReturn).
+        final bool wasStockIn = (type == 'purchase' && !isReturn) || (type == 'sale' && isReturn);
+
         for (final item in items) {
           final productId = item['product_id'] as int;
           final baseQty =
               (item['base_quantity'] as num?)?.toDouble() ??
               (item['quantity'] as num).toDouble();
 
-          if (type == 'sale') {
+          if (wasStockIn) {
+            // PURCHASE or SALE RETURN DELETE → Stock came in during creation, so now it must be removed.
+            final soldCheck = await txn.rawQuery(
+              'SELECT SUM(received_qty - remaining_qty) AS sold FROM stock_batches WHERE source_transaction_id = ? AND product_id = ? AND is_deleted = 0',
+              [transactionId, productId],
+            );
+            final sold = (soldCheck.first['sold'] as num?)?.toDouble() ?? 0;
+
+            if (sold > 0) {
+              throw Exception('Cannot delete ${isReturn ? 'sale return' : 'purchase'}. Stock already sold/used.');
+            }
+
+            await DatabaseHelper.instance.deleteSync(
+              'stock_batches',
+              where: 'source_transaction_id = ? AND product_id = ?',
+              whereArgs: [transactionId, productId],
+              executor: txn,
+            );
+            // Reverse product stock cache
+            await txn.rawUpdate(
+              'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [baseQty, DateTime.now().toIso8601String(), productId],
+            );
+          } else {
+            // SALE or PURCHASE RETURN DELETE → Stock was deducted during creation, so now restore it.
             final batchId = item['batch_id'] as int?;
             double remainingToRestore = baseQty;
 
@@ -1349,7 +1484,7 @@ class TransactionService {
                 '''
               SELECT id, remaining_qty, received_qty
               FROM stock_batches
-              WHERE product_id = ? AND remaining_qty < received_qty
+              WHERE product_id = ? AND remaining_qty < received_qty AND is_deleted = 0
               ORDER BY received_at ASC LIMIT 1
             ''',
                 [productId],
@@ -1357,7 +1492,7 @@ class TransactionService {
 
               if (batch.isEmpty) break;
 
-              final batchId = batch.first['id'] as int;
+              final bId = batch.first['id'] as int;
               final remainingQty = (batch.first['remaining_qty'] as num)
                   .toDouble();
               final receivedQty = (batch.first['received_qty'] as num)
@@ -1370,7 +1505,7 @@ class TransactionService {
 
               await txn.rawUpdate(
                 'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                [restoreQty, DateTime.now().toIso8601String(), batchId],
+                [restoreQty, DateTime.now().toIso8601String(), bId],
               );
               await txn.rawUpdate(
                 'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
@@ -1379,28 +1514,12 @@ class TransactionService {
 
               remainingToRestore -= restoreQty;
             }
-          } else {
-            // PURCHASE DELETE → BLOCK IF SOLD
-            final soldCheck = await txn.rawQuery(
-              'SELECT SUM(received_qty - remaining_qty) AS sold FROM stock_batches WHERE source_transaction_id = ? AND product_id = ?',
-              [transactionId, productId],
-            );
-            final sold = (soldCheck.first['sold'] as num?)?.toDouble() ?? 0;
 
-            if (sold > 0) {
-              throw Exception('Cannot delete purchase. Stock already sold.');
-            }
-
-            await DatabaseHelper.instance.deleteSync(
-              'stock_batches',
-              where: 'source_transaction_id = ? AND product_id = ?',
-              whereArgs: [transactionId, productId],
-              executor: txn,
-            );
-            // Reverse product stock cache
-            await txn.rawUpdate(
-              'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-              [baseQty, DateTime.now().toIso8601String(), productId],
+            // 🏭 Restore raw materials for deleted sale
+            await ProductMaterialsDao.restoreMaterialsOnSaleReversal(
+              db: txn,
+              parentProductId: productId,
+              saleBaseQty: baseQty,
             );
           }
         }
@@ -1418,14 +1537,19 @@ class TransactionService {
           );
           final remaining = total - paid;
 
-          bool originalIncreased = (type == 'sale' || type == 'receive')
-              ? remaining > 0
-              : remaining < 0;
+          if (remaining.abs() > 0.0001) {
+            bool originalIncreased;
+            if (type == 'sale' || type == 'receive') {
+              originalIncreased = isReturn ? (remaining < 0) : (remaining > 0);
+            } else {
+              originalIncreased = isReturn ? (remaining > 0) : (remaining < 0);
+            }
 
-          await txn.rawUpdate(
-            'UPDATE parties SET balance = ROUND(balance ${originalIncreased ? '-' : '+'} ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-            [remaining.abs(), DateTime.now().toIso8601String(), partyId],
-          );
+            await txn.rawUpdate(
+              'UPDATE parties SET balance = ROUND(balance ${originalIncreased ? '-' : '+'} ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [remaining.abs(), DateTime.now().toIso8601String(), partyId],
+            );
+          }
         }
 
         // 5️⃣ Soft delete journal entries and lines

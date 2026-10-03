@@ -492,6 +492,12 @@ class _ExpenseListOrTable extends StatelessWidget {
         ),
         items: expenses,
         columns: [
+          const DataColumn(
+            label: Text(
+              '#',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          ),
           DataColumn(label: Text(AppLocalizations.of(context)?.dateCaps ?? 'DATE')),
           DataColumn(label: Text(AppLocalizations.of(context)?.titleCaps ?? 'TITLE')),
           DataColumn(label: Text(AppLocalizations.of(context)?.categoryCaps ?? 'CATEGORY')),
@@ -505,9 +511,27 @@ class _ExpenseListOrTable extends StatelessWidget {
           ),
           DataColumn(label: Text(AppLocalizations.of(context)?.actions ?? 'ACTIONS')),
         ],
-        buildRow: (e) {
+        buildIndexedRow: (index, e) {
           return DataRow(
             cells: [
+              DataCell(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Text(
+                    '${index + 1}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ),
               DataCell(Text(_formatDate(e.expenseDate))),
               DataCell(
                 ConstrainedBox(

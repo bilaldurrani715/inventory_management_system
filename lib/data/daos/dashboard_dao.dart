@@ -1,4 +1,5 @@
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/data/daos/party_dao.dart';
 
 class DashboardDao {
   /// ===============================
@@ -63,37 +64,11 @@ class DashboardDao {
     );
     final purchases = (purchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-    // 7. Receivable
-    final cashInRes = await db.rawQuery('''
-      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
-      FROM cash_entries c
-      JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
-    ''', [businessId]);
-    final cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    
-    final allSalesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?",
-      [businessId],
-    );
-    final allSales = (allSalesRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    final receivable = allSales - cashIn;
+    // 7. Receivable (Total pending balance from customers)
+    final receivable = await totalReceivable(businessId);
 
-    // 8. Payable
-    final cashOutRes = await db.rawQuery('''
-      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
-      FROM cash_entries c
-      JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
-    ''', [businessId]);
-    final cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    
-    final allPurchasesRes = await db.rawQuery(
-      "SELECT ROUND(IFNULL(SUM(total), 0), 4) as total FROM transactions WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?",
-      [businessId],
-    );
-    final allPurchases = (allPurchasesRes.first['total'] as num?)?.toDouble() ?? 0.0;
-    final payable = allPurchases - cashOut;
+    // 8. Payable (Total pending balance to suppliers)
+    final payable = await totalPayable(businessId);
 
     // 9. Expenses (Flow)
     final expensesRes = await db.rawQuery(
@@ -185,62 +160,38 @@ class DashboardDao {
 
   /// ===============================
   /// TOTAL RECEIVABLE (CUSTOMERS)
-  /// Sales - Cash Received
+  /// Sum of all positive pending customer balances
   /// ===============================
   static Future<double> totalReceivable(int businessId) async {
-    final db = await DatabaseHelper.instance.database;
-
-    final sales = await db.rawQuery(
-      '''
-      SELECT ROUND(IFNULL(SUM(total),0), 4) total
-      FROM transactions
-      WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
-    ''',
-      [businessId],
-    );
-
-    final received = await db.rawQuery(
-      '''
-      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
-      FROM cash_entries c
-      JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
-    ''',
-      [businessId],
-    );
-
-    return (sales.first['total'] as num).toDouble() -
-        (received.first['total'] as num).toDouble();
+    final customers = await PartyDao.getPartySummary(businessId: businessId, type: 'customer');
+    double total = 0.0;
+    for (final c in customers) {
+      final double totalAmt = (c['total_amount'] as num?)?.toDouble() ?? 0.0;
+      final double settledAmt = (c['settled_amount'] as num?)?.toDouble() ?? 0.0;
+      final double pending = totalAmt - settledAmt;
+      if (pending > 0.001) {
+        total += pending;
+      }
+    }
+    return total;
   }
 
   /// ===============================
   /// TOTAL PAYABLE (SUPPLIERS)
-  /// Purchases - Cash Paid
+  /// Sum of all positive pending supplier balances
   /// ===============================
   static Future<double> totalPayable(int businessId) async {
-    final db = await DatabaseHelper.instance.database;
-
-    final purchases = await db.rawQuery(
-      '''
-      SELECT ROUND(IFNULL(SUM(total),0), 4) total
-      FROM transactions
-      WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
-    ''',
-      [businessId],
-    );
-
-    final paid = await db.rawQuery(
-      '''
-      SELECT ROUND(IFNULL(SUM(c.amount),0), 4) total
-      FROM cash_entries c
-      JOIN transactions t ON t.id = c.transaction_id
-      WHERE c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0 AND t.business_id = ?
-    ''',
-      [businessId],
-    );
-
-    return (purchases.first['total'] as num).toDouble() -
-        (paid.first['total'] as num).toDouble();
+    final suppliers = await PartyDao.getPartySummary(businessId: businessId, type: 'supplier');
+    double total = 0.0;
+    for (final s in suppliers) {
+      final double totalAmt = (s['total_amount'] as num?)?.toDouble() ?? 0.0;
+      final double settledAmt = (s['settled_amount'] as num?)?.toDouble() ?? 0.0;
+      final double pending = totalAmt - settledAmt;
+      if (pending > 0.001) {
+        total += pending;
+      }
+    }
+    return total;
   }
 
   /// ===============================
@@ -400,6 +351,7 @@ class DashboardDao {
       t.sale_status           AS sale_status,
       t.discount              AS discount,
       t.discount_percent      AS discount_percent,
+      t.is_return             AS is_return,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 

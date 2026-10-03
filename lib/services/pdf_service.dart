@@ -1294,12 +1294,27 @@ class PdfService {
     }
 
     for (final inv in invoices) {
-      rows.add([
-        inv['created_at'].toString().split("T").first,
-        "Invoice #${inv['bill_no']}",
-        inv['total'].toString(),
-        "",
-      ]);
+      final isReturn = (inv['is_return'] as num?)?.toInt() == 1 ||
+          (inv['bill_no']?.toString().startsWith('RET-') ?? false);
+      final double totalVal = ((inv['total'] ?? inv['bill_total'] ?? 0.0) as num).toDouble();
+      final billNoStr = inv['bill_no']?.toString() ?? '-';
+      final dateStr = (inv['created_at'] ?? '').toString().split("T").first;
+
+      if (isReturn) {
+        rows.add([
+          dateStr,
+          "Return #$billNoStr",
+          "",
+          totalVal.toStringAsFixed(2),
+        ]);
+      } else {
+        rows.add([
+          dateStr,
+          "Invoice #$billNoStr",
+          totalVal.toStringAsFixed(2),
+          "",
+        ]);
+      }
     }
 
     for (final pay in payments) {

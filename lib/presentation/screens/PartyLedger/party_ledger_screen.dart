@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -747,11 +748,20 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     final partyId = (party!['id'] as num).toInt();
     final summary = await PartyDao.partySummaryByItems(partyId);
     final double pending = (summary['balance'] as num?)?.toDouble() ?? balance;
+    final businessId = await UserDao.getActiveBusinessId();
+    final bankAccounts = await BankAccountDao.getAllAccounts(businessId);
 
     final amountCtrl = TextEditingController();
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
     final refCtrl = TextEditingController();
+
+    int? selectedBankAccountId;
+    if (bankAccounts.isNotEmpty) {
+      selectedBankAccountId = bankAccounts.first['id'] as int;
+      bankCtrl.text = bankAccounts.first['bank_name']?.toString() ?? '';
+      accCtrl.text = bankAccounts.first['account_number']?.toString() ?? '';
+    }
 
     String paymentType = 'cash';
     DateTime date = DateTime.now();
@@ -992,19 +1002,74 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
 
                 /// BANK DETAILS
                 if (paymentType == 'bank') ...[
-                  TextField(
-                    controller: bankCtrl,
-                    decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
-                  ),
-                  TextField(
-                    controller: accCtrl,
-                    decoration: InputDecoration(
-                      labelText: loc?.accountNo ?? 'Account No',
+                  if (bankAccounts.isNotEmpty) ...[
+                    DropdownButtonFormField<int?>(
+                      value: selectedBankAccountId,
+                      decoration: InputDecoration(
+                        labelText: 'Select Bank Account',
+                        prefixIcon: const Icon(Icons.account_balance, size: 20),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      items: [
+                        ...bankAccounts.map((b) {
+                          final bName = b['bank_name'] ?? 'Bank';
+                          final title = b['account_title'] ?? '';
+                          final accNo = b['account_number'] ?? '';
+                          final bal = (b['balance'] as num?)?.toDouble() ?? 0.0;
+                          return DropdownMenuItem<int?>(
+                            value: b['id'] as int,
+                            child: Text(
+                              '$bName - $title ($accNo) [Rs ${CurrencyFormatter.format(bal)}]',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }),
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Custom / Manual Bank Entry'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        setM(() {
+                          selectedBankAccountId = val;
+                          if (val != null) {
+                            final b = bankAccounts.firstWhere((e) => e['id'] == val);
+                            bankCtrl.text = b['bank_name']?.toString() ?? '';
+                            accCtrl.text = b['account_number']?.toString() ?? '';
+                          } else {
+                            bankCtrl.clear();
+                            accCtrl.clear();
+                          }
+                        });
+                      },
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (bankAccounts.isEmpty || selectedBankAccountId == null) ...[
+                    TextField(
+                      controller: bankCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.bankName ?? 'Bank Name',
+                        hintText: 'e.g. Meezan Bank, HBL',
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: accCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.accountNo ?? 'Account No',
+                        hintText: 'e.g. 010203040506',
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   TextField(
                     controller: refCtrl,
-                    decoration: InputDecoration(labelText: loc?.reference ?? 'Reference'),
+                    decoration: InputDecoration(
+                      labelText: loc?.reference ?? 'Reference / Cheque No',
+                      hintText: 'e.g. Cheque # or Online Ref',
+                    ),
                   ),
                 ],
               ],
@@ -1066,6 +1131,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           account: accCtrl.text.trim(),
                           ref: refCtrl.text.trim(),
                           billNo: selectedBillNo,
+                          bankAccountId: paymentType == 'bank' ? selectedBankAccountId : null,
                         );
 
                         if (!context.mounted) return;
@@ -1768,6 +1834,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               final qty = (r['quantity'] as num).toDouble();
               final price = (r['price'] as num).toDouble();
               final total = qty * price;
+              final isReturn = (r['is_return'] as num?)?.toInt() == 1 ||
+                  (r['bill_no']?.toString().startsWith('RET-') ?? false);
               final isSale = r['type'] == 'sale';
 
               return AppCard(
@@ -1778,13 +1846,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12),
+                          color: isReturn
+                              ? Colors.deepOrange.withValues(alpha: 0.12)
+                              : (isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12)),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          isSale ? 'SALE' : 'PURCHASE',
+                          isReturn
+                              ? (isSale ? 'SALE RETURN' : 'PURCHASE RETURN')
+                              : (isSale ? 'SALE' : 'PURCHASE'),
                           style: TextStyle(
-                            color: isSale ? Colors.green : Colors.orange.shade800,
+                            color: isReturn
+                                ? Colors.deepOrange
+                                : (isSale ? Colors.green : Colors.orange.shade800),
                             fontWeight: FontWeight.bold,
                             fontSize: 10,
                           ),
@@ -1804,8 +1878,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        'Item: Rs ${CurrencyFormatter.format(total)}',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
+                        'Item: ${isReturn ? '- ' : ''}Rs ${CurrencyFormatter.format(total)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          color: isReturn ? Colors.deepOrange : null,
+                        ),
                       ),
                       if ((r['labour_charge'] ?? 0) > 0 ||
                           (r['transport_charge'] ?? 0) > 0)
@@ -1817,8 +1894,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           ),
                         ),
                       Text(
-                        'Bill Total: Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        'Bill Total: ${isReturn ? '- ' : ''}Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: isReturn ? Colors.deepOrange : null,
+                        ),
                       ),
                       Text(
                         'Bill: ${r['bill_no'] ?? '-'}',
@@ -1854,6 +1934,8 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
               final qty = (r['quantity'] as num).toDouble();
               final price = (r['price'] as num).toDouble();
               final total = qty * price;
+              final isReturn = (r['is_return'] as num?)?.toInt() == 1 ||
+                  (r['bill_no']?.toString().startsWith('RET-') ?? false);
               final isSale = r['type'] == 'sale';
 
               return DataRow(
@@ -1862,13 +1944,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12),
+                        color: isReturn
+                            ? Colors.deepOrange.withValues(alpha: 0.12)
+                            : (isSale ? Colors.green.withValues(alpha: 0.12) : Colors.orange.withValues(alpha: 0.12)),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        isSale ? 'SALE' : 'PURCHASE (CONTRA)',
+                        isReturn
+                            ? (isSale ? 'SALE RETURN' : 'PURCHASE RETURN')
+                            : (isSale ? 'SALE' : 'PURCHASE (CONTRA)'),
                         style: TextStyle(
-                          color: isSale ? Colors.green : Colors.orange.shade800,
+                          color: isReturn
+                              ? Colors.deepOrange
+                              : (isSale ? Colors.green : Colors.orange.shade800),
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
                         ),
@@ -1881,7 +1969,15 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ),
                   DataCell(Text(qty.toStringAsFixed(2))),
                   DataCell(Text('Rs ${CurrencyFormatter.format(price)}')),
-                  DataCell(Text('Rs ${CurrencyFormatter.format(total)}')),
+                  DataCell(
+                    Text(
+                      '${isReturn ? '- ' : ''}Rs ${CurrencyFormatter.format(total)}',
+                      style: TextStyle(
+                        color: isReturn ? Colors.deepOrange : null,
+                        fontWeight: isReturn ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  ),
                   DataCell(
                     Text('Rs ${CurrencyFormatter.format(r['labour_charge'] ?? 0)}'),
                   ),
@@ -1892,8 +1988,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   ),
                   DataCell(
                     Text(
-                      'Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      '${isReturn ? '- ' : ''}Rs ${CurrencyFormatter.format(r['bill_total'] ?? total)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isReturn ? Colors.deepOrange : null,
+                      ),
                     ),
                   ),
 

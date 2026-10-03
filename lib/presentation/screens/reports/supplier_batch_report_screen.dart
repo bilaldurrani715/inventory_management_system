@@ -780,6 +780,9 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                   final unitPrice = (item['unit_price'] as num?)?.toDouble() ?? 0.0;
                   final totalPrice = (item['total_price'] as num?)?.toDouble() ?? 0.0;
 
+                  final vehicleNo = item['vehicle_no']?.toString().trim() ?? '';
+                  final displayBatch = vehicleNo.isNotEmpty ? '$containerBatch\nVeh: $vehicleNo' : containerBatch;
+
                   return DataRow(
                     color: WidgetStateProperty.resolveWith<Color?>(
                       (Set<WidgetState> states) {
@@ -792,15 +795,15 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                       DataCell(Text(supplier, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
                       DataCell(
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFFEEF2FF),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            containerBatch,
+                            displayBatch,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF3730A3),
                             ),

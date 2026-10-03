@@ -16,6 +16,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/data/daos/product_custom_fields_dao.dart';
+import 'package:inventory_management_system/data/daos/product_materials_dao.dart';
 import 'package:inventory_management_system/data/daos/investor_dao.dart';
 import 'package:inventory_management_system/core/utils/stock_formatter.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
@@ -25,6 +26,7 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 
 import 'package:inventory_management_system/data/daos/salesman_dao.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
+import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
 
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/screens/transaction_return_screen.dart';
@@ -57,6 +59,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   DateTime paymentDate = DateTime.now();
 
   final billNoCtrl = TextEditingController();
+  final vehicleNoCtrl = TextEditingController();
   final bankCtrl = TextEditingController();
   final accountCtrl = TextEditingController();
   final refCtrl = TextEditingController();
@@ -71,6 +74,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   String? selectedSalesman;
   List<String> salesmenList = [];
+
+  List<Map<String, dynamic>> bankAccounts = [];
+  int? selectedBankAccountId;
 
   bool isReservedSale = false;
   bool isDiscountPercent = false;
@@ -90,6 +96,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   void dispose() {
     CloudSyncService().syncFinishedTrigger.removeListener(_loadBaseData);
     billNoCtrl.dispose();
+    vehicleNoCtrl.dispose();
     bankCtrl.dispose();
     accountCtrl.dispose();
     refCtrl.dispose();
@@ -143,7 +150,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       // Auto-assign logged-in user if they have the SALESMAN role
       final activeUser = await UserDao.getActiveUserRow();
       final userRole = activeUser?['role']?.toString();
-      final userName = activeUser?['name']?.toString()?.trim();
+      final userName = activeUser?['name']?.toString().trim();
 
       if (userRole == 'SALESMAN' && userName != null && userName.isNotEmpty) {
         if (!salesmenList.contains(userName)) {
@@ -158,8 +165,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
       selectedSalesman = null;
     }
 
+    final rawBankAccounts = await BankAccountDao.getAllAccounts(currentBusinessId);
+    bankAccounts = rawBankAccounts;
+    if (bankAccounts.isNotEmpty && (selectedBankAccountId == null || !bankAccounts.any((b) => b['id'] == selectedBankAccountId))) {
+      selectedBankAccountId = bankAccounts.first['id'] as int;
+      bankCtrl.text = bankAccounts.first['bank_name']?.toString() ?? '';
+      accountCtrl.text = bankAccounts.first['account_number']?.toString() ?? '';
+    }
+
     billNoCtrl.text = await TransactionDao.getNextSaleBillNo(currentBusinessId);
 
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -409,6 +425,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
     bool isManufactured = false;
     final subUnitCtrl = TextEditingController(text: 'Bottle');
     final convRateCtrl = TextEditingController(text: '12');
+    final List<Map<String, dynamic>> materialsList = [];
 
     final fields = await ProductCustomFieldsDao.getFields(currentBusinessId);
     final Map<int, TextEditingController> customCtrls = {};
@@ -512,7 +529,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       title: const Text('Self-Manufactured (In-House)'),
-                      subtitle: const Text('Enable to add production batches directly in Products screen'),
+                      subtitle: const Text('Enable to define raw materials & in-house production'),
                       value: isManufactured,
                       onChanged: (v) =>
                           setStateDialog(() => isManufactured = v ?? false),
@@ -537,6 +554,135 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           }
                           return null;
                         },
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Row(
+                                  children: [
+                                    Icon(Icons.precision_manufacturing, size: 18, color: Color(0xFF15803D)),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Raw Materials / Recipe (BOM)',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () {
+                                    setStateDialog(() {
+                                      materialsList.add({
+                                        'material_product_id': null,
+                                        'ctrl': TextEditingController(text: '1'),
+                                      });
+                                    });
+                                  },
+                                  icon: const Icon(Icons.add, size: 16, color: Color(0xFF15803D)),
+                                  label: const Text('Add Material', style: TextStyle(fontSize: 12, color: Color(0xFF15803D))),
+                                ),
+                              ],
+                            ),
+                            if (materialsList.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'No raw materials configured. Click "+ Add Material" to select consumed products.',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                ),
+                              ),
+                            ...materialsList.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final m = entry.value;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: DropdownButtonFormField<int>(
+                                        value: m['material_product_id'],
+                                        decoration: const InputDecoration(
+                                          labelText: 'Raw Material',
+                                          isDense: true,
+                                          border: OutlineInputBorder(),
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        items: products.map((prod) {
+                                          return DropdownMenuItem<int>(
+                                            value: prod['id'] as int,
+                                            child: Text(
+                                              '${prod['name']} (${prod['unit']})',
+                                              style: const TextStyle(fontSize: 12.5),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        }).toList(),
+                                        onChanged: (v) {
+                                          setStateDialog(() {
+                                            m['material_product_id'] = v;
+                                          });
+                                        },
+                                        validator: (v) => v == null ? 'Select' : null,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: TextFormField(
+                                        controller: m['ctrl'] as TextEditingController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty / 1 $unit',
+                                          isDense: true,
+                                          border: const OutlineInputBorder(),
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        ),
+                                        keyboardType: TextInputType.number,
+                                        style: const TextStyle(fontSize: 12.5),
+                                        validator: (v) {
+                                          final val = double.tryParse(v ?? '');
+                                          if (val == null || val <= 0) return 'Invalid';
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () {
+                                        setStateDialog(() {
+                                          materialsList.removeAt(index);
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -663,6 +809,20 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     isManufactured: isManufactured,
                   );
 
+                  // Save raw materials / BOM recipe if self-manufactured
+                  if (isManufactured && materialsList.isNotEmpty) {
+                    await ProductMaterialsDao.saveMaterials(
+                      businessId: currentBusinessId,
+                      parentProductId: productId,
+                      materials: materialsList.map((m) {
+                        return {
+                          'material_product_id': m['material_product_id'],
+                          'quantity_per_unit': double.tryParse((m['ctrl'] as TextEditingController).text.trim()) ?? 1.0,
+                        };
+                      }).toList(),
+                    );
+                  }
+
                   final customValues = customCtrls.entries
                       .map((e) => {'field_id': e.key, 'value': e.value.text})
                       .toList();
@@ -772,13 +932,32 @@ class _TransactionScreenState extends State<TransactionScreen> {
         type: txType,
       );
       if (duplicateExists) {
-        final nextSuggested = flow == CashFlow.cashIn
-            ? await TransactionDao.getNextSaleBillNo(currentBusinessId)
-            : await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
-        _msg('Bill #$enteredBillNo already exists! Auto-updated to next available Bill #$nextSuggested');
-        billNoCtrl.text = nextSuggested;
+        if (flow == CashFlow.cashOut) {
+          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
+          _msg('Batch #$enteredBillNo already exists! Batch number must be unique. Suggested: Batch #$nextSuggested');
+          billNoCtrl.text = nextSuggested;
+        } else {
+          final nextSuggested = await TransactionDao.getNextSaleBillNo(currentBusinessId);
+          _msg('Bill #$enteredBillNo already exists! Auto-updated to next available Bill #$nextSuggested');
+          billNoCtrl.text = nextSuggested;
+        }
         setState(() {});
         return;
+      }
+
+      // Check stock_batches uniqueness for purchases
+      if (flow == CashFlow.cashOut) {
+        final stockBatchDuplicate = await StockBatchDao.batchExists(
+          enteredBillNo,
+          businessId: currentBusinessId,
+        );
+        if (stockBatchDuplicate) {
+          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
+          _msg('Batch #$enteredBillNo already exists in stock! Batch number must be unique. Suggested: Batch #$nextSuggested');
+          billNoCtrl.text = nextSuggested;
+          setState(() {});
+          return;
+        }
       }
 
       if (items.isEmpty) {
@@ -882,9 +1061,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
         charges: charges,
         flow: flow,
         paymentType: payment,
+        bankAccountId: payment == PaymentType.credit ? selectedBankAccountId : null,
         partyId: selectedPartyId!,
         billNo: billNoCtrl.text.trim(),
         salesman: flow == CashFlow.cashIn ? selectedSalesman : null,
+        vehicleNo: flow == CashFlow.cashOut && vehicleNoCtrl.text.trim().isNotEmpty
+            ? vehicleNoCtrl.text.trim()
+            : null,
         items: inputs,
         paidAmount: paidAmount,
         paymentDate: paymentDate,
@@ -893,11 +1076,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
         discountPercent: isDiscountPercent
             ? (double.tryParse(discountCtrl.text) ?? 0.0)
             : 0.0,
-        bank: bankCtrl.text.trim().isEmpty ? null : bankCtrl.text.trim(),
-        account: accountCtrl.text.trim().isEmpty
-            ? null
-            : accountCtrl.text.trim(),
-        ref: refCtrl.text.trim().isEmpty ? null : refCtrl.text.trim(),
+        bank: payment == PaymentType.credit && bankCtrl.text.trim().isNotEmpty
+            ? bankCtrl.text.trim()
+            : null,
+        account: payment == PaymentType.credit && accountCtrl.text.trim().isNotEmpty
+            ? accountCtrl.text.trim()
+            : null,
+        ref: payment == PaymentType.credit && refCtrl.text.trim().isNotEmpty
+            ? refCtrl.text.trim()
+            : null,
       );
 
       if (!mounted) return;
@@ -1086,15 +1273,59 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         ),
 
                       const SizedBox(height: 16),
-                      // if (flow == CashFlow.cashIn)
-                      AppTextField(
-                        controller: billNoCtrl,
-                        label: flow == CashFlow.cashIn
-                            ? (AppLocalizations.of(context)?.billNumber ??
-                                  'Bill Number')
-                            : (AppLocalizations.of(context)?.batchNumber ??
-                                  'Batch Number'),
-                      ),
+                      if (flow == CashFlow.cashOut)
+                        LayoutBuilder(
+                          builder: (context, c) {
+                            if (c.maxWidth < 450) {
+                              return Column(
+                                children: [
+                                  AppTextField(
+                                    controller: billNoCtrl,
+                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  AppTextField(
+                                    controller: vehicleNoCtrl,
+                                    label: 'Vehicle No. (Optional)',
+                                    hintText: 'e.g. LEA-1234 / Truck 5',
+                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: AppTextField(
+                                    controller: billNoCtrl,
+                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: AppTextField(
+                                    controller: vehicleNoCtrl,
+                                    label: 'Vehicle No. (Optional)',
+                                    hintText: 'e.g. LEA-1234 / Truck 5',
+                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        )
+                      else
+                        AppTextField(
+                          controller: billNoCtrl,
+                          label: flow == CashFlow.cashIn
+                              ? (AppLocalizations.of(context)?.billNumber ??
+                                    'Bill Number')
+                              : (AppLocalizations.of(context)?.batchNumber ??
+                                    'Batch Number'),
+                          prefixIcon: const Icon(Icons.receipt_long, size: 20),
+                        ),
                       if (flow == CashFlow.cashIn &&
                           InvoiceTemplateConfig.showSalesmanInInvoice &&
                           salesmenList.isNotEmpty) ...[
@@ -1508,12 +1739,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
               label: 'Batch / Container',
               items: row.batches
                   .map(
-                    (b) => DropdownMenuItem<int>(
-                      value: b['id'],
-                      child: Text(
-                        '${b['container_no']} (Qty: ${b['remaining_qty']})',
-                      ),
-                    ),
+                    (b) {
+                      final veh = (b['vehicle_no'] != null && b['vehicle_no'].toString().trim().isNotEmpty)
+                          ? ' [Veh: ${b['vehicle_no']}]'
+                          : '';
+                      return DropdownMenuItem<int>(
+                        value: b['id'],
+                        child: Text(
+                          '${b['container_no']}$veh (Qty: ${b['remaining_qty']})',
+                        ),
+                      );
+                    },
                   )
                   .toList(),
               onChanged: (v) => setState(() => row.batchId = v),
@@ -1954,7 +2190,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
         ],
         const SizedBox(height: 10),
         AppTextField(
-          label: (AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount'),
+          label: flow == CashFlow.cashIn
+              ? 'Received Amount'
+              : (AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount'),
           keyboardType: TextInputType.number,
           onChanged: (v) =>
               setState(() => paidAmount = double.tryParse(v) ?? 0),
@@ -2022,14 +2260,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
       segments: const [
         ButtonSegment(
           value: PaymentType.cash,
-          label: Text('Cash'),
-          icon: Icon(Icons.payments),
+          label: Text('Cash (Hand)'),
+          icon: Icon(Icons.payments_outlined),
         ),
-
         ButtonSegment(
           value: PaymentType.credit,
-          label: Text('Bank'),
-          icon: Icon(Icons.account_balance),
+          label: Text('Bank Account'),
+          icon: Icon(Icons.account_balance_outlined),
         ),
       ],
       onSelectionChanged: (value) {
@@ -2038,17 +2275,96 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-  Widget _paymentDetailsSection() => Column(
-    children: [
-      if (payment == PaymentType.credit) ...[
-        AppTextField(controller: bankCtrl, label: 'Bank'),
-        SizedBox(height: 5),
-        AppTextField(controller: accountCtrl, label: 'Account'),
-        SizedBox(height: 5),
-        AppTextField(controller: refCtrl, label: 'Reference'),
-      ],
-    ],
-  );
+  Widget _paymentDetailsSection() {
+    if (payment != PaymentType.credit) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.account_balance_rounded, color: Color(0xFF4F46E5), size: 18),
+              SizedBox(width: 8),
+              Text(
+                'Select Bank Account',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (bankAccounts.isEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade200),
+              ),
+              child: const Text(
+                'No bank accounts registered. Please configure bank accounts in Bank screen.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 8),
+            AppTextField(controller: bankCtrl, label: 'Bank Name'),
+            const SizedBox(height: 8),
+            AppTextField(controller: accountCtrl, label: 'Account Number'),
+          ] else ...[
+            DropdownButtonFormField<int>(
+              value: selectedBankAccountId != null && bankAccounts.any((b) => b['id'] == selectedBankAccountId)
+                  ? selectedBankAccountId
+                  : bankAccounts.first['id'] as int,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Choose Bank',
+                prefixIcon: const Icon(Icons.account_balance, size: 20),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                fillColor: Colors.white,
+                filled: true,
+              ),
+              items: bankAccounts.map((b) {
+                final bName = b['bank_name'] ?? 'Bank';
+                final accTitle = b['account_title'] ?? '';
+                final accNo = b['account_number'] ?? '';
+                final bal = (b['balance'] as num?)?.toDouble() ?? 0.0;
+                return DropdownMenuItem<int>(
+                  value: b['id'] as int,
+                  child: Text(
+                    '$bName - $accTitle ($accNo) [Bal: Rs ${CurrencyFormatter.format(bal)}]',
+                    style: const TextStyle(fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() {
+                    selectedBankAccountId = v;
+                    final acc = bankAccounts.firstWhere((b) => b['id'] == v, orElse: () => {});
+                    bankCtrl.text = acc['bank_name']?.toString() ?? '';
+                    accountCtrl.text = acc['account_number']?.toString() ?? '';
+                  });
+                }
+              },
+            ),
+          ],
+          const SizedBox(height: 8),
+          AppTextField(controller: refCtrl, label: 'Cheque / Ref No. (Optional)'),
+        ],
+      ),
+    );
+  }
 }
 
 /* ========================= ITEM MODEL ========================= */

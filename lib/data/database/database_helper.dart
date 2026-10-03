@@ -59,6 +59,8 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
     await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
     await _addColumnIfMissing(db, 'stock_batches', 'investor_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'transactions', 'vehicle_no', 'TEXT');
+    await _addColumnIfMissing(db, 'stock_batches', 'vehicle_no', 'TEXT');
     await _addColumnIfMissing(db, 'bank_accounts', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'bank_transactions', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'accounts', 'created_at', 'TEXT');
@@ -90,6 +92,21 @@ class DatabaseHelper {
         amount REAL NOT NULL,
         transaction_date TEXT NOT NULL,
         note TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_materials (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER NOT NULL,
+        parent_product_id INTEGER NOT NULL,
+        material_product_id INTEGER NOT NULL,
+        quantity_per_unit REAL NOT NULL DEFAULT 1.0,
         created_at TEXT,
         updated_at TEXT,
         is_synced INTEGER DEFAULT 0,
@@ -312,6 +329,22 @@ class DatabaseHelper {
 
       await db.update('parties', {'balance': balance}, where: 'id = ?', whereArgs: [id]);
     }
+
+    // 🔥 Clean orphaned stock batches (batches created by deleted transactions, e.g. deleted returns or purchases)
+    await db.execute('''
+      UPDATE stock_batches 
+      SET is_deleted = 1, is_synced = 0, updated_at = '${DateTime.now().toUtc().toIso8601String()}'
+      WHERE source_transaction_id > 0 
+        AND is_deleted = 0
+        AND source_transaction_id NOT IN (SELECT id FROM transactions WHERE is_deleted = 0)
+    ''');
+
+    // 🔥 Sync cached product stock column with active stock batches
+    await db.execute('''
+      UPDATE products 
+      SET stock = (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) FROM stock_batches sb WHERE sb.product_id = products.id AND sb.is_deleted = 0)
+      WHERE is_deleted = 0
+    ''');
   }
 
   /* =========================================================
@@ -357,7 +390,11 @@ class DatabaseHelper {
     map['is_synced'] = 0;
     map['is_deleted'] ??= 0;
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    final result = await db.insert(table, map);
+    final result = await db.insert(
+      table,
+      map,
+      conflictAlgorithm: sqflite.ConflictAlgorithm.replace,
+    );
     if (triggerSync) {
       CloudSyncService().triggerAutoSync();
     }
@@ -384,7 +421,13 @@ class DatabaseHelper {
 
     map['is_synced'] = 0;
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    final result = await db.update(table, map, where: where, whereArgs: whereArgs);
+    final result = await db.update(
+      table,
+      map,
+      where: where,
+      whereArgs: whereArgs,
+      conflictAlgorithm: sqflite.ConflictAlgorithm.replace,
+    );
     if (triggerSync) {
       CloudSyncService().triggerAutoSync();
     }
@@ -592,6 +635,17 @@ class DatabaseHelper {
     ''');
 
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_materials (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER NOT NULL,
+        parent_product_id INTEGER NOT NULL,
+        material_product_id INTEGER NOT NULL,
+        quantity_per_unit REAL NOT NULL DEFAULT 1.0,
+        $_syncColumns
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE businesses (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
@@ -649,6 +703,7 @@ class DatabaseHelper {
         transaction_date TEXT,
         edit_locked INTEGER DEFAULT 0,
         salesman TEXT,
+        vehicle_no TEXT,
         is_return INTEGER DEFAULT 0,
         $_syncColumns
       )
@@ -769,6 +824,7 @@ class DatabaseHelper {
         supplier_id INTEGER,
         investor_id INTEGER,
         container_no TEXT,
+        vehicle_no TEXT,
         received_qty REAL NOT NULL,
         remaining_qty REAL NOT NULL,
         purchase_rate REAL NOT NULL,

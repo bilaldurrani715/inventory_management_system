@@ -124,17 +124,26 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       }
 
       if (entry['entry_type'] == 'transaction') {
+        final isReturn = (entry['is_return'] as num?)?.toInt() == 1 ||
+            (entry['bill_no']?.toString().startsWith('RET-') ?? false);
         final items = await TransactionDao.fetchInvoiceItemsFromBatch(
           entry['id'] as int,
         );
 
         entry['items'] = items;
         entry['previous_balance'] = runningBalance;
+        entry['is_return'] = isReturn ? 1 : 0;
 
         invoices.add(entry);
-        totalInvoiceAmount += amount;
 
-        runningBalance += amount;
+        if (isReturn) {
+          totalInvoiceAmount -= amount;
+          runningBalance -= amount;
+        } else {
+          totalInvoiceAmount += amount;
+          runningBalance += amount;
+        }
+
         entry['current_balance'] = runningBalance;
       } else {
         entry['previous_balance'] = runningBalance;
@@ -524,15 +533,44 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
       itemCount: _invoices.length,
       itemBuilder: (_, i) {
         final tx = _invoices[i];
+        final isReturn = (tx['is_return'] as num?)?.toInt() == 1 ||
+            (tx['bill_no']?.toString().startsWith('RET-') ?? false);
         return AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: ExpansionTile(
-            title: Text(
-              "Invoice #${tx['bill_no'] ?? '-'}",
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isReturn
+                        ? "Return #${tx['bill_no'] ?? '-'}"
+                        : "Invoice #${tx['bill_no'] ?? '-'}",
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (isReturn)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.deepOrange.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'RETURN',
+                      style: TextStyle(
+                        color: Colors.deepOrange,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             subtitle: Text(
-              "Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: Rs ${tx['total']}",
+              "Date: ${formatDateTime(tx['created_at'] as String)}\nTotal: ${isReturn ? '- ' : ''}Rs ${tx['total']}",
             ),
             children: [
               Padding(

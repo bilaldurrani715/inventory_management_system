@@ -12,6 +12,7 @@ class StockBatchDao {
     required int productId,
     int? supplierId,
     required String containerNo,
+    String? vehicleNo,
     required double quantityBaseUnit,
     required double purchaseRate,
     required int sourceTransactionId,
@@ -27,6 +28,7 @@ class StockBatchDao {
       'product_id': productId,
       'supplier_id': supplierId,
       'container_no': containerNo,
+      'vehicle_no': vehicleNo,
       'received_qty': quantityBaseUnit,
       'remaining_qty': quantityBaseUnit,
       'purchase_rate': purchaseRate,
@@ -94,14 +96,20 @@ class StockBatchDao {
 
   static Future<bool> batchExists(
     String containerNo, {
+    int? businessId,
     DatabaseExecutor? db,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
+    final where = businessId != null
+        ? 'container_no = ? AND (business_id = ? OR business_id IS NULL) AND is_deleted = 0'
+        : 'container_no = ? AND is_deleted = 0';
+    final args = businessId != null ? [containerNo, businessId] : [containerNo];
+
     final res = await executor.query(
       'stock_batches',
-      where: 'container_no = ?',
-      whereArgs: [containerNo],
+      where: where,
+      whereArgs: args,
       limit: 1,
     );
 
@@ -236,7 +244,6 @@ class StockBatchDao {
     );
   }
 
-  // StockBatchDao
   static Future<List<Map<String, dynamic>>> getSuppliersByProduct({
     required int productId,
     DatabaseExecutor? db,
@@ -245,7 +252,7 @@ class StockBatchDao {
 
     final suppliers = await executor.rawQuery(
       '''
-    SELECT DISTINCT p.id, p.name
+    SELECT DISTINCT p.id, p.name, p.type
     FROM stock_batches sb
     JOIN parties p ON p.id = sb.supplier_id
     WHERE sb.product_id = ? AND sb.remaining_qty > 0 AND sb.is_deleted = 0
@@ -253,7 +260,14 @@ class StockBatchDao {
       [productId],
     );
 
-    final list = List<Map<String, dynamic>>.from(suppliers);
+    final list = suppliers.map((s) {
+      final isCustomer = (s['type']?.toString().toLowerCase() == 'customer');
+      final name = isCustomer ? '${s['name']} (Return Stock)' : s['name'].toString();
+      return {
+        'id': s['id'] as int,
+        'name': name,
+      };
+    }).toList();
 
     // Check if there are in-house / self-manufactured batches (supplier_id IS NULL)
     final inHouse = await executor.rawQuery(
@@ -266,7 +280,7 @@ class StockBatchDao {
     );
     final inHouseCount = (inHouse.first['count'] as num?)?.toInt() ?? 0;
 
-    if (inHouseCount > 0 && list.isNotEmpty) {
+    if (inHouseCount > 0) {
       list.insert(0, {'id': -1, 'name': 'Self-Manufactured (In-House)'});
     }
 
@@ -305,6 +319,7 @@ class StockBatchDao {
       '''
       SELECT 
        sb.container_no,
+       sb.vehicle_no,
        sb.received_qty,
        sb.remaining_qty,
        sb.purchase_rate,

@@ -282,12 +282,17 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                       ),
                       items: batches
                           .map(
-                            (b) => DropdownMenuItem<int>(
-                              value: b['id'],
-                              child: Text(
-                                '${b['container_no']} (Avail: ${b['remaining_qty']})',
-                              ),
-                            ),
+                            (b) {
+                              final veh = (b['vehicle_no'] != null && b['vehicle_no'].toString().trim().isNotEmpty)
+                                  ? ' [Veh: ${b['vehicle_no']}]'
+                                  : '';
+                              return DropdownMenuItem<int>(
+                                value: b['id'],
+                                child: Text(
+                                  '${b['container_no']}$veh (Avail: ${b['remaining_qty']})',
+                                ),
+                              );
+                            },
                           )
                           .toList(),
                       onChanged: (v) =>

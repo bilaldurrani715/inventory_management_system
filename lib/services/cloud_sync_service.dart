@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -36,6 +37,7 @@ class CloudSyncService {
     'products',
     'product_custom_fields',
     'product_custom_values',
+    'product_materials',
     'accounts',
     'transactions', // 🚀 Transactions MUST be before stock_batches/items
     'stock_batches',
@@ -73,6 +75,11 @@ class CloudSyncService {
     'product_custom_values': {
       'product_id': 'products',
       'field_id': 'product_custom_fields',
+    },
+    'product_materials': {
+      'business_id': 'businesses',
+      'parent_product_id': 'products',
+      'material_product_id': 'products',
     },
     'accounts': {'business_id': 'businesses'},
     'stock_batches': {
@@ -435,7 +442,11 @@ class CloudSyncService {
             if (local.isEmpty) {
               data['is_synced'] = 1;
               data['is_deleted'] ??= 0;
-              await db.insert(table, data);
+              await db.insert(
+                table,
+                data,
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
             } else {
               final localUpdatedAtStr = local.first['updated_at'] as String?;
               final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
@@ -465,6 +476,7 @@ class CloudSyncService {
                   data,
                   where: 'uuid = ?',
                   whereArgs: [uuid],
+                  conflictAlgorithm: ConflictAlgorithm.replace,
                 );
               }
             }

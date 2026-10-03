@@ -495,6 +495,12 @@ class _DirectSalesDashboardScreenState
         columnSpacing: 32,
         items: rows,
         columns: const [
+          DataColumn(
+            label: Text(
+              '#',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          ),
           DataColumn(label: Text('Supplier')),
           DataColumn(label: Text('Customer')),
           DataColumn(label: Text('Product')),
@@ -505,9 +511,27 @@ class _DirectSalesDashboardScreenState
           DataColumn(label: Text('Date')),
           DataColumn(label: Text('Actions')),
         ],
-        buildRow: (r) {
+        buildIndexedRow: (index, r) {
           return DataRow(
             cells: [
+              DataCell(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Text(
+                    '${index + 1}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ),
               DataCell(Text(r['supplier'] ?? '')),
               DataCell(Text(r['customer'] ?? '')),
               DataCell(Text(r['product'] ?? '')),

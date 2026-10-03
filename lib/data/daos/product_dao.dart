@@ -122,7 +122,36 @@ class ProductDao {
         p.*,
         (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
          FROM stock_batches sb 
-         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
+         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock,
+        (SELECT ROUND(IFNULL(SUM(CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END), 0), 4)
+         FROM transaction_items ti
+         JOIN transactions t ON t.id = ti.transaction_id
+         WHERE ti.product_id = p.id 
+           AND ti.is_deleted = 0 
+           AND t.is_deleted = 0 
+           AND t.type = 'sale') AS total_sold,
+        (SELECT ROUND(IFNULL(SUM(
+            (CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END) * pm.quantity_per_unit
+         ), 0), 4)
+         FROM product_materials pm
+         JOIN transaction_items ti ON ti.product_id = pm.parent_product_id AND ti.is_deleted = 0
+         JOIN transactions t ON t.id = ti.transaction_id AND t.is_deleted = 0 AND t.type = 'sale'
+         WHERE pm.material_product_id = p.id
+           AND pm.is_deleted = 0) AS consumed_in_mfr,
+        (SELECT GROUP_CONCAT(
+            CAST(ROUND(
+              (SELECT IFNULL(SUM(CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END), 0)
+               FROM transaction_items ti
+               JOIN transactions t ON t.id = ti.transaction_id
+               WHERE ti.product_id = p.id AND ti.is_deleted = 0 AND t.is_deleted = 0 AND t.type = 'sale'
+              ) * pm.quantity_per_unit, 2
+            ) AS TEXT) || ' ' || IFNULL(m.unit, '') || ' ' || m.name,
+            ', '
+         )
+         FROM product_materials pm
+         JOIN products m ON m.id = pm.material_product_id
+         WHERE pm.parent_product_id = p.id AND pm.is_deleted = 0 AND m.is_deleted = 0
+        ) AS materials_consumed_text
       FROM products p
       WHERE p.business_id = ? 
         AND p.is_deleted = 0
@@ -146,7 +175,36 @@ class ProductDao {
         p.*,
         (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) 
          FROM stock_batches sb 
-         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock
+         WHERE sb.product_id = p.id AND sb.is_deleted = 0) AS stock,
+        (SELECT ROUND(IFNULL(SUM(CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END), 0), 4)
+         FROM transaction_items ti
+         JOIN transactions t ON t.id = ti.transaction_id
+         WHERE ti.product_id = p.id 
+           AND ti.is_deleted = 0 
+           AND t.is_deleted = 0 
+           AND t.type = 'sale') AS total_sold,
+        (SELECT ROUND(IFNULL(SUM(
+            (CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END) * pm.quantity_per_unit
+         ), 0), 4)
+         FROM product_materials pm
+         JOIN transaction_items ti ON ti.product_id = pm.parent_product_id AND ti.is_deleted = 0
+         JOIN transactions t ON t.id = ti.transaction_id AND t.is_deleted = 0 AND t.type = 'sale'
+         WHERE pm.material_product_id = p.id
+           AND pm.is_deleted = 0) AS consumed_in_mfr,
+        (SELECT GROUP_CONCAT(
+            CAST(ROUND(
+              (SELECT IFNULL(SUM(CASE WHEN t.is_return = 1 THEN -ti.base_quantity ELSE ti.base_quantity END), 0)
+               FROM transaction_items ti
+               JOIN transactions t ON t.id = ti.transaction_id
+               WHERE ti.product_id = p.id AND ti.is_deleted = 0 AND t.is_deleted = 0 AND t.type = 'sale'
+              ) * pm.quantity_per_unit, 2
+            ) AS TEXT) || ' ' || IFNULL(m.unit, '') || ' ' || m.name,
+            ', '
+         )
+         FROM product_materials pm
+         JOIN products m ON m.id = pm.material_product_id
+         WHERE pm.parent_product_id = p.id AND pm.is_deleted = 0 AND m.is_deleted = 0
+        ) AS materials_consumed_text
       FROM products p
       WHERE p.business_id = ?
         AND p.is_deleted = 0

@@ -11,6 +11,7 @@ class AppTextField extends StatelessWidget {
   final Widget? prefixIcon;
   final bool enabled;
   final String? helperText;
+  final String? hintText;
   final FormFieldValidator<String>? validator;
 
   const AppTextField({
@@ -25,6 +26,7 @@ class AppTextField extends StatelessWidget {
     this.enabled = true,
     this.prefixIcon,
     this.helperText,
+    this.hintText,
     this.validator,
   });
 
@@ -46,6 +48,7 @@ class AppTextField extends StatelessWidget {
         labelText: label,
         suffixIcon: suffixIcon,
         helperText: helperText,
+        hintText: hintText,
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -312,7 +313,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'uuid': user.id, // Map Supabase user ID here
           'updated_at': now,
           'is_synced': 1,
-        });
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         // 🛡️ Immediately register Super Admin in cloud users table
         try {
@@ -341,7 +342,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'uuid': bizUuid,
           'updated_at': now,
           'is_synced': 1,
-        });
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         // 🛡️ Immediately register Business in cloud businesses table
         try {

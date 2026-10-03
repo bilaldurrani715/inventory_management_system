@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/core/utils/contact_helper.dart';
+import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/investor_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
@@ -16,7 +17,18 @@ class InvestorsScreen extends StatefulWidget {
 
 class _InvestorsScreenState extends State<InvestorsScreen> {
   List<Map<String, dynamic>> _investors = [];
+  Map<String, dynamic> _summary = {
+    'total_investors': 0,
+    'total_balance': 0.0,
+    'total_deposited': 0.0,
+    'total_withdrawn': 0.0,
+    'total_profit': 0.0,
+    'total_loss': 0.0,
+    'net_profit': 0.0,
+  };
   bool _isLoading = true;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -28,18 +40,31 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
   @override
   void dispose() {
     CloudSyncService().syncFinishedTrigger.removeListener(_loadInvestors);
+    _searchCtrl.dispose();
     super.dispose();
   }
-
 
   Future<void> _loadInvestors() async {
     setState(() => _isLoading = true);
     final businessId = await UserDao.getActiveBusinessId();
     final data = await InvestorDao.getAll(businessId);
+    final summaryData = await InvestorDao.getOverallSummary(businessId);
+    if (!mounted) return;
     setState(() {
       _investors = data;
+      _summary = summaryData;
       _isLoading = false;
     });
+  }
+
+  List<Map<String, dynamic>> get _filteredInvestors {
+    if (_searchQuery.trim().isEmpty) return _investors;
+    final q = _searchQuery.toLowerCase();
+    return _investors.where((i) {
+      final name = (i['name'] ?? '').toString().toLowerCase();
+      final phone = (i['phone'] ?? '').toString().toLowerCase();
+      return name.contains(q) || phone.contains(q);
+    }).toList();
   }
 
   Future<void> _addInvestor() async {
@@ -50,7 +75,14 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add Investor'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.person_add_rounded, color: Color(0xFF1152D4)),
+            SizedBox(width: 10),
+            Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -58,7 +90,8 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               TextField(
                 controller: nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Name',
+                  labelText: 'Investor Name *',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.contacts),
                     tooltip: 'Import from Contacts',
@@ -74,13 +107,24 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: phoneCtrl,
-                decoration: const InputDecoration(labelText: 'Phone (Optional)'),
+                decoration: InputDecoration(
+                  labelText: 'Phone Number (Optional)',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+                ),
+                keyboardType: TextInputType.phone,
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: balanceCtrl,
-                decoration: const InputDecoration(labelText: 'Opening Balance (Optional)'),
+                decoration: InputDecoration(
+                  labelText: 'Opening Capital Balance (Optional)',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  prefixIcon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
+                ),
                 keyboardType: TextInputType.number,
               ),
             ],
@@ -92,6 +136,11 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
               final businessId = await UserDao.getActiveBusinessId();
@@ -104,7 +153,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               if (ctx.mounted) Navigator.pop(ctx);
               _loadInvestors();
             },
-            child: const Text('Save'),
+            child: const Text('Save Investor'),
           ),
         ],
       ),
@@ -116,27 +165,36 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= 900;
+        final width = constraints.maxWidth;
+        final isMobile = width < 700;
+
         return Scaffold(
-          appBar: showSidebar ? null : AppBar(
-            title: const Text('Investors'),
-            centerTitle: true,
-            backgroundColor: Colors.white,
-            foregroundColor: AppColors.primary,
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.assessment_outlined),
-                tooltip: 'Investor Reports',
-                onPressed: () {
-                  Navigator.pushNamed(context, AppRoutes.investorReport);
-                },
-              ),
-            ],
-          ),
+          backgroundColor: const Color(0xFFF8FAFC),
+          appBar: showSidebar
+              ? null
+              : AppBar(
+                  title: const Text('Investors', style: TextStyle(fontWeight: FontWeight.bold)),
+                  centerTitle: true,
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF0F172A),
+                  elevation: 0,
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4)),
+                      tooltip: 'Investor Reports',
+                      onPressed: () {
+                        Navigator.pushNamed(context, AppRoutes.investorReport);
+                      },
+                    ),
+                  ],
+                ),
           drawer: showSidebar ? null : const Sidebar(activeRoute: AppRoutes.investors),
-          floatingActionButton: FloatingActionButton(
-            backgroundColor: AppColors.primary,
+          floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: const Color(0xFF1152D4),
+            foregroundColor: Colors.white,
             onPressed: _addInvestor,
-            child: const Icon(Icons.add, color: Colors.white),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
           body: Row(
             children: [
@@ -144,77 +202,431 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
-                    : _investors.isEmpty
-                        ? const Center(child: Text('No Investors Found'))
-                        : ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _investors.length,
-                            itemBuilder: (context, i) {
-                              final investor = _investors[i];
-                              final bal = (investor['balance'] as num).toDouble();
-                              return Card(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                elevation: 3,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                child: ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                  title: Text(
-                                    investor['name'],
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                                  ),
-                                  subtitle: Text(investor['phone'] ?? 'No Phone'),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                    : RefreshIndicator(
+                        onRefresh: _loadInvestors,
+                        child: ListView(
+                          padding: EdgeInsets.all(isMobile ? 12 : 24),
+                          children: [
+                            // Desktop Header
+                            if (showSidebar) ...[
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          const Text('Balance', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                          Text(
-                                            'Rs. ${bal.toStringAsFixed(2)}',
-                                            style: TextStyle(
-                                              color: bal >= 0 ? Colors.green : Colors.red,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 16,
-                                            ),
-                                          ),
-                                        ],
+                                      const Text(
+                                        'Investors',
+                                        style: TextStyle(
+                                          fontSize: 26,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0F172A),
+                                          letterSpacing: -0.5,
+                                        ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      IconButton(
-                                        icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4)),
-                                        tooltip: 'View Report',
-                                        onPressed: () {
-                                          Navigator.pushNamed(
-                                            context,
-                                            AppRoutes.investorReport,
-                                            arguments: {'investorId': investor['id']},
-                                          );
-                                        },
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Track investor accounts, capital investments & profit distributions',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Colors.grey.shade600,
+                                        ),
                                       ),
                                     ],
                                   ),
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => InvestorLedgerScreen(
-                                          investorId: investor['id'],
-                                          investorName: investor['name'],
+                                  Row(
+                                    children: [
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFF1152D4),
+                                          side: const BorderSide(color: Color(0xFF1152D4)),
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                         ),
+                                        onPressed: () {
+                                          Navigator.pushNamed(context, AppRoutes.investorReport);
+                                        },
+                                        icon: const Icon(Icons.assessment_outlined, size: 18),
+                                        label: const Text('Investor Reports', style: TextStyle(fontWeight: FontWeight.w600)),
                                       ),
-                                    ).then((_) => _loadInvestors());
-                                  },
+                                      const SizedBox(width: 12),
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF1152D4),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          elevation: 1,
+                                        ),
+                                        onPressed: _addInvestor,
+                                        icon: const Icon(Icons.add_rounded, size: 20),
+                                        label: const Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+
+                            // TOP SUMMARY METRIC CARDS
+                            _buildSummaryCards(isMobile),
+
+                            const SizedBox(height: 20),
+
+                            // SEARCH & FILTER BAR
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey.shade200),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.02),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: TextField(
+                                controller: _searchCtrl,
+                                onChanged: (v) => setState(() => _searchQuery = v),
+                                decoration: InputDecoration(
+                                  icon: const Icon(Icons.search, color: Colors.grey),
+                                  hintText: 'Search investors by name or phone...',
+                                  hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                                  border: InputBorder.none,
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear, size: 18),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 16),
+
+                            // INVESTORS LIST
+                            if (_filteredInvestors.isEmpty)
+                              Container(
+                                padding: const EdgeInsets.all(40),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: Colors.grey.shade200),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Icon(Icons.people_outline_rounded, size: 48, color: Colors.grey.shade400),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      _searchQuery.isNotEmpty ? 'No investors matching "$_searchQuery"' : 'No Investors Registered',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade700),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Add your investment partners to manage profit shares & balances.',
+                                      style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF1152D4),
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      onPressed: _addInvestor,
+                                      icon: const Icon(Icons.add, size: 18),
+                                      label: const Text('Add First Investor'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              ..._filteredInvestors.map((investor) => _buildInvestorCard(context, investor)),
+
+                            const SizedBox(height: 80),
+                          ],
+                        ),
+                      ),
               ),
             ],
           ),
         );
-      }
+      },
+    );
+  }
+
+  Widget _buildSummaryCards(bool isMobile) {
+    final totalInvestors = (_summary['total_investors'] as num?)?.toInt() ?? _investors.length;
+    final totalAmount = (_summary['total_balance'] as num?)?.toDouble() ?? 0.0;
+    final totalProfit = (_summary['net_profit'] as num?)?.toDouble() ?? 0.0;
+
+    final cards = [
+      _metricCard(
+        label: 'Total Investors',
+        valueText: '$totalInvestors ${totalInvestors == 1 ? 'Investor' : 'Investors'}',
+        subtitle: 'Registered partners',
+        icon: Icons.groups_rounded,
+        accentColor: const Color(0xFF4F46E5),
+        bgColor: const Color(0xFFEEF2FF),
+      ),
+      _metricCard(
+        label: 'Total Investor Amount',
+        valueText: 'Rs ${CurrencyFormatter.format(totalAmount)}',
+        subtitle: 'Current capital balance',
+        icon: Icons.account_balance_wallet_rounded,
+        accentColor: const Color(0xFF059669),
+        bgColor: const Color(0xFFECFDF5),
+      ),
+      _metricCard(
+        label: 'Total Investor Profit',
+        valueText: 'Rs ${CurrencyFormatter.format(totalProfit)}',
+        subtitle: 'Cumulative profit distributed',
+        icon: Icons.trending_up_rounded,
+        accentColor: const Color(0xFF7C3AED),
+        bgColor: const Color(0xFFF5F3FF),
+      ),
+    ];
+
+    if (isMobile) {
+      return Column(
+        children: cards.map((c) => Padding(padding: const EdgeInsets.only(bottom: 10), child: c)).toList(),
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: cards[0]),
+        const SizedBox(width: 14),
+        Expanded(child: cards[1]),
+        const SizedBox(width: 14),
+        Expanded(child: cards[2]),
+      ],
+    );
+  }
+
+  Widget _metricCard({
+    required String label,
+    required String valueText,
+    required String subtitle,
+    required IconData icon,
+    required Color accentColor,
+    required Color bgColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: accentColor, size: 24),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  valueText,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: accentColor,
+                    letterSpacing: -0.3,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInvestorCard(BuildContext context, Map<String, dynamic> investor) {
+    final bal = (investor['balance'] as num?)?.toDouble() ?? 0.0;
+    final name = investor['name']?.toString() ?? 'Unknown';
+    final phone = investor['phone']?.toString().trim();
+    final hasPhone = phone != null && phone.isNotEmpty;
+
+    String initials = name.trim().isNotEmpty
+        ? name.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase()
+        : 'IN';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => InvestorLedgerScreen(
+                  investorId: investor['id'],
+                  investorName: investor['name'],
+                ),
+              ),
+            ).then((_) => _loadInvestors());
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                // Avatar
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: const Color(0xFFEEF2FF),
+                  child: Text(
+                    initials,
+                    style: const TextStyle(
+                      color: Color(0xFF4F46E5),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+
+                // Name & Phone
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(Icons.phone_outlined, size: 13, color: Colors.grey.shade500),
+                          const SizedBox(width: 4),
+                          Text(
+                            hasPhone ? phone : 'No phone provided',
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Balance Badge & Action Buttons
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text(
+                          'Balance',
+                          style: TextStyle(
+                            color: Colors.grey,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Rs. ${CurrencyFormatter.format(bal)}',
+                          style: TextStyle(
+                            color: bal >= 0 ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton(
+                      icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4), size: 22),
+                      tooltip: 'View Partner Statement / Report',
+                      onPressed: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRoutes.investorReport,
+                          arguments: {'investorId': investor['id']},
+                        );
+                      },
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.grey, size: 20),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

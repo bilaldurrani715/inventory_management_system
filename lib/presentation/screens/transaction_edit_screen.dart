@@ -46,6 +46,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   int? selectedPartyId;
 
   final billNoCtrl = TextEditingController();
+  final vehicleNoCtrl = TextEditingController();
 
   final paidCtrl = TextEditingController();
 
@@ -148,6 +149,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     selectedPartyId = tx['party_id'];
 
     billNoCtrl.text = tx['bill_no'] ?? '';
+    vehicleNoCtrl.text = tx['vehicle_no']?.toString() ?? '';
 
     initialPaidAmount = (tx['paid_amount'] as num?)?.toDouble() ?? 0.0;
     initialTotal = (tx['total'] as num?)?.toDouble() ?? 0.0;
@@ -536,6 +538,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             : 0.0,
         newBillNo: newBillNo,
         newPartyId: selectedPartyId!,
+        vehicleNo: txType == 'purchase' && vehicleNoCtrl.text.trim().isNotEmpty
+            ? vehicleNoCtrl.text.trim()
+            : null,
         charges: charges,
         paidAmount: paidAmount,
         paymentDate: paymentDate,
@@ -803,14 +808,57 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
                       const SizedBox(height: 16),
 
-                      /// BILL
-                      AppTextField(
-                        controller: billNoCtrl,
-                        label: txType == 'sale'
-                            ? (AppLocalizations.of(context)?.billNumber ??
-                                  'Bill Number')
-                            : 'Container Number',
-                      ),
+                      /// BILL / BATCH & VEHICLE
+                      if (txType == 'purchase')
+                        LayoutBuilder(
+                          builder: (context, c) {
+                            if (c.maxWidth < 450) {
+                              return Column(
+                                children: [
+                                  AppTextField(
+                                    controller: billNoCtrl,
+                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  AppTextField(
+                                    controller: vehicleNoCtrl,
+                                    label: 'Vehicle No. (Optional)',
+                                    hintText: 'e.g. LEA-1234 / Truck 5',
+                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: AppTextField(
+                                    controller: billNoCtrl,
+                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: AppTextField(
+                                    controller: vehicleNoCtrl,
+                                    label: 'Vehicle No. (Optional)',
+                                    hintText: 'e.g. LEA-1234 / Truck 5',
+                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        )
+                      else
+                        AppTextField(
+                          controller: billNoCtrl,
+                          label: (AppLocalizations.of(context)?.billNumber ??
+                              'Bill Number'),
+                          prefixIcon: const Icon(Icons.receipt_long, size: 20),
+                        ),
 
                       const SizedBox(height: 16),
 
@@ -1283,12 +1331,17 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                 label: 'Batch / Container',
                 items: row.batches
                     .map(
-                      (b) => DropdownMenuItem<int>(
-                        value: b['id'],
-                        child: Text(
-                          '${b['container_no']} (Qty: ${b['remaining_qty']})',
-                        ),
-                      ),
+                      (b) {
+                        final veh = (b['vehicle_no'] != null && b['vehicle_no'].toString().trim().isNotEmpty)
+                            ? ' [Veh: ${b['vehicle_no']}]'
+                            : '';
+                        return DropdownMenuItem<int>(
+                          value: b['id'],
+                          child: Text(
+                            '${b['container_no']}$veh (Qty: ${b['remaining_qty']})',
+                          ),
+                        );
+                      },
                     )
                     .toList(),
                 onChanged: (v) => setState(() => row.batchId = v),

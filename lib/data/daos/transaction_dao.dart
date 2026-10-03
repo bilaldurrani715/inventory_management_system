@@ -2,6 +2,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
+import 'package:inventory_management_system/data/daos/product_materials_dao.dart';
 
 class TransactionDao {
   /// ==============================
@@ -17,6 +18,7 @@ class TransactionDao {
     double discountPercent = 0.0,
     String? billNo,
     String? salesman,
+    String? vehicleNo,
     String saleMode = 'DIRECT',
     String saleStatus = 'COMPLETED',
     DateTime? transactionDate,
@@ -33,6 +35,7 @@ class TransactionDao {
       'discount_percent': discountPercent,
       'bill_no': billNo,
       'salesman': salesman,
+      'vehicle_no': vehicleNo,
       'sale_mode': saleMode,
       'sale_status': saleStatus,
       'transaction_date': transactionDate?.toIso8601String(),
@@ -57,6 +60,7 @@ class TransactionDao {
       ti.product_id,
       p.name as product_name,
       sb.container_no,
+      sb.vehicle_no,
       sb.purchase_rate,
       sb.supplier_id
     FROM transaction_items ti
@@ -467,9 +471,12 @@ WHERE t.party_id = ?
       ti.price,
       ti.unit_length,
       ti.weight_per_unit,
-      ti.batch_id
+      ti.batch_id,
+      sb.container_no,
+      sb.vehicle_no
     FROM transaction_items ti
     JOIN products p ON p.id = ti.product_id
+    LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
     WHERE ti.transaction_id = ? AND ti.is_deleted = 0
   ''',
       [txId],
@@ -699,6 +706,13 @@ WHERE t.party_id = ?
         );
       }
 
+      // 🏭 Deduct raw materials on reserved item release
+      await ProductMaterialsDao.deductMaterialsOnSale(
+        db: txn,
+        parentProductId: productId,
+        saleBaseQty: releaseBaseQty,
+      );
+
       // 3️⃣ HANDLE ITEM ROW (SPLITTING)
       if (releaseQty < remainingSaleQty) {
         // Partial Release: Split the row
@@ -812,6 +826,13 @@ WHERE t.party_id = ?
         [baseQty, baseQty, DateTime.now().toIso8601String(), productId],
       );
 
+      // 🏭 Restore raw materials on undo release
+      await ProductMaterialsDao.restoreMaterialsOnSaleReversal(
+        db: txn,
+        parentProductId: productId,
+        saleBaseQty: baseQty,
+      );
+
       // Remove batch_id from the item to mark it as unreleased
       await txn.rawUpdate(
         '''
@@ -920,14 +941,15 @@ WHERE t.party_id = ?
     String source = 'bill',
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
+    final bool isCash = paymentType == PaymentType.cash;
 
     final id = await DatabaseHelper.instance.insertSync('payment_details', {
       'business_id': businessId,
       'transaction_id': transactionId,
-      'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
-      'bank_name': bankName,
-      'account': account,
-      'transaction_ref': ref,
+      'payment_type': isCash ? 'cash' : 'bank',
+      'bank_name': isCash ? null : bankName,
+      'account': isCash ? null : account,
+      'transaction_ref': isCash ? null : ref,
       'payment_date': date.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
       'source': source,

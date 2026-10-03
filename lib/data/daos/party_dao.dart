@@ -722,6 +722,7 @@ ORDER BY c.created_at DESC
     String? account,
     String? ref,
     String? billNo,
+    int? bankAccountId,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -729,6 +730,8 @@ ORDER BY c.created_at DESC
     final paymentTime = (paymentDate ?? DateTime.now()).toIso8601String();
 
     await db.transaction((txn) async {
+      int? effectiveBusinessId;
+
       /// ---------------------------------------------------------
       /// BILL PAYMENT (specific invoice)
       /// ---------------------------------------------------------
@@ -747,6 +750,7 @@ ORDER BY c.created_at DESC
         final int invoiceId = (invoice.first['id'] as num).toInt();
         final int partyBusinessId =
             (invoice.first['business_id'] as num?)?.toInt() ?? 1;
+        effectiveBusinessId = partyBusinessId;
 
         final paymentDetailId = await DatabaseHelper.instance
             .insertSync('payment_details', {
@@ -770,131 +774,161 @@ ORDER BY c.created_at DESC
           'created_at': paymentTime,
           'source': 'bill',
         }, executor: txn, triggerSync: false);
+      } else {
+        /// ---------------------------------------------------------
+        /// LUMP SUM PAYMENT → FIFO BILL SETTLEMENT
+        /// ---------------------------------------------------------
 
-        return;
+        double remaining = amount;
+        final String voucherId = 'VOUCH-${DateTime.now().millisecondsSinceEpoch}-$partyId';
+
+        final invoices = await txn.rawQuery(
+          '''
+        SELECT 
+            t.id,
+            t.business_id,
+            t.total,
+            IFNULL(SUM(c.amount), 0) AS paid,
+            ROUND(
+              t.total 
+              - IFNULL((SELECT SUM(r.total) FROM transactions r WHERE r.bill_no = 'RET-' || t.bill_no AND r.is_return = 1 AND r.is_deleted = 0), 0)
+              - IFNULL(SUM(c.amount), 0),
+              4
+            ) AS pending
+        FROM transactions t
+        LEFT JOIN cash_entries c 
+            ON c.transaction_id = t.id AND c.is_deleted = 0
+        WHERE t.party_id = ?
+        AND t.is_deleted = 0
+        AND t.is_return = 0
+        AND t.type = ?
+        GROUP BY t.id
+        HAVING pending > 0.01
+        ORDER BY t.created_at ASC
+        ''',
+          [partyId, isCustomer ? 'sale' : 'purchase'],
+        );
+
+        for (final inv in invoices) {
+          if (remaining <= 0) break;
+
+          final int invoiceId = (inv['id'] as num).toInt();
+          final int partyBusinessId =
+              (inv['business_id'] as num?)?.toInt() ?? 1;
+          effectiveBusinessId ??= partyBusinessId;
+
+          final pending = (inv['pending'] as num).toDouble();
+
+          final payAmount = remaining >= pending ? pending : remaining;
+
+          /// payment detail
+          final paymentDetailId = await DatabaseHelper.instance
+              .insertSync('payment_details', {
+                'business_id': partyBusinessId,
+                'transaction_id': invoiceId,
+                'payment_type': paymentType,
+                'bank_name': paymentType == 'bank' ? bankName : null,
+                'account': paymentType == 'bank' ? account : null,
+                'transaction_ref': paymentType == 'bank' ? ref : null,
+                'payment_date': paymentTime,
+                'created_at': now,
+                'voucher_id': voucherId,
+                'source': 'lump_sum',
+              }, executor: txn, triggerSync: false);
+
+          /// cash entry
+          await DatabaseHelper.instance.insertSync('cash_entries', {
+            'business_id': partyBusinessId,
+            'transaction_id': invoiceId,
+            'payment_detail_id': paymentDetailId,
+            'type': isCustomer ? 'in' : 'out',
+            'amount': payAmount,
+            'created_at': paymentTime,
+            'voucher_id': voucherId,
+            'source': 'lump_sum',
+          }, executor: txn, triggerSync: false);
+
+          remaining -= payAmount;
+        }
+
+        /// ---------------------------------------------------------
+        /// EXTRA AMOUNT → ADVANCE PAYMENT
+        /// ---------------------------------------------------------
+
+        if (remaining > 0) {
+          // Fetch party's business ID for the advance transaction
+          final partyRes = await txn.query('parties', columns: ['business_id'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
+          final int partyBusinessId = partyRes.isNotEmpty
+              ? ((partyRes.first['business_id'] as num?)?.toInt() ?? 1)
+              : 1;
+          effectiveBusinessId ??= partyBusinessId;
+
+          final advanceTxnId = await DatabaseHelper.instance
+              .insertSync('transactions', {
+                'business_id': partyBusinessId,
+                'party_id': partyId,
+                'type': 'cash',
+                'total': remaining,
+                'bill_no': null,
+                'created_at': paymentTime,
+                'transaction_date': paymentTime,
+              }, executor: txn, triggerSync: false);
+
+          final paymentDetailId = await DatabaseHelper.instance
+              .insertSync('payment_details', {
+                'business_id': partyBusinessId,
+                'transaction_id': advanceTxnId,
+                'payment_type': paymentType,
+                'bank_name': paymentType == 'bank' ? bankName : null,
+                'account': paymentType == 'bank' ? account : null,
+                'transaction_ref': paymentType == 'bank' ? ref : null,
+                'payment_date': paymentTime,
+                'created_at': now,
+                'voucher_id': voucherId,
+                'source': 'lump_sum',
+              }, executor: txn, triggerSync: false);
+
+          await DatabaseHelper.instance.insertSync('cash_entries', {
+            'business_id': partyBusinessId,
+            'transaction_id': advanceTxnId,
+            'payment_detail_id': paymentDetailId,
+            'type': isCustomer ? 'in' : 'out',
+            'amount': remaining,
+            'created_at': paymentTime,
+            'voucher_id': voucherId,
+            'source': 'lump_sum',
+          }, executor: txn, triggerSync: false);
+        }
       }
 
-      /// ---------------------------------------------------------
-      /// LUMP SUM PAYMENT → FIFO BILL SETTLEMENT
-      /// ---------------------------------------------------------
+      // If bank account in system is linked, record bank transaction & update balance
+      if (paymentType == 'bank' && bankAccountId != null) {
+        if (effectiveBusinessId == null) {
+          final partyRes = await txn.query('parties', columns: ['business_id', 'name'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
+          effectiveBusinessId = partyRes.isNotEmpty ? ((partyRes.first['business_id'] as num?)?.toInt() ?? 1) : 1;
+        }
 
-      double remaining = amount;
-      final String voucherId = 'VOUCH-${DateTime.now().millisecondsSinceEpoch}-$partyId';
+        final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
+        final pName = partyRes.isNotEmpty ? (partyRes.first['name']?.toString() ?? 'Party') : 'Party';
 
-      final invoices = await txn.rawQuery(
-        '''
-      SELECT 
-          t.id,
-          t.business_id,
-          t.total,
-          IFNULL(SUM(c.amount), 0) AS paid,
-          ROUND(
-            t.total 
-            - IFNULL((SELECT SUM(r.total) FROM transactions r WHERE r.bill_no = 'RET-' || t.bill_no AND r.is_return = 1 AND r.is_deleted = 0), 0)
-            - IFNULL(SUM(c.amount), 0),
-            4
-          ) AS pending
-      FROM transactions t
-      LEFT JOIN cash_entries c 
-          ON c.transaction_id = t.id AND c.is_deleted = 0
-      WHERE t.party_id = ?
-      AND t.is_deleted = 0
-      AND t.is_return = 0
-      AND t.type = ?
-      GROUP BY t.id
-      HAVING pending > 0.01
-      ORDER BY t.created_at ASC
-      ''',
-        [partyId, isCustomer ? 'sale' : 'purchase'],
-      );
-
-      for (final inv in invoices) {
-        if (remaining <= 0) break;
-
-        final int invoiceId = (inv['id'] as num).toInt();
-        final int partyBusinessId =
-            (inv['business_id'] as num?)?.toInt() ?? 1;
-
-        final pending = (inv['pending'] as num).toDouble();
-
-        final payAmount = remaining >= pending ? pending : remaining;
-
-        /// payment detail
-        final paymentDetailId = await DatabaseHelper.instance
-            .insertSync('payment_details', {
-              'business_id': partyBusinessId,
-              'transaction_id': invoiceId,
-              'payment_type': paymentType,
-              'bank_name': paymentType == 'bank' ? bankName : null,
-              'account': paymentType == 'bank' ? account : null,
-              'transaction_ref': paymentType == 'bank' ? ref : null,
-              'payment_date': paymentTime,
-              'created_at': now,
-              'voucher_id': voucherId,
-              'source': 'lump_sum',
-            }, executor: txn, triggerSync: false);
-
-        /// cash entry
-        await DatabaseHelper.instance.insertSync('cash_entries', {
-          'business_id': partyBusinessId,
-          'transaction_id': invoiceId,
-          'payment_detail_id': paymentDetailId,
-          'type': isCustomer ? 'in' : 'out',
-          'amount': payAmount,
-          'created_at': paymentTime,
-          'voucher_id': voucherId,
-          'source': 'lump_sum',
+        final bankType = isCustomer ? 'DEPOSIT' : 'WITHDRAWAL';
+        await DatabaseHelper.instance.insertSync('bank_transactions', {
+          'business_id': effectiveBusinessId,
+          'account_id': bankAccountId,
+          'type': bankType,
+          'amount': amount,
+          'transaction_date': paymentTime,
+          'description': isCustomer
+              ? 'Received from $pName${ref != null && ref.isNotEmpty ? ' - $ref' : ''}'
+              : 'Paid to $pName${ref != null && ref.isNotEmpty ? ' - $ref' : ''}',
+          'created_at': now,
         }, executor: txn, triggerSync: false);
 
-        remaining -= payAmount;
-      }
-
-      /// ---------------------------------------------------------
-      /// EXTRA AMOUNT → ADVANCE PAYMENT
-      /// ---------------------------------------------------------
-
-      if (remaining > 0) {
-        // Fetch party's business ID for the advance transaction
-        final partyRes = await txn.query('parties', columns: ['business_id'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
-        final int partyBusinessId = partyRes.isNotEmpty
-            ? ((partyRes.first['business_id'] as num?)?.toInt() ?? 1)
-            : 1;
-
-        final advanceTxnId = await DatabaseHelper.instance
-            .insertSync('transactions', {
-              'business_id': partyBusinessId,
-              'party_id': partyId,
-              'type': 'cash',
-              'total': remaining,
-              'bill_no': null,
-              'created_at': paymentTime,
-              'transaction_date': paymentTime,
-            }, executor: txn, triggerSync: false);
-
-        final paymentDetailId = await DatabaseHelper.instance
-            .insertSync('payment_details', {
-              'business_id': partyBusinessId,
-              'transaction_id': advanceTxnId,
-              'payment_type': paymentType,
-              'bank_name': paymentType == 'bank' ? bankName : null,
-              'account': paymentType == 'bank' ? account : null,
-              'transaction_ref': paymentType == 'bank' ? ref : null,
-              'payment_date': paymentTime,
-              'created_at': now,
-              'voucher_id': voucherId,
-              'source': 'lump_sum',
-            }, executor: txn, triggerSync: false);
-
-        await DatabaseHelper.instance.insertSync('cash_entries', {
-          'business_id': partyBusinessId,
-          'transaction_id': advanceTxnId,
-          'payment_detail_id': paymentDetailId,
-          'type': isCustomer ? 'in' : 'out',
-          'amount': remaining,
-          'created_at': paymentTime,
-          'voucher_id': voucherId,
-          'source': 'lump_sum',
-        }, executor: txn, triggerSync: false);
+        await txn.rawUpdate('''
+          UPDATE bank_accounts
+          SET balance = ROUND(balance ${isCustomer ? '+' : '-'} ?, 4), updated_at = ?
+          WHERE id = ?
+        ''', [amount, now, bankAccountId]);
       }
     });
 
@@ -1233,6 +1267,7 @@ ORDER BY c.created_at DESC
         COALESCE(t.transaction_date, t.created_at) AS transaction_date,
         party.name AS supplier_name,
         COALESCE(NULLIF(sb.container_no, ''), NULLIF(t.bill_no, ''), '-') AS container_batch,
+        COALESCE(NULLIF(sb.vehicle_no, ''), NULLIF(t.vehicle_no, ''), '') AS vehicle_no,
         COALESCE(sb.id, 0) AS batch_id,
         p.id AS product_id,
         p.name AS product_name,
