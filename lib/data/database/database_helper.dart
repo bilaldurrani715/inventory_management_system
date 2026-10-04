@@ -67,6 +67,20 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'journal_entries', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'journal_lines', 'created_at', 'TEXT');
     await _addColumnIfMissing(db, 'transaction_charges', 'borne_by', "TEXT DEFAULT 'company'");
+    await _addColumnIfMissing(db, 'payment_details', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'cash_entries', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'bank_transactions', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'payment_type', "TEXT DEFAULT 'cash'");
+    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_account_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_name', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'account_number', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'transaction_ref', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'payment_type', "TEXT DEFAULT 'cash'");
+    await _addColumnIfMissing(db, 'direct_sales', 'bank_account_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'direct_sales', 'bank_name', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'account_number', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'transaction_ref', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'note', 'TEXT');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS investors (

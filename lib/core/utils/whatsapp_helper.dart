@@ -57,36 +57,40 @@ class WhatsAppHelper {
     buffer.writeln('--------------------------------');
     buffer.writeln('Thank you for your business!');
 
-    final text = buffer.toString();
+    await shareText(text: buffer.toString(), phone: partyPhone);
+  }
+
+  static Future<void> shareText({
+    required String text,
+    String? phone,
+  }) async {
     final encodedText = Uri.encodeComponent(text);
 
-    // If we have a phone number, clean it up
     String phoneParam = '';
-    if (partyPhone != null && partyPhone.isNotEmpty) {
-      // Remove all non-numeric characters except +
-      final cleanPhone = partyPhone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (phone != null && phone.trim().isNotEmpty) {
+      final cleanPhone = phone.replaceAll(RegExp(r'[^\d+]'), '');
       if (cleanPhone.isNotEmpty) {
         phoneParam = 'phone=$cleanPhone&';
       }
     }
 
-    // Try whatsapp:// first (works on mobile if app installed)
     final waAppUrl = Uri.parse('whatsapp://send?${phoneParam}text=$encodedText');
-    
+
     try {
       final launched = await launchUrl(waAppUrl, mode: LaunchMode.externalApplication);
       if (!launched) throw Exception('App launch failed');
     } catch (e) {
-      // Fallback to wa.me (works on desktop and mobile web)
-      // Note: wa.me expects the phone number in the path: wa.me/1234567890?text=...
       String webUrl = 'https://wa.me/';
-      if (partyPhone != null && partyPhone.isNotEmpty) {
-        final cleanPhone = partyPhone.replaceAll(RegExp(r'[^\d]'), ''); // wa.me wants no +
+      if (phone != null && phone.trim().isNotEmpty) {
+        String cleanPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
+        if (cleanPhone.startsWith('03') && cleanPhone.length == 11) {
+          cleanPhone = '92${cleanPhone.substring(1)}';
+        }
         webUrl += '$cleanPhone?text=$encodedText';
       } else {
         webUrl += '?text=$encodedText';
       }
-      
+
       final waWebUrl = Uri.parse(webUrl);
       try {
         final launchedWeb = await launchUrl(waWebUrl, mode: LaunchMode.externalApplication);
@@ -94,8 +98,64 @@ class WhatsAppHelper {
           throw Exception('Web launch failed');
         }
       } catch (e2) {
-        throw Exception('Could not launch WhatsApp. Please make sure it is installed.');
+        throw Exception('Could not launch WhatsApp. Please make sure WhatsApp or a web browser is available.');
       }
     }
+  }
+
+  static Future<void> sharePartyLedgerSummary({
+    required Map<String, dynamic> party,
+    required bool isCustomer,
+    required double totalBusiness,
+    required double totalCash,
+    required double balance,
+    String? customMessage,
+    String? targetPhone,
+  }) async {
+    final businessId = await UserDao.getActiveBusinessId();
+    final business = await BusinessDao.getById(businessId);
+    final businessName = business?['name'] ?? 'Our Business';
+
+    final partyName = party['name'] ?? 'Party';
+    final phone = (targetPhone != null && targetPhone.trim().isNotEmpty)
+        ? targetPhone.trim()
+        : (party['phone']?.toString().trim());
+
+    final isZero = balance.abs() < 0.001;
+    final balanceStr = isZero
+        ? 'Rs 0.00'
+        : (balance < 0
+            ? '- Rs ${_currency.format(balance.abs())}'
+            : 'Rs ${_currency.format(balance.abs())}');
+
+    final balanceLabel = isZero
+        ? 'Balance / بقایا'
+        : (isCustomer
+            ? (balance > 0 ? 'Receivable Balance (وصول طلب)' : 'Payable / Advance (پیشگی ادائیگی)')
+            : (balance > 0 ? 'Payable Balance (قابل ادا)' : 'Receivable / Advance (پیشگی وصولی)'));
+
+    final buffer = StringBuffer();
+    buffer.writeln('📋 *Account Statement / کھاتہ تفصیل*');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('🏢 *Business:* $businessName');
+    buffer.writeln('👤 *${isCustomer ? 'Customer' : 'Supplier'}:* $partyName');
+    buffer.writeln('📅 *Date:* ${DateFormat('dd MMM yyyy').format(DateTime.now())}');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('💰 *${isCustomer ? "Total Sales (کل فروخت)" : "Total Purchases (کل خریداری)"}:* Rs ${_currency.format(totalBusiness)}');
+    buffer.writeln('💵 *${isCustomer ? "Total Received (کل وصولی)" : "Total Paid (کل ادائیگی)"}:* Rs ${_currency.format(totalCash)}');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('⚖️ *$balanceLabel:* $balanceStr');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+
+    if (customMessage != null && customMessage.trim().isNotEmpty) {
+      buffer.writeln();
+      buffer.writeln('💬 *Note / پیغام:*');
+      buffer.writeln(customMessage.trim());
+      buffer.writeln();
+    }
+
+    buffer.writeln('Thank you for doing business with us! 🙏');
+
+    await shareText(text: buffer.toString(), phone: phone);
   }
 }

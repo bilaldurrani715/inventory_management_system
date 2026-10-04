@@ -147,6 +147,11 @@ class QarzaDao {
     String? initialType, // 'GIVEN' or 'TAKEN'
     String? initialDate,
     String? initialPaymentMethod,
+    String? initialPaymentType,
+    int? initialBankAccountId,
+    String? initialBankName,
+    String? initialAccountNumber,
+    String? initialTransactionRef,
     String? initialNote,
   }) async {
     final personId = await DatabaseHelper.instance.insertSync('qarza_persons', {
@@ -166,7 +171,12 @@ class QarzaDao {
         type: initialType,
         amount: initialAmount,
         date: date,
-        paymentMethod: initialPaymentMethod ?? 'CASH',
+        paymentMethod: initialPaymentMethod ?? (initialPaymentType == 'bank' ? 'BANK' : 'CASH'),
+        paymentType: initialPaymentType ?? 'cash',
+        bankAccountId: initialBankAccountId,
+        bankName: initialBankName,
+        accountNumber: initialAccountNumber,
+        transactionRef: initialTransactionRef,
         note: initialNote ?? 'Opening Balance / Initial Entry',
       );
     }
@@ -199,14 +209,16 @@ class QarzaDao {
 
   /// Soft delete person and their transactions
   static Future<void> deletePerson(int personId) async {
+    final txs = await getTransactions(personId);
+    for (final tx in txs) {
+      final txId = tx['id'] as int?;
+      if (txId != null) {
+        await deleteTransaction(txId);
+      }
+    }
     await DatabaseHelper.instance.deleteSync(
       'qarza_persons',
       where: 'id = ?',
-      whereArgs: [personId],
-    );
-    await DatabaseHelper.instance.deleteSync(
-      'qarza_transactions',
-      where: 'person_id = ?',
       whereArgs: [personId],
     );
   }
@@ -248,17 +260,67 @@ class QarzaDao {
     required double amount,
     required String date,
     String paymentMethod = 'CASH',
+    String paymentType = 'cash', // 'cash' | 'bank'
+    int? bankAccountId,
+    String? bankName,
+    String? accountNumber,
+    String? transactionRef,
     String? note,
   }) async {
-    return await DatabaseHelper.instance.insertSync('qarza_transactions', {
+    final isBank = paymentType.toLowerCase() == 'bank' || paymentMethod.toUpperCase() == 'BANK';
+    final pType = isBank ? 'bank' : 'cash';
+    final pMethod = isBank ? 'BANK' : 'CASH';
+
+    final txId = await DatabaseHelper.instance.insertSync('qarza_transactions', {
       'business_id': businessId,
       'person_id': personId,
       'type': type,
       'amount': amount,
       'date': date,
-      'payment_method': paymentMethod,
+      'payment_method': pMethod,
+      'payment_type': pType,
+      'bank_account_id': isBank ? bankAccountId : null,
+      'bank_name': isBank ? bankName : null,
+      'account_number': isBank ? accountNumber : null,
+      'transaction_ref': isBank ? transactionRef : null,
       'note': note?.trim(),
     });
+
+    if (isBank && bankAccountId != null) {
+      final db = await DatabaseHelper.instance.database;
+      final person = await getPersonById(personId);
+      final personName = person?['name'] ?? 'Person #$personId';
+
+      final bool isOutflow = type == 'GIVEN' || type == 'TAKEN_RETURN';
+      final String bankTxType = isOutflow ? 'WITHDRAWAL' : 'DEPOSIT';
+
+      String actionLabel = 'Loan';
+      if (type == 'GIVEN') actionLabel = 'Loan Given to';
+      if (type == 'GIVEN_RETURN') actionLabel = 'Loan Return from';
+      if (type == 'TAKEN') actionLabel = 'Loan Taken from';
+      if (type == 'TAKEN_RETURN') actionLabel = 'Loan Repaid to';
+
+      await DatabaseHelper.instance.insertSync('bank_transactions', {
+        'business_id': businessId,
+        'account_id': bankAccountId,
+        'type': bankTxType,
+        'amount': amount,
+        'transaction_date': date,
+        'description': 'Qarza ($actionLabel $personName)${note != null && note.isNotEmpty ? ' - $note' : ''}',
+        'created_at': DateTime.now().toIso8601String(),
+      });
+
+      final bankRes = await db.query('bank_accounts', where: 'id = ?', whereArgs: [bankAccountId], limit: 1);
+      if (bankRes.isNotEmpty) {
+        final currentBal = (bankRes.first['balance'] as num?)?.toDouble() ?? 0.0;
+        final newBal = isOutflow ? (currentBal - amount) : (currentBal + amount);
+        await DatabaseHelper.instance.updateSync('bank_accounts', {
+          'balance': newBal,
+        }, where: 'id = ?', whereArgs: [bankAccountId]);
+      }
+    }
+
+    return txId;
   }
 
   /// Update an existing transaction
@@ -268,15 +330,26 @@ class QarzaDao {
     required double amount,
     required String date,
     String paymentMethod = 'CASH',
+    String paymentType = 'cash',
+    int? bankAccountId,
+    String? bankName,
+    String? accountNumber,
+    String? transactionRef,
     String? note,
   }) async {
+    final isBank = paymentType.toLowerCase() == 'bank' || paymentMethod.toUpperCase() == 'BANK';
     await DatabaseHelper.instance.updateSync(
       'qarza_transactions',
       {
         'type': type,
         'amount': amount,
         'date': date,
-        'payment_method': paymentMethod,
+        'payment_method': isBank ? 'BANK' : 'CASH',
+        'payment_type': isBank ? 'bank' : 'cash',
+        'bank_account_id': isBank ? bankAccountId : null,
+        'bank_name': isBank ? bankName : null,
+        'account_number': isBank ? accountNumber : null,
+        'transaction_ref': isBank ? transactionRef : null,
         'note': note?.trim(),
       },
       where: 'id = ?',
@@ -284,8 +357,30 @@ class QarzaDao {
     );
   }
 
-  /// Soft delete a transaction
+  /// Soft delete a transaction and revert bank balance if applicable
   static Future<void> deleteTransaction(int transactionId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query('qarza_transactions', where: 'id = ?', whereArgs: [transactionId], limit: 1);
+    if (res.isNotEmpty) {
+      final tx = res.first;
+      final int? bankAccountId = tx['bank_account_id'] as int?;
+      final double amount = (tx['amount'] as num?)?.toDouble() ?? 0.0;
+      final String type = tx['type']?.toString().toUpperCase() ?? '';
+
+      if (bankAccountId != null && amount > 0) {
+        final bool wasOutflow = type == 'GIVEN' || type == 'TAKEN_RETURN';
+        final bankRes = await db.query('bank_accounts', where: 'id = ?', whereArgs: [bankAccountId], limit: 1);
+        if (bankRes.isNotEmpty) {
+          final currentBal = (bankRes.first['balance'] as num?)?.toDouble() ?? 0.0;
+          // Reversal: if was outflow, add back; if was inflow, subtract
+          final newBal = wasOutflow ? (currentBal + amount) : (currentBal - amount);
+          await DatabaseHelper.instance.updateSync('bank_accounts', {
+            'balance': newBal,
+          }, where: 'id = ?', whereArgs: [bankAccountId]);
+        }
+      }
+    }
+
     await DatabaseHelper.instance.deleteSync(
       'qarza_transactions',
       where: 'id = ?',

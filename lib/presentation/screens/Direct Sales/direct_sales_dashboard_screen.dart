@@ -435,6 +435,39 @@ class _DirectSalesDashboardScreenState
                   'Product: ${r['product'] ?? '-'}',
                   style: const TextStyle(fontSize: 14),
                 ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (r['payment_type']?.toString().toLowerCase() == 'bank' ? Colors.indigo : Colors.green).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        (r['payment_type']?.toString().toLowerCase() == 'bank')
+                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? 'Bank: ${r['bank_name']}' : 'BANK')
+                            : 'CASH',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: r['payment_type']?.toString().toLowerCase() == 'bank' ? Colors.indigo : Colors.green.shade800,
+                        ),
+                      ),
+                    ),
+                    if (r['note'] != null && r['note'].toString().trim().isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Note: ${r['note']}',
+                          style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.blueGrey.shade700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -508,6 +541,7 @@ class _DirectSalesDashboardScreenState
           DataColumn(label: Text('Buy Price')),
           DataColumn(label: Text('Sale Price')),
           DataColumn(label: Text('Profit')),
+          DataColumn(label: Text('Mode')),
           DataColumn(label: Text('Date')),
           DataColumn(label: Text('Actions')),
         ],
@@ -546,6 +580,38 @@ class _DirectSalesDashboardScreenState
                         ? Theme.of(context).colorScheme.primary
                         : Theme.of(context).colorScheme.error,
                   ),
+                ),
+              ),
+              DataCell(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (r['payment_type']?.toString().toLowerCase() == 'bank' ? Colors.indigo : Colors.green).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        (r['payment_type']?.toString().toLowerCase() == 'bank')
+                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? 'Bank: ${r['bank_name']}' : 'BANK')
+                            : 'CASH',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: r['payment_type']?.toString().toLowerCase() == 'bank' ? Colors.indigo : Colors.green.shade800,
+                        ),
+                      ),
+                    ),
+                    if (r['note'] != null && r['note'].toString().trim().isNotEmpty)
+                      Text(
+                        r['note'].toString(),
+                        style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
                 ),
               ),
               DataCell(Text(r['created_at'].toString().split('T').first)),

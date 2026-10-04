@@ -39,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
   bool _showInvestors = InvoiceTemplateConfig.showInvestors;
   bool _showQarza = InvoiceTemplateConfig.showQarza;
+  bool _showDirectSales = InvoiceTemplateConfig.showDirectSales;
   bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
   String _userRole = 'SUPER_ADMIN';
@@ -83,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _requirePasswordForProfit = InvoiceTemplateConfig.requirePasswordForProfit;
       _showInvestors = InvoiceTemplateConfig.showInvestors;
       _showQarza = InvoiceTemplateConfig.showQarza;
+      _showDirectSales = InvoiceTemplateConfig.showDirectSales;
       _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
 
       final features = await BusinessSettingsDao.getFeatures(_businessId!);
@@ -129,6 +131,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'show_qarza') {
         InvoiceTemplateConfig.showQarza = val;
         _showQarza = val;
+      } else if (name == 'show_direct_sales') {
+        InvoiceTemplateConfig.showDirectSales = val;
+        _showDirectSales = val;
       } else if (name == 'enable_role_based_access') {
         InvoiceTemplateConfig.enableRoleBasedAccess = val;
         _enableRoleBasedAccess = val;
@@ -601,6 +606,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: const Text('Enable or disable Qarza (Loans Given / Taken) screen and tracking.'),
           value: _showQarza,
           onChanged: (val) => _toggleFeature('show_qarza', val),
+          activeThumbColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show Direct Sales Module in App?'),
+          subtitle: const Text('Enable or disable Direct Sales screen and direct sales tracking.'),
+          value: _showDirectSales,
+          onChanged: (val) => _toggleFeature('show_direct_sales', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(

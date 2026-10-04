@@ -14,10 +14,17 @@ class DirectSalesDao {
     required double buyPrice,
     required double salePrice,
     required DateTime createdAt,
+    String paymentType = 'cash',
+    int? bankAccountId,
+    String? bankName,
+    String? accountNumber,
+    String? transactionRef,
+    String? note,
   }) async {
     final totalBuy = double.parse((quantity * buyPrice).toStringAsFixed(4));
     final totalSale = double.parse((quantity * salePrice).toStringAsFixed(4));
     final profit = double.parse((totalSale - totalBuy).toStringAsFixed(4));
+    final isBank = paymentType.toLowerCase() == 'bank';
 
     await DatabaseHelper.instance.insertSync('direct_sales', {
       'business_id': businessId,
@@ -30,6 +37,12 @@ class DirectSalesDao {
       'total_buy': totalBuy,
       'total_sale': totalSale,
       'profit': profit,
+      'payment_type': isBank ? 'bank' : 'cash',
+      'bank_account_id': isBank ? bankAccountId : null,
+      'bank_name': isBank ? bankName : null,
+      'account_number': isBank ? accountNumber : null,
+      'transaction_ref': isBank ? transactionRef : null,
+      'note': note?.trim(),
       'created_at': createdAt.toIso8601String(),
     }, executor: db);
   }
@@ -43,10 +56,17 @@ class DirectSalesDao {
     required double buyPrice,
     required double salePrice,
     required DateTime createdAt,
+    String paymentType = 'cash',
+    int? bankAccountId,
+    String? bankName,
+    String? accountNumber,
+    String? transactionRef,
+    String? note,
   }) async {
     final totalBuy = double.parse((quantity * buyPrice).toStringAsFixed(4));
     final totalSale = double.parse((quantity * salePrice).toStringAsFixed(4));
     final profit = double.parse((totalSale - totalBuy).toStringAsFixed(4));
+    final isBank = paymentType.toLowerCase() == 'bank';
 
     await DatabaseHelper.instance.updateSync(
       'direct_sales',
@@ -60,6 +80,12 @@ class DirectSalesDao {
         'total_buy': totalBuy,
         'total_sale': totalSale,
         'profit': profit,
+        'payment_type': isBank ? 'bank' : 'cash',
+        'bank_account_id': isBank ? bankAccountId : null,
+        'bank_name': isBank ? bankName : null,
+        'account_number': isBank ? accountNumber : null,
+        'transaction_ref': isBank ? transactionRef : null,
+        'note': note?.trim(),
         'created_at': createdAt.toIso8601String(),
       },
       where: 'id = ?',

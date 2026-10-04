@@ -867,6 +867,7 @@ WHERE t.party_id = ?
     required String type,
     required double amount,
     String source = 'bill',
+    String? note,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
@@ -876,6 +877,7 @@ WHERE t.party_id = ?
       'payment_detail_id': paymentDetailId,
       'type': type,
       'amount': amount,
+      'note': note,
       'created_at': DateTime.now().toIso8601String(),
       'source': source,
     }, executor: executor);
@@ -907,28 +909,6 @@ WHERE t.party_id = ?
   /// ==============================
   /// PAYMENT DETAILS
   /// ==============================
-  // static Future<void> savePaymentDetails({
-  //   DatabaseExecutor? db,
-  //   required int transactionId,
-  //   required PaymentType paymentType,
-  //   String? bankName,
-  //   String? account,
-  //   String? ref,
-  //   required DateTime date,
-  // }) async {
-  //   final executor = db ?? await DatabaseHelper.instance.database;
-  //
-  //   await executor.insert('payment_details', {
-  //     'transaction_id': transactionId,
-  //     'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
-  //     'bank_name': bankName,
-  //     'account': account,
-  //     'transaction_ref': ref,
-  //     'payment_date': date.toIso8601String(),
-  //     'created_at': DateTime.now().toIso8601String(),
-  //   });
-  // }
-
   static Future<int> savePaymentDetails({
     DatabaseExecutor? db,
     required int businessId,
@@ -939,6 +919,7 @@ WHERE t.party_id = ?
     String? ref,
     required DateTime date,
     String source = 'bill',
+    String? note,
   }) async {
     final executor = db ?? await DatabaseHelper.instance.database;
     final bool isCash = paymentType == PaymentType.cash;
@@ -950,6 +931,7 @@ WHERE t.party_id = ?
       'bank_name': isCash ? null : bankName,
       'account': isCash ? null : account,
       'transaction_ref': isCash ? null : ref,
+      'note': note,
       'payment_date': date.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
       'source': source,

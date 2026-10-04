@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
+import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
 import 'package:inventory_management_system/data/daos/qarza_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/services/qarza_pdf_service.dart';
@@ -72,10 +73,22 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   Future<void> _showAddTransactionDialog(String type) async {
     if (_businessId == null) return;
 
+    final bankAccounts = await BankAccountDao.getAllAccounts(_businessId!);
+
+    if (!mounted) return;
+
     final amtCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
+    final bankNameCtrl = TextEditingController();
+    final accNoCtrl = TextEditingController();
+    final refCtrl = TextEditingController();
     DateTime date = DateTime.now();
-    String paymentMethod = 'CASH';
+    String paymentType = 'cash';
+    int? selectedBankAccountId = bankAccounts.isNotEmpty ? (bankAccounts.first['id'] as int?) : null;
+    if (bankAccounts.isNotEmpty) {
+      bankNameCtrl.text = bankAccounts.first['bank_name']?.toString() ?? '';
+      accNoCtrl.text = bankAccounts.first['account_number']?.toString() ?? '';
+    }
 
     String title = 'Add Entry';
     if (type == 'GIVEN') title = '🟢 Give Loan (قرضہ دیا)';
@@ -90,65 +103,195 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
           content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: amtCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: 'Amount (Rs.) *',
-                    prefixIcon: const Icon(Icons.attach_money),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: amtCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'Amount (Rs.) *',
+                      prefixIcon: const Icon(Icons.attach_money),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.calendar_today, size: 16),
-                        label: Text(_dateFmt.format(date)),
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: date,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime(2100),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text(_dateFmt.format(date)),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: date,
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => date = picked);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Payment Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setDialogState(() => paymentType = 'cash'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: paymentType == 'cash' ? Colors.green.shade50 : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: paymentType == 'cash' ? Colors.green : Colors.grey.shade300,
+                                width: paymentType == 'cash' ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.money, size: 18, color: paymentType == 'cash' ? Colors.green : Colors.grey.shade700),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Cash',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: paymentType == 'cash' ? Colors.green.shade800 : Colors.grey.shade800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setDialogState(() => paymentType = 'bank'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: paymentType == 'bank' ? Colors.indigo.shade50 : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: paymentType == 'bank' ? Colors.indigo : Colors.grey.shade300,
+                                width: paymentType == 'bank' ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.account_balance, size: 18, color: paymentType == 'bank' ? Colors.indigo : Colors.grey.shade700),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Bank',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: paymentType == 'bank' ? Colors.indigo.shade800 : Colors.grey.shade800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (paymentType == 'bank') ...[
+                    const SizedBox(height: 12),
+                    if (bankAccounts.isNotEmpty) ...[
+                      DropdownButtonFormField<int>(
+                        value: selectedBankAccountId,
+                        decoration: InputDecoration(
+                          labelText: 'Select Bank Account',
+                          prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        ),
+                        items: bankAccounts.map((acc) {
+                          final bName = acc['bank_name'] ?? 'Bank';
+                          final bAcc = acc['account_number'] ?? '';
+                          final bBal = (acc['balance'] as num?)?.toDouble() ?? 0.0;
+                          return DropdownMenuItem<int>(
+                            value: acc['id'] as int,
+                            child: Text(
+                              '$bName ($bAcc) - Bal: Rs ${bBal.toStringAsFixed(0)}',
+                              style: const TextStyle(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           );
-                          if (picked != null) {
-                            setDialogState(() => date = picked);
-                          }
+                        }).toList(),
+                        onChanged: (val) {
+                          setDialogState(() {
+                            selectedBankAccountId = val;
+                            if (val != null) {
+                              final matched = bankAccounts.firstWhere((a) => a['id'] == val, orElse: () => {});
+                              bankNameCtrl.text = matched['bank_name']?.toString() ?? '';
+                              accNoCtrl.text = matched['account_number']?.toString() ?? '';
+                            }
+                          });
                         },
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    DropdownButton<String>(
-                      value: paymentMethod,
-                      items: const [
-                        DropdownMenuItem(value: 'CASH', child: Text('Cash')),
-                        DropdownMenuItem(value: 'BANK', child: Text('Bank')),
-                        DropdownMenuItem(value: 'ONLINE', child: Text('Online')),
+                      const SizedBox(height: 10),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: bankNameCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Bank Name',
+                              prefixIcon: const Icon(Icons.account_balance),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: accNoCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Account No',
+                              prefixIcon: const Icon(Icons.tag),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
                       ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => paymentMethod = v);
-                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: refCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Transaction Ref # / Cheque #',
+                        prefixIcon: const Icon(Icons.receipt_outlined),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Note / Remarks (Optional)',
-                    prefixIcon: const Icon(Icons.notes),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Note / Remarks (Optional)',
+                      prefixIcon: const Icon(Icons.notes),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -176,7 +319,12 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                   type: type,
                   amount: amt,
                   date: DateFormat('yyyy-MM-dd').format(date),
-                  paymentMethod: paymentMethod,
+                  paymentMethod: paymentType == 'bank' ? 'BANK' : 'CASH',
+                  paymentType: paymentType,
+                  bankAccountId: paymentType == 'bank' ? selectedBankAccountId : null,
+                  bankName: paymentType == 'bank' ? bankNameCtrl.text.trim() : null,
+                  accountNumber: paymentType == 'bank' ? accNoCtrl.text.trim() : null,
+                  transactionRef: paymentType == 'bank' ? refCtrl.text.trim() : null,
                   note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
                 );
 
@@ -660,6 +808,11 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                   runningBalance -= amount;
                 }
 
+                final isBank = (tx['payment_type']?.toString().toLowerCase() == 'bank') || method == 'BANK';
+                final bankName = tx['bank_name']?.toString() ?? '';
+                final ref = tx['transaction_ref']?.toString() ?? '';
+                final displayMethod = isBank ? (bankName.isNotEmpty ? 'Bank: $bankName' : 'BANK') : 'CASH';
+
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                   child: Row(
@@ -691,10 +844,17 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                   decoration: BoxDecoration(
-                                    color: Colors.grey.shade200,
+                                    color: isBank ? Colors.indigo.withValues(alpha: 0.1) : Colors.grey.shade200,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: Text(method, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600)),
+                                  child: Text(
+                                    displayMethod,
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w600,
+                                      color: isBank ? Colors.indigo.shade800 : Colors.black87,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -703,6 +863,10 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                               date,
                               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                             ),
+                            if (ref.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text('Ref: $ref', style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade600)),
+                            ],
                             if (note.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(note, style: TextStyle(fontSize: 11, color: Colors.grey.shade800, fontStyle: FontStyle.italic)),

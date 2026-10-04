@@ -234,7 +234,8 @@ SELECT
     pd.bank_name,
     pd.account,
     pd.transaction_ref,
-    pd.payment_date
+    pd.payment_date,
+    COALESCE(c.note, pd.note) AS note
 
 FROM cash_entries c
 
@@ -723,6 +724,7 @@ ORDER BY c.created_at DESC
     String? ref,
     String? billNo,
     int? bankAccountId,
+    String? note,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
@@ -760,6 +762,7 @@ ORDER BY c.created_at DESC
               'bank_name': paymentType == 'bank' ? bankName : null,
               'account': paymentType == 'bank' ? account : null,
               'transaction_ref': paymentType == 'bank' ? ref : null,
+              'note': note,
               'payment_date': paymentTime,
               'created_at': now,
               'source': 'bill',
@@ -771,6 +774,7 @@ ORDER BY c.created_at DESC
           'payment_detail_id': paymentDetailId,
           'type': isCustomer ? 'in' : 'out',
           'amount': amount,
+          'note': note,
           'created_at': paymentTime,
           'source': 'bill',
         }, executor: txn, triggerSync: false);
@@ -830,6 +834,7 @@ ORDER BY c.created_at DESC
                 'bank_name': paymentType == 'bank' ? bankName : null,
                 'account': paymentType == 'bank' ? account : null,
                 'transaction_ref': paymentType == 'bank' ? ref : null,
+                'note': note,
                 'payment_date': paymentTime,
                 'created_at': now,
                 'voucher_id': voucherId,
@@ -843,6 +848,7 @@ ORDER BY c.created_at DESC
             'payment_detail_id': paymentDetailId,
             'type': isCustomer ? 'in' : 'out',
             'amount': payAmount,
+            'note': note,
             'created_at': paymentTime,
             'voucher_id': voucherId,
             'source': 'lump_sum',
@@ -870,6 +876,7 @@ ORDER BY c.created_at DESC
                 'type': 'cash',
                 'total': remaining,
                 'bill_no': null,
+                'note': note,
                 'created_at': paymentTime,
                 'transaction_date': paymentTime,
               }, executor: txn, triggerSync: false);
@@ -882,6 +889,7 @@ ORDER BY c.created_at DESC
                 'bank_name': paymentType == 'bank' ? bankName : null,
                 'account': paymentType == 'bank' ? account : null,
                 'transaction_ref': paymentType == 'bank' ? ref : null,
+                'note': note,
                 'payment_date': paymentTime,
                 'created_at': now,
                 'voucher_id': voucherId,
@@ -894,6 +902,7 @@ ORDER BY c.created_at DESC
             'payment_detail_id': paymentDetailId,
             'type': isCustomer ? 'in' : 'out',
             'amount': remaining,
+            'note': note,
             'created_at': paymentTime,
             'voucher_id': voucherId,
             'source': 'lump_sum',
@@ -919,8 +928,9 @@ ORDER BY c.created_at DESC
           'amount': amount,
           'transaction_date': paymentTime,
           'description': isCustomer
-              ? 'Received from $pName${ref != null && ref.isNotEmpty ? ' - $ref' : ''}'
-              : 'Paid to $pName${ref != null && ref.isNotEmpty ? ' - $ref' : ''}',
+              ? 'Received from $pName${note != null && note.isNotEmpty ? ' ($note)' : ''}${ref != null && ref.isNotEmpty ? ' - $ref' : ''}'
+              : 'Paid to $pName${note != null && note.isNotEmpty ? ' ($note)' : ''}${ref != null && ref.isNotEmpty ? ' - $ref' : ''}',
+          'note': note,
           'created_at': now,
         }, executor: txn, triggerSync: false);
 

@@ -737,6 +737,7 @@ class _PartyListScreenState extends State<PartyListScreen>
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
     final refCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
 
     int? selectedBankAccountId;
     if (bankAccounts.isNotEmpty) {
@@ -947,6 +948,19 @@ class _PartyListScreenState extends State<PartyListScreen>
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
 
+                const SizedBox(height: 10),
+
+                TextField(
+                  controller: noteCtrl,
+                  decoration: InputDecoration(
+                    labelText: loc?.noteOptional ?? 'Note / Description (Optional)',
+                    hintText: 'e.g. Received from shop, Online transfer ref, etc.',
+                    prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                ),
+
                 const SizedBox(height: 12),
 
                 /// PAYMENT MODE
@@ -1104,6 +1118,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ref: refCtrl.text.trim(),
                           billNo: selectedBillNo,
                           bankAccountId: mode == _PayMode.bank ? selectedBankAccountId : null,
+                          note: noteCtrl.text.trim().isNotEmpty ? noteCtrl.text.trim() : null,
                         );
 
                         if (!context.mounted) return;

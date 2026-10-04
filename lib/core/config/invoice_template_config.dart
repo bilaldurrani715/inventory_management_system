@@ -36,6 +36,9 @@ class InvoiceTemplateConfig {
   /// 🔥 Show Qarza / Loan Management Module (Sidebar menu and loan tracking).
   static bool showQarza = true;
 
+  /// 🔥 Show Direct Sales Module (Sidebar menu and direct sales tracking).
+  static bool showDirectSales = true;
+
   /// 🔥 Enable Role-Based Access Control & Staff Management.
   static bool enableRoleBasedAccess = false;
 
@@ -61,6 +64,8 @@ class InvoiceTemplateConfig {
         showInvestors = enabled;
       } else if (name == 'show_qarza') {
         showQarza = enabled;
+      } else if (name == 'show_direct_sales') {
+        showDirectSales = enabled;
       } else if (name == 'enable_role_based_access') {
         enableRoleBasedAccess = enabled;
         hasExplicitRoleFeature = true;
@@ -84,7 +89,7 @@ class InvoiceTemplateConfig {
   }
 
   /// Set to false to hide all default templates (Standard, Modern, Minimal, Thermal).
-  static const bool showDefaultTemplates = false;
+  static const bool showDefaultTemplates = true;
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
   static const bool showNajidTemplate = false;
@@ -99,5 +104,5 @@ class InvoiceTemplateConfig {
   static const bool showMasterAutoTemplate = false;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
-  static const bool showSufyanTemplate = true;
+  static const bool showSufyanTemplate = false;
 }

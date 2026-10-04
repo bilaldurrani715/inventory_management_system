@@ -686,6 +686,13 @@ class _CashBookScreenState extends State<CashBookScreen> {
                           'Date: $paymentDate${partyName.isNotEmpty ? '  |  Party: $partyName' : ''}',
                           style: const TextStyle(fontSize: 12, color: Colors.black54),
                         ),
+                        if (e['note'] != null && e['note'].toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Note: ${e['note']}',
+                            style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black87),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -972,11 +979,18 @@ class _CashBookScreenState extends State<CashBookScreen> {
                               ],
                             ),
                             const SizedBox(height: 3),
-                            Text(
-                              subtitleText ?? (isIn ? 'Received' : 'Paid'),
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            Builder(
+                              builder: (_) {
+                                final note = e['note']?.toString().trim();
+                                final baseSub = subtitleText ?? (isIn ? 'Received' : 'Paid');
+                                final displaySub = (note != null && note.isNotEmpty) ? '$baseSub • Note: $note' : baseSub;
+                                return Text(
+                                  displaySub,
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                );
+                              },
                             ),
                           ],
                         ),

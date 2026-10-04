@@ -185,7 +185,13 @@ class QarzaPdfService {
                   final amount = (tx['amount'] as num?)?.toDouble() ?? 0.0;
                   final date = tx['date']?.toString() ?? '';
                   final note = tx['note']?.toString() ?? '-';
-                  final mode = tx['payment_method']?.toString() ?? 'CASH';
+                  final isBank = (tx['payment_type']?.toString().toLowerCase() == 'bank') || tx['payment_method']?.toString() == 'BANK';
+                  final bankName = tx['bank_name']?.toString() ?? '';
+                  final ref = tx['transaction_ref']?.toString() ?? '';
+                  String mode = isBank ? (bankName.isNotEmpty ? 'Bank ($bankName)' : 'BANK') : (tx['payment_method']?.toString() ?? 'CASH');
+                  if (ref.isNotEmpty) {
+                    mode += ' [Ref: $ref]';
+                  }
 
                   String typeLabel = type;
                   if (type == 'GIVEN') {

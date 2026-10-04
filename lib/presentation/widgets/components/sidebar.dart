@@ -452,7 +452,7 @@ class _SidebarState extends State<Sidebar> {
                           route: AppRoutes.qarzaHome,
                         ),
 
-                      if (kAllowDirectSale)
+                      if (InvoiceTemplateConfig.showDirectSales)
                         _navItem(
                           context,
                           icon: Icons.local_shipping_outlined,

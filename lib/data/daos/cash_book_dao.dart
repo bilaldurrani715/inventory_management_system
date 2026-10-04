@@ -207,6 +207,7 @@ class CashBookDao {
         ce.amount,
         ce.created_at,
         ce.source,
+        COALESCE(ce.note, pd.note) AS note,
         t.type AS transaction_type,
         t.bill_no,
         t.total AS bill_total,
@@ -309,6 +310,7 @@ class CashBookDao {
         'payment_date': entryDate,
         'created_at': now,
         'source': 'direct',
+        'note': note,
       }, executor: txn);
 
       await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -319,6 +321,7 @@ class CashBookDao {
         'amount': amount,
         'created_at': entryDate,
         'source': 'direct',
+        'note': note,
       }, executor: txn);
 
       if (isBank && bankAccount != null) {
@@ -396,6 +399,7 @@ class CashBookDao {
         'payment_date': entryDate,
         'created_at': now,
         'source': 'expense',
+        'note': note,
       }, executor: txn);
 
       await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -406,6 +410,7 @@ class CashBookDao {
         'amount': amount,
         'created_at': entryDate,
         'source': 'expense',
+        'note': note,
       }, executor: txn);
 
       // 4. Cash ledger table (for expense sync legacy)
@@ -505,6 +510,7 @@ class CashBookDao {
         'payment_date': entryDate,
         'created_at': now,
         'source': 'investor',
+        'note': note,
       }, executor: txn);
 
       await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -515,6 +521,7 @@ class CashBookDao {
         'amount': amount,
         'created_at': entryDate,
         'source': 'investor',
+        'note': note,
       }, executor: txn);
 
       // 3. If Bank, update bank account
@@ -566,6 +573,7 @@ class CashBookDao {
       account: isBank ? (bankAccount != null ? bankAccount['account_number'] : manualAccountNumber) : null,
       ref: note,
       bankAccountId: isBank && bankAccount != null ? (bankAccount['id'] as num).toInt() : null,
+      note: note,
     );
   }
 
@@ -618,6 +626,7 @@ class CashBookDao {
           'payment_date': entryDate,
           'created_at': now,
           'source': 'transfer',
+          'note': note,
         }, executor: txn);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -628,6 +637,7 @@ class CashBookDao {
           'amount': amount,
           'created_at': entryDate,
           'source': 'transfer',
+          'note': note,
         }, executor: txn);
 
         // 2. Bank Transaction & Balance Update (Bank receives DEPOSIT)
@@ -678,6 +688,7 @@ class CashBookDao {
           'payment_date': entryDate,
           'created_at': now,
           'source': 'transfer',
+          'note': note,
         }, executor: txn);
 
         await DatabaseHelper.instance.insertSync('cash_entries', {
@@ -688,6 +699,7 @@ class CashBookDao {
           'amount': amount,
           'created_at': entryDate,
           'source': 'transfer',
+          'note': note,
         }, executor: txn);
 
         // 2. Bank Transaction & Balance Update (Bank records WITHDRAWAL)

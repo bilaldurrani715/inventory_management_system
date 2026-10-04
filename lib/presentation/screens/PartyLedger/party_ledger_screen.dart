@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+import 'package:inventory_management_system/core/utils/whatsapp_helper.dart';
 
 import '../../widgets/components/app_textfield.dart';
 
@@ -233,6 +234,193 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     phoneCtrl.dispose();
     addressCtrl.dispose();
     openingBalanceCtrl.dispose();
+  }
+
+  Future<void> _showWhatsAppDialog() async {
+    if (party == null) return;
+
+    final phoneCtrl = TextEditingController(text: party!['phone']?.toString() ?? '');
+    final msgCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF25D366).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.chat, color: Color(0xFF25D366), size: 24),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Share on WhatsApp',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Party Details Card
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            party!['name'] ?? '',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.blue.shade50,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              isCustomer ? 'Customer' : 'Supplier',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.blue.shade800),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(isCustomer ? 'Total Sales:' : 'Total Purchases:', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('Rs ${CurrencyFormatter.format(totalBusiness)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(isCustomer ? 'Total Received:' : 'Total Paid:', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('Rs ${CurrencyFormatter.format(totalCash)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      const Divider(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            balance.abs() < 0.001
+                                ? 'Balance:'
+                                : (isCustomer
+                                    ? (balance > 0 ? 'Receivable (وصول طلب):' : 'Payable / Advance:')
+                                    : (balance > 0 ? 'Payable (قابل ادا):' : 'Receivable / Advance:')),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            balance.abs() < 0.001
+                                ? 'Rs 0.00'
+                                : (balance < 0
+                                    ? '- Rs ${CurrencyFormatter.format(balance.abs())}'
+                                    : 'Rs ${CurrencyFormatter.format(balance.abs())}'),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: balance.abs() < 0.001
+                                  ? Colors.grey
+                                  : (isCustomer
+                                      ? (balance > 0 ? Colors.green.shade800 : Colors.red.shade800)
+                                      : (balance > 0 ? Colors.red.shade800 : Colors.green.shade800)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Phone Input
+                TextFormField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: 'WhatsApp / Phone Number',
+                    hintText: 'e.g. 03101234567',
+                    prefixIcon: const Icon(Icons.phone, color: Color(0xFF25D366)),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Custom Message Input
+                TextFormField(
+                  controller: msgCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Custom Message / Note (Optional)',
+                    hintText: 'Write a custom note to include in the message (e.g. Please clear balance soon)...',
+                    alignLabelWithHint: true,
+                    prefixIcon: const Icon(Icons.edit_note, color: Colors.blueGrey),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF25D366),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            icon: const Icon(Icons.send, size: 18),
+            label: const Text('Send on WhatsApp', style: TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await WhatsAppHelper.sharePartyLedgerSummary(
+                  party: party!,
+                  isCustomer: isCustomer,
+                  totalBusiness: totalBusiness,
+                  totalCash: totalCash,
+                  balance: balance,
+                  customMessage: msgCtrl.text.trim().isEmpty ? null : msgCtrl.text.trim(),
+                  targetPhone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                );
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Could not open WhatsApp: $e')),
+                  );
+                }
+              }
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _deleteTransaction(int transactionId) async {
@@ -466,6 +654,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         icon: const Icon(Icons.edit, size: 20),
                         onPressed: _showEditPartyDialog,
                       ),
+                    IconButton(
+                      tooltip: 'Share on WhatsApp',
+                      icon: const Icon(Icons.chat_outlined, size: 20, color: Color(0xFF25D366)),
+                      onPressed: _showWhatsAppDialog,
+                    ),
                     if (!isCustomer) ...[
                       IconButton(
                         tooltip: 'Supplier Batch Report',
@@ -659,6 +852,11 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                         icon: const Icon(Icons.edit, size: 20),
                         onPressed: _showEditPartyDialog,
                       ),
+                      IconButton(
+                        tooltip: 'Share on WhatsApp',
+                        icon: const Icon(Icons.chat_outlined, size: 20, color: Color(0xFF25D366)),
+                        onPressed: _showWhatsAppDialog,
+                      ),
                       if (!isCustomer) ...[
                         OutlinedButton.icon(
                           icon: const Icon(Icons.inventory_2_outlined, size: 16),
@@ -755,6 +953,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
     final bankCtrl = TextEditingController();
     final accCtrl = TextEditingController();
     final refCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
 
     int? selectedBankAccountId;
     if (bankAccounts.isNotEmpty) {
@@ -967,6 +1166,19 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
 
+                const SizedBox(height: 10),
+
+                TextField(
+                  controller: noteCtrl,
+                  decoration: InputDecoration(
+                    labelText: loc?.noteOptional ?? 'Note / Description (Optional)',
+                    hintText: 'e.g. Received from shop, Online transfer ref, etc.',
+                    prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                ),
+
                 const SizedBox(height: 12),
 
                 /// PAYMENT MODE
@@ -1132,6 +1344,7 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           ref: refCtrl.text.trim(),
                           billNo: selectedBillNo,
                           bankAccountId: paymentType == 'bank' ? selectedBankAccountId : null,
+                          note: noteCtrl.text.trim().isNotEmpty ? noteCtrl.text.trim() : null,
                         );
 
                         if (!context.mounted) return;
@@ -1263,6 +1476,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                           'Date: $paymentDate  |  Party: ${party?['name'] ?? ''}',
                           style: const TextStyle(fontSize: 12, color: Colors.black54),
                         ),
+                        if (r['note'] != null && r['note'].toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Note: ${r['note']}',
+                            style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black87),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1432,6 +1652,13 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                             ),
                           ],
                         ),
+                        if (r['note'] != null && r['note'].toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Note: ${r['note']}',
+                            style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.blueGrey.shade700),
+                          ),
+                        ],
                         if (isLumpSum) ...[
                           const SizedBox(height: 6),
                           Row(
@@ -1540,12 +1767,14 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                     }
 
                     String detail;
+                    final noteStr = (r['note']?.toString() ?? '').trim();
                     if (isLumpSum) {
-                      detail = paymentType == 'cash'
+                      final base = paymentType == 'cash'
                           ? 'Lump Sum (${(r['settlement_items'] as List?)?.length ?? 1} Bills)'
                           : 'Lump Sum (Bank: ${r['bank_name'] ?? '-'})';
+                      detail = noteStr.isNotEmpty ? '$base | Note: $noteStr' : base;
                     } else if (paymentType == 'cash') {
-                      detail = 'Cash';
+                      detail = noteStr.isNotEmpty ? 'Cash | Note: $noteStr' : 'Cash';
                     } else {
                       final parts = <String>[];
                       if (r['bank_name'] != null) {
@@ -1556,6 +1785,9 @@ class _PartyLedgerScreenState extends State<PartyLedgerScreen> {
                       }
                       if (r['transaction_ref'] != null) {
                         parts.add('Ref: ${r['transaction_ref']}');
+                      }
+                      if (noteStr.isNotEmpty) {
+                        parts.add('Note: $noteStr');
                       }
                       detail = parts.isEmpty ? 'Bank' : parts.join(' | ');
                     }
