@@ -316,6 +316,19 @@ class TransactionService {
               );
             } else {
               if (batchId != null) {
+                // 🛑 GUARD: Check batch available stock before deducting
+                final bRes = await txn.rawQuery(
+                  'SELECT remaining_qty, container_no FROM stock_batches WHERE id = ?',
+                  [batchId],
+                );
+                if (bRes.isNotEmpty) {
+                  final remaining = (bRes.first['remaining_qty'] as num).toDouble();
+                  if (item.baseQty > remaining) {
+                    final cNo = bRes.first['container_no'] ?? 'Selected Batch';
+                    throw Exception('Cannot oversell: Batch #$cNo only has $remaining available, but entered ${item.baseQty}');
+                  }
+                }
+
                 // 🔥 ALWAYS deduct from physical stock (batches)
                 await StockBatchDao.deductFromBatch(
                   db: txn,
@@ -392,7 +405,7 @@ class TransactionService {
                 if (remainingToDeduct > 0) {
                   final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [item.productId]);
                   final pName = pRes.isNotEmpty ? pRes.first['name'] : 'ID ${item.productId}';
-                  throw Exception('Insufficient stock for: $pName');
+                  throw Exception('Cannot oversell: Insufficient stock for "$pName". Warehouse is short by $remainingToDeduct.');
                 }
               }
 
@@ -936,6 +949,19 @@ class TransactionService {
               }
             } else {
               if (batchId != null) {
+                // 🛑 GUARD: Check batch available stock before deducting
+                final bRes = await txn.rawQuery(
+                  'SELECT remaining_qty, container_no FROM stock_batches WHERE id = ?',
+                  [batchId],
+                );
+                if (bRes.isNotEmpty) {
+                  final remaining = (bRes.first['remaining_qty'] as num).toDouble();
+                  if (baseQty > remaining) {
+                    final cNo = bRes.first['container_no'] ?? 'Selected Batch';
+                    throw Exception('Cannot oversell: Batch #$cNo only has $remaining available, but entered $baseQty');
+                  }
+                }
+
                 await StockBatchDao.deductFromBatch(
                   db: txn,
                   batchId: batchId,
@@ -1009,7 +1035,7 @@ class TransactionService {
                 if (remainingToDeduct > 0) {
                   final pRes = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [productId]);
                   final pName = pRes.isNotEmpty ? pRes.first['name'] : 'ID $productId';
-                  throw Exception('Insufficient stock for: $pName');
+                  throw Exception('Cannot oversell: Insufficient stock for "$pName". Warehouse is short by $remainingToDeduct.');
                 }
               }
               await txn.rawUpdate(

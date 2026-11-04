@@ -226,11 +226,105 @@ class ProductDao {
       '''
       SELECT ROUND(IFNULL(SUM(remaining_qty), 0), 4) AS stock
       FROM stock_batches
-      WHERE product_id = ?
+      WHERE product_id = ? AND is_deleted = 0
     ''',
       [productId],
     );
 
     return (res.first['stock'] as num).toDouble();
   }
+
+  /// =========================================================
+  /// RECONCILE ALL PRODUCT STOCK & BATCHES FROM TRANSACTION LEDGER
+  /// =========================================================
+  static Future<void> reconcileAllProductStock({int? businessId, bool markUnsynced = false}) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      final whereClause = businessId != null ? 'WHERE (p.business_id = ? OR p.business_id IS NULL) AND (p.is_deleted = 0 OR p.is_deleted IS NULL)' : 'WHERE (p.is_deleted = 0 OR p.is_deleted IS NULL)';
+      final args = businessId != null ? [businessId] : <dynamic>[];
+
+      final products = await txn.rawQuery('''
+        SELECT 
+            p.id AS product_id,
+            p.name AS product_name,
+            COALESCE(p.stock, 0) AS current_stock,
+            ROUND(
+              COALESCE(SUM(CASE WHEN t.type = 'purchase' AND (t.is_return = 0 OR t.is_return IS NULL) THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) -
+              COALESCE(SUM(CASE WHEN t.type = 'purchase' AND t.is_return = 1 THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) -
+              COALESCE(SUM(CASE WHEN t.type = 'sale' AND (t.is_return = 0 OR t.is_return IS NULL) THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) +
+              COALESCE(SUM(CASE WHEN t.type = 'sale' AND t.is_return = 1 THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0)
+            , 4) AS true_stock
+        FROM products p
+        LEFT JOIN transaction_items ti ON ti.product_id = p.id AND (ti.is_deleted = 0 OR ti.is_deleted IS NULL)
+        LEFT JOIN transactions t ON t.id = ti.transaction_id AND (t.is_deleted = 0 OR t.is_deleted IS NULL)
+        $whereClause
+        GROUP BY p.id, p.name, p.stock
+      ''', args);
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final isSyncedVal = markUnsynced ? 0 : 1;
+
+      for (final row in products) {
+        final productId = row['product_id'] as int;
+        final currentStock = (row['current_stock'] as num?)?.toDouble() ?? 0.0;
+        final trueStock = (row['true_stock'] as num?)?.toDouble() ?? 0.0;
+
+        // 1. Update product stock only if discrepancy exists
+        if ((currentStock - trueStock).abs() > 0.0001) {
+          await txn.rawUpdate('''
+            UPDATE products 
+            SET stock = ?, is_synced = ?, updated_at = ? 
+            WHERE id = ?
+          ''', [trueStock, isSyncedVal, now, productId]);
+        }
+
+        final batches = await txn.rawQuery('''
+          SELECT id, COALESCE(received_qty, 0) AS received_qty, COALESCE(remaining_qty, 0) AS remaining_qty 
+          FROM stock_batches 
+          WHERE product_id = ? AND (is_deleted = 0 OR is_deleted IS NULL) 
+          ORDER BY id DESC
+        ''', [productId]);
+
+        if (batches.isEmpty) continue;
+
+        double runningStock = trueStock > 0 ? trueStock : 0.0;
+        final Map<int, double> targetBatchQtys = {};
+
+        for (final b in batches) {
+          final batchId = b['id'] as int;
+          final receivedQty = (b['received_qty'] as num).toDouble();
+
+          if (runningStock >= receivedQty) {
+            targetBatchQtys[batchId] = receivedQty;
+            runningStock -= receivedQty;
+          } else {
+            targetBatchQtys[batchId] = runningStock;
+            runningStock = 0;
+          }
+        }
+
+        // Leftover surplus attached to latest batch if needed
+        if (runningStock > 0 && batches.isNotEmpty) {
+          final latestBatchId = batches.first['id'] as int;
+          targetBatchQtys[latestBatchId] = (targetBatchQtys[latestBatchId] ?? 0.0) + runningStock;
+        }
+
+        // Only update batches where remaining_qty actually differs
+        for (final b in batches) {
+          final batchId = b['id'] as int;
+          final currentRemaining = (b['remaining_qty'] as num).toDouble();
+          final targetQty = targetBatchQtys[batchId] ?? 0.0;
+
+          if ((currentRemaining - targetQty).abs() > 0.0001) {
+            await txn.rawUpdate('''
+              UPDATE stock_batches 
+              SET remaining_qty = ?, is_synced = ?, updated_at = ? 
+              WHERE id = ?
+            ''', [targetQty, isSyncedVal, now, batchId]);
+          }
+        }
+      }
+    });
+  }
 }
+

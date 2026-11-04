@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SyncState { idle, syncing, pending, error }
@@ -239,7 +240,8 @@ class CloudSyncService {
           const conflictTarget = 'uuid';
           await _supabase
               .from(table)
-              .upsert(data, onConflict: conflictTarget);
+              .upsert(data, onConflict: conflictTarget)
+              .timeout(const Duration(seconds: 15));
 
           await db.update(
             table,
@@ -262,6 +264,163 @@ class CloudSyncService {
     }
   }
 
+  String? _normalizeUtcTimestamp(dynamic timestamp) {
+    if (timestamp == null) return null;
+    final str = timestamp.toString().trim();
+    if (str.isEmpty) return null;
+    try {
+      final dt = DateTime.parse(str);
+      return dt.toUtc().toIso8601String();
+    } catch (_) {
+      return str;
+    }
+  }
+
+  /// Helper to insert or update a remote row into local SQLite with on-the-fly relation resolution.
+  Future<int?> _insertOrUpdateRemoteRow(
+    Database db,
+    String table,
+    Map<String, dynamic> remoteRow,
+  ) async {
+    final uuid = remoteRow['uuid'] as String?;
+    if (uuid == null) return null;
+
+    final local = await db.query(
+      table,
+      columns: ['id'],
+      where: 'uuid = ?',
+      whereArgs: [uuid],
+      limit: 1,
+    );
+
+    final data = Map<String, dynamic>.from(remoteRow);
+    data.remove('id');
+
+    // Normalize timestamps
+    if (data['updated_at'] != null) {
+      data['updated_at'] = _normalizeUtcTimestamp(data['updated_at']);
+    }
+    if (data['created_at'] != null) {
+      data['created_at'] = _normalizeUtcTimestamp(data['created_at']);
+    }
+
+    if (_tableRelations.containsKey(table)) {
+      final relations = _tableRelations[table]!;
+      for (final entry in relations.entries) {
+        final idCol = entry.key;
+        var parentTable = entry.value;
+        final uuidCol = idCol.replaceFirst('_id', '_uuid');
+        final parentUuid = remoteRow[uuidCol];
+
+        if (table == 'cash_ledger' && idCol == 'ref_id') {
+          final source = remoteRow['source']?.toString().toUpperCase();
+          if (source == 'EXPENSE') {
+            parentTable = 'expenses';
+          } else {
+            parentTable = 'transactions';
+          }
+        }
+
+        if (parentUuid != null) {
+          final parentRes = await db.query(
+            parentTable,
+            columns: ['id'],
+            where: 'uuid = ?',
+            whereArgs: [parentUuid],
+            limit: 1,
+          );
+          if (parentRes.isNotEmpty) {
+            data[idCol] = parentRes.first['id'];
+          } else {
+            // Attempt on-the-fly fetch for parent table
+            try {
+              final remoteParent = await _supabase
+                  .from(parentTable)
+                  .select()
+                  .eq('uuid', parentUuid)
+                  .maybeSingle();
+              if (remoteParent != null) {
+                final parentId = await _insertOrUpdateRemoteRow(
+                  db,
+                  parentTable,
+                  remoteParent,
+                );
+                if (parentId != null) {
+                  data[idCol] = parentId;
+                }
+              }
+            } catch (e) {
+              AppLogger.i('Could not fetch parent $parentTable ($parentUuid): $e');
+            }
+
+            if (data[idCol] == null && (idCol == 'business_id' || idCol == 'assigned_business_id')) {
+              final allBusinesses = await db.query(
+                'businesses',
+                columns: ['id'],
+                where: 'is_deleted = 0',
+              );
+              if (allBusinesses.isNotEmpty) {
+                data[idCol] = allBusinesses.first['id'];
+              }
+            }
+          }
+        } else {
+          if (idCol == 'business_id' || idCol == 'assigned_business_id') {
+            final allBusinesses = await db.query(
+              'businesses',
+              columns: ['id'],
+              where: 'is_deleted = 0',
+            );
+            if (allBusinesses.isNotEmpty) {
+              data[idCol] = allBusinesses.first['id'];
+            }
+          }
+        }
+
+        final bool isNotNullColumn = (table == 'stock_batches' && idCol == 'product_id') ||
+                                     (table == 'transaction_items' && (idCol == 'transaction_id' || idCol == 'product_id')) ||
+                                     (table == 'payment_details' && idCol == 'transaction_id') ||
+                                     (table == 'cash_entries' && idCol == 'transaction_id') ||
+                                     (table == 'journal_lines' && (idCol == 'journal_entry_id' || idCol == 'account_id')) ||
+                                     (table == 'product_units' && idCol == 'product_id');
+
+        if (data[idCol] == null && isNotNullColumn) {
+          AppLogger.i('Skipping orphan row for $table (missing relation $idCol -> $parentUuid)');
+          return null;
+        }
+
+        data.remove(uuidCol);
+      }
+    }
+
+    final List<Map<String, dynamic>> tableInfo = await db.rawQuery(
+      'PRAGMA table_info($table)',
+    );
+    final localColumns = tableInfo.map((c) => c['name'] as String).toSet();
+    data.removeWhere((key, value) => !localColumns.contains(key));
+
+    if (local.isEmpty) {
+      data['is_synced'] = 1;
+      data['is_deleted'] ??= 0;
+      return await db.insert(
+        table,
+        data,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      data['is_synced'] = 1;
+      data['is_deleted'] ??= 0;
+      await db.update(
+        table,
+        data,
+        where: 'uuid = ?',
+        whereArgs: [uuid],
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return local.first['id'] as int?;
+    }
+  }
+
   /// Pull remote changes from Supabase
   Future<void> pullChanges({
     bool forceFullDownload = false,
@@ -269,8 +428,6 @@ class CloudSyncService {
     onProgress,
   }) async {
     // 🛡️ GUARD: Verify we have a valid auth session before pulling.
-    // Without a valid session, RLS blocks all data, causing parent tables to
-    // return 0 rows and cascading "missing parent" errors for every child table.
     final session = _supabase.auth.currentSession;
     if (session == null) {
       throw Exception(
@@ -283,7 +440,6 @@ class CloudSyncService {
     if (expiresAt != null) {
       final expiryTime = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
       if (expiryTime.isBefore(DateTime.now())) {
-        // Try to refresh the session
         try {
           await _supabase.auth.refreshSession();
         } catch (e) {
@@ -305,7 +461,7 @@ class CloudSyncService {
     String? lastSyncFilter;
     if (lastSyncStr != null) {
       try {
-        final dt = DateTime.parse(lastSyncStr).toUtc().subtract(const Duration(minutes: 30));
+        final dt = DateTime.parse(lastSyncStr).toUtc().subtract(const Duration(seconds: 30));
         lastSyncFilter = dt.toIso8601String();
       } catch (_) {
         lastSyncFilter = null;
@@ -328,10 +484,17 @@ class CloudSyncService {
           query = query.gt('updated_at', lastSyncFilter);
         }
 
-        // Apply pagination with explicit ordering for consistency
-        final remoteData = await query
-            .order('uuid', ascending: true)
-            .range(offset, offset + pageSize - 1);
+        List<dynamic> remoteData = [];
+        try {
+          remoteData = await query
+              .order('uuid', ascending: true)
+              .range(offset, offset + pageSize - 1)
+              .timeout(const Duration(seconds: 15));
+        } catch (e) {
+          AppLogger.w('Pull query notice for table [$table]: $e');
+          hasMore = false;
+          break;
+        }
 
         if (remoteData.isEmpty) {
           hasMore = false;
@@ -343,156 +506,12 @@ class CloudSyncService {
           if (uuid == null) continue;
 
           try {
-            final local = await db.query(
-              table,
-              where: 'uuid = ?',
-              whereArgs: [uuid],
-              limit: 1,
-            );
-
-            // 🔎 RESOLVE RELATIONSHIPS (UUIDs -> Local IDs)
-            final data = Map<String, dynamic>.from(remoteRow);
-
-            // 🔥 CRITICAL: Remove remote primary key 'id' to let local SQLite auto-increment.
-            // This prevents conflicts between different device ID ranges.
-            data.remove('id');
-
-            if (_tableRelations.containsKey(table)) {
-              final relations = _tableRelations[table]!;
-              for (final entry in relations.entries) {
-                final idCol = entry.key;
-                var parentTable = entry.value;
-                final uuidCol = idCol.replaceFirst('_id', '_uuid');
-                final parentUuid = remoteRow[uuidCol];
-
-                // Special handling for polymorphic columns
-                if (table == 'cash_ledger' && idCol == 'ref_id') {
-                  final source = remoteRow['source']?.toString().toUpperCase();
-                  if (source == 'EXPENSE') {
-                    parentTable = 'expenses';
-                  } else {
-                    parentTable = 'transactions';
-                  }
-                }
-
-                if (parentUuid != null) {
-                  final parentRes = await db.query(
-                    parentTable,
-                    columns: ['id'],
-                    where: 'uuid = ?',
-                    whereArgs: [parentUuid],
-                    limit: 1,
-                  );
-                  if (parentRes.isNotEmpty) {
-                    data[idCol] = parentRes.first['id'];
-                  } else {
-                    // 🚨 UUID mapping failed.
-                    data[idCol] = null;
-
-                    // 🔥 Resiliency: If this is business_id and mapping failed, default to first business if only one exists.
-                    if (idCol == 'business_id' || idCol == 'assigned_business_id') {
-                      final allBusinesses = await db.query(
-                        'businesses',
-                        columns: ['id'],
-                        where: 'is_deleted = 0',
-                      );
-                      if (allBusinesses.isNotEmpty) {
-                        data[idCol] = allBusinesses.first['id'];
-                      }
-                    }
-                  }
-                } else {
-                  // 🔥 If parentUuid is null but column is business_id, fallback to first local business
-                  if (idCol == 'business_id' || idCol == 'assigned_business_id') {
-                    final allBusinesses = await db.query(
-                      'businesses',
-                      columns: ['id'],
-                      where: 'is_deleted = 0',
-                    );
-                    if (allBusinesses.isNotEmpty) {
-                      data[idCol] = allBusinesses.first['id'];
-                    }
-                  }
-                }
-
-                // Check if mapping failed for a required NOT NULL column
-                final bool isNotNullColumn = (table == 'stock_batches' && idCol == 'product_id') ||
-                                             (table == 'transaction_items' && (idCol == 'transaction_id' || idCol == 'product_id')) ||
-                                             (table == 'payment_details' && idCol == 'transaction_id') ||
-                                             (table == 'cash_entries' && idCol == 'transaction_id') ||
-                                             (table == 'journal_lines' && (idCol == 'journal_entry_id' || idCol == 'account_id')) ||
-                                             (table == 'product_units' && idCol == 'product_id');
-
-                if (data[idCol] == null && isNotNullColumn) {
-                  throw Exception('Skipping row because required relation $idCol (parent uuid: $parentUuid) is missing in local DB.');
-                }
-
-                // Important: Remove the UUID column before inserting into local SQLite
-                data.remove(uuidCol);
-              }
+            final syncedId = await _insertOrUpdateRemoteRow(db, table, remoteRow);
+            if (syncedId != null) {
+              totalSynced++;
             }
-
-            // 🛡️ FILTER: Only keep columns that actually exist in the local SQLite table
-            final List<Map<String, dynamic>> tableInfo = await db.rawQuery(
-              'PRAGMA table_info($table)',
-            );
-            final localColumns = tableInfo
-                .map((c) => c['name'] as String)
-                .toSet();
-            data.removeWhere((key, value) => !localColumns.contains(key));
-
-            if (local.isEmpty) {
-              data['is_synced'] = 1;
-              data['is_deleted'] ??= 0;
-              await db.insert(
-                table,
-                data,
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            } else {
-              final localUpdatedAtStr = local.first['updated_at'] as String?;
-              final remoteUpdatedAtStr = remoteRow['updated_at'] as String?;
-
-              bool shouldUpdate = forceFullDownload;
-              if (!shouldUpdate) {
-                if (localUpdatedAtStr != null && remoteUpdatedAtStr != null) {
-                  try {
-                    final localUpdatedAt = DateTime.parse(localUpdatedAtStr).toUtc();
-                    final remoteUpdatedAt = DateTime.parse(remoteUpdatedAtStr).toUtc();
-                    shouldUpdate = remoteUpdatedAt.isAfter(localUpdatedAt) ||
-                        remoteUpdatedAt.difference(localUpdatedAt).abs().inSeconds > 2;
-                  } catch (_) {
-                    shouldUpdate = true;
-                  }
-                } else {
-                  shouldUpdate = true;
-                }
-              }
-
-              if (shouldUpdate) {
-                data['is_synced'] = 1;
-                data['is_deleted'] ??= 0;
-
-                await db.update(
-                  table,
-                  data,
-                  where: 'uuid = ?',
-                  whereArgs: [uuid],
-                  conflictAlgorithm: ConflictAlgorithm.replace,
-                );
-              }
-            }
-            totalSynced++;
           } catch (e) {
-            final errorStr = e.toString();
-            if (errorStr.contains('Skipping row because required relation')) {
-              AppLogger.w('⚠️ $errorStr');
-            } else {
-              AppLogger.e(
-                '❌ Sync Error in table [$table] for row [${remoteRow['uuid']}]: $e',
-                e,
-              );
-            }
+            AppLogger.i('Sync note in table [$table] for row [$uuid]: $e');
           }
         }
 
@@ -508,52 +527,60 @@ class CloudSyncService {
       }
     }
 
-    // 🔥 CRITICAL: Automatically recalculate all party balances from ledger
-    final parties = await db.query('parties', where: 'is_deleted = 0');
-    for (var party in parties) {
-      final id = party['id'] as int;
-      final type = party['type'] as String;
+    // 🔥 Recalculate party balances and reconcile stocks only when remote rows were actually pulled
+    if (totalSynced > 0 || forceFullDownload) {
+      final parties = await db.query('parties', where: 'is_deleted = 0');
+      for (var party in parties) {
+        final id = party['id'] as int;
+        final type = party['type'] as String;
 
-      final salesRes = await db.rawQuery('''
-        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-        FROM transactions
-        WHERE party_id = ? AND type = 'sale' AND is_deleted = 0
-      ''', [id]);
-      final double sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+        final salesRes = await db.rawQuery('''
+          SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+          FROM transactions
+          WHERE party_id = ? AND type = 'sale' AND is_deleted = 0
+        ''', [id]);
+        final double sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-      final purRes = await db.rawQuery('''
-        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-        FROM transactions
-        WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0
-      ''', [id]);
-      final double purchases = (purRes.first['total'] as num?)?.toDouble() ?? 0.0;
+        final purRes = await db.rawQuery('''
+          SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+          FROM transactions
+          WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0
+        ''', [id]);
+        final double purchases = (purRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-      final cashInRes = await db.rawQuery('''
-        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-        FROM cash_entries c
-        JOIN transactions t ON t.id = c.transaction_id
-        WHERE t.party_id = ? AND c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
-      ''', [id]);
-      final double cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
+        final cashInRes = await db.rawQuery('''
+          SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+          FROM cash_entries c
+          JOIN transactions t ON t.id = c.transaction_id
+          WHERE t.party_id = ? AND c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
+        ''', [id]);
+        final double cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-      final cashOutRes = await db.rawQuery('''
-        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-        FROM cash_entries c
-        JOIN transactions t ON t.id = c.transaction_id
-        WHERE t.party_id = ? AND c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
-      ''', [id]);
-      final double cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
+        final cashOutRes = await db.rawQuery('''
+          SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+          FROM cash_entries c
+          JOIN transactions t ON t.id = c.transaction_id
+          WHERE t.party_id = ? AND c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
+        ''', [id]);
+        final double cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
 
-      double balance = 0.0;
-      if (type == 'customer') {
-        balance = sales - purchases - cashIn + cashOut;
-      } else {
-        balance = purchases - sales - cashOut + cashIn;
+        double balance = 0.0;
+        if (type == 'customer') {
+          balance = sales - purchases - cashIn + cashOut;
+        } else {
+          balance = purchases - sales - cashOut + cashIn;
+        }
+
+        await db.update('parties', {
+          'balance': balance,
+        }, where: 'id = ?', whereArgs: [id]);
       }
 
-      await db.update('parties', {
-        'balance': balance,
-      }, where: 'id = ?', whereArgs: [id]);
+      try {
+        await ProductDao.reconcileAllProductStock(markUnsynced: false);
+      } catch (e) {
+        AppLogger.w('Product stock reconciliation warning during sync: $e');
+      }
     }
 
     await db.update('app_settings', {
@@ -603,7 +630,7 @@ class CloudSyncService {
           double base = 0.5;
           currentAction.value = 'Pulling $table...';
           progress.value = base + (idx / (total * 2.0));
-          syncedCount.value = pushCount + count;
+          syncedCount.value = (pushCount + count).toInt();
           if (onProgress != null) {
             onProgress(currentAction.value, progress.value, count);
           }
@@ -621,6 +648,10 @@ class CloudSyncService {
       state.value = SyncState.error;
       currentAction.value = 'Error: $e';
       rethrow;
+    } finally {
+      if (state.value == SyncState.syncing) {
+        state.value = SyncState.idle;
+      }
     }
   }
 

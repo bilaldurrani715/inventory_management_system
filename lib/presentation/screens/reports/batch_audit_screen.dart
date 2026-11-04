@@ -97,23 +97,29 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
         foregroundColor: AppColors.primary,
         elevation: 1,
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            _buildHeaderSummary(purchasedQty, remainingQtyDb),
-            const SizedBox(height: 16),
-            Expanded(child: _buildSalesList()),
-            const SizedBox(height: 16),
-            _buildFooterSummary(
-              totalSold,
-              calculatedRemaining,
-              isDiscrepancy,
-              totalRevenue,
-              totalProfit,
-              stockValue,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeaderSummary(purchasedQty, remainingQtyDb),
+                const SizedBox(height: 16),
+                _buildSalesList(),
+                const SizedBox(height: 16),
+                _buildFooterSummary(
+                  totalSold,
+                  calculatedRemaining,
+                  isDiscrepancy,
+                  totalRevenue,
+                  totalProfit,
+                  stockValue,
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -191,10 +197,10 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
       return AppCard(
         child: Center(
           child: Padding(
-            padding: EdgeInsets.all(32.0),
+            padding: const EdgeInsets.all(32.0),
             child: Text(
               AppLocalizations.of(context)?.noSalesRecordedFromThisBatchYet ?? 'No sales recorded from this batch yet.',
-              style: TextStyle(color: Colors.black54),
+              style: const TextStyle(color: Colors.black54),
             ),
           ),
         ),
@@ -216,14 +222,15 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             ),
             child: Text(
               AppLocalizations.of(context)?.salesHistory ?? 'Sales History',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: _sales.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _sales.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (context, index) {
                 final sale = _sales[index];
                 final qty = (sale['quantity'] as num?)?.toDouble() ?? 0;
                 final price = (sale['unit_price'] as num?)?.toDouble() ?? 0;
@@ -283,7 +290,6 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 );
               },
             ),
-          ),
         ],
       ),
     );

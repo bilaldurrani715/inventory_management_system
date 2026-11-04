@@ -490,46 +490,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
       text: (activeUser?['secret_password'] as String?) ?? '',
     );
 
+    bool obscureSecretCode = true;
+
     if (!mounted) return;
     await showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: Text(AppLocalizations.of(context)?.editProfile ?? 'Edit Profile'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Name',
-                    border: OutlineInputBorder(),
-                  ),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(AppLocalizations.of(context)?.editProfile ?? 'Edit Profile'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Name',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: phoneCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Phone',
+                        border: OutlineInputBorder(),
+                      ),
+                      keyboardType: TextInputType.phone,
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: secretCodeCtrl,
+                      obscureText: obscureSecretCode,
+                      decoration: InputDecoration(
+                        labelText: 'Personal Secret Code (for Edit/Delete)',
+                        border: const OutlineInputBorder(),
+                        helperText: 'Used to authorize editing/deleting entries & viewing profit',
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscureSecretCode ? Icons.visibility_off : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setDialogState(() {
+                              obscureSecretCode = !obscureSecretCode;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: phoneCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone',
-                    border: OutlineInputBorder(),
-                  ),
-                  keyboardType: TextInputType.phone,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: secretCodeCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Personal Secret Code (for Edit/Delete)',
-                    border: OutlineInputBorder(),
-                    helperText: 'Used to authorize editing/deleting entries & viewing profit',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
+              ),
+              actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
@@ -581,5 +595,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       },
     );
-  }
+  },
+);
+}
 }

@@ -1011,6 +1011,46 @@ class _TransactionScreenState extends State<TransactionScreen> {
           return;
         }
 
+        // 🛑 PREVENT OVERSELLING: Validate stock limits before proceeding
+        if (flow == CashFlow.cashIn && !isReservedSale) {
+          double calcBaseQty = i.baseQty;
+          if (i.useConversion) {
+            if (i.isIronMode || i.isTRMode) {
+              calcBaseQty = i.saleQty;
+            } else {
+              calcBaseQty = i.conversionMultiply
+                  ? i.saleQty * i.conversionFactor
+                  : i.saleQty / i.conversionFactor;
+            }
+          }
+
+          if (i.batchId != null) {
+            // Option 1: Manual Batch Selection -> Check selected batch remaining
+            final batch = i.batches.firstWhere(
+              (b) => b['id'] == i.batchId,
+              orElse: () => <String, dynamic>{},
+            );
+            final remaining = (batch['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+            if (calcBaseQty > remaining) {
+              final cNo = batch['container_no'] ?? 'Selected Batch';
+              _msg('❌ Cannot Sell: Batch #$cNo only has $remaining available in stock. You entered $calcBaseQty.');
+              return;
+            }
+          } else {
+            // Option 2: FIFO Auto-deduct Mode -> Check total available product stock
+            final prod = products.firstWhere(
+              (p) => p['id'] == i.productId,
+              orElse: () => <String, dynamic>{},
+            );
+            final totalStock = (prod['stock'] as num?)?.toDouble() ?? 0.0;
+            if (calcBaseQty > totalStock) {
+              final pName = prod['display_name'] ?? prod['name'] ?? 'Product';
+              _msg('❌ Cannot Sell: "$pName" only has $totalStock available in total stock across all batches. You entered $calcBaseQty.');
+              return;
+            }
+          }
+        }
+
         double dbQty = i.saleQty;
         double dbBaseQty = i.baseQty;
         double dbPrice = i.price;
@@ -2057,43 +2097,73 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           /// QTY & PRICE
           /// =========================
-          Row(
-            children: [
-              Expanded(
-                child: AppTextField(
-                  controller: row.qtyController,
-                  label:
-                      'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) {
-                    row.saleQty = double.tryParse(v) ?? 0;
-                    if (row.isSubUnitEnabled && row.sellInSubUnit) {
-                      row.baseQty = row.saleQty / row.subUnitConversionRate;
-                    } else {
-                      row.baseQty = row.saleQty;
-                    }
-                    setState(() {});
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppTextField(
-                  controller: row.priceController,
-                  label:
-                      'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) =>
-                      setState(() => row.price = double.tryParse(v) ?? 0),
-                ),
-              ),
+          () {
+            // Real-time stock feedback for sale flow
+            final isSaleRow = flow == CashFlow.cashIn && !isReservedSale;
+            double availableStock = 0.0;
+            String stockLabel = '';
+            if (isSaleRow && row.productId != null) {
+              if (row.batchId != null) {
+                final b = row.batches.firstWhere(
+                  (x) => x['id'] == row.batchId,
+                  orElse: () => <String, dynamic>{},
+                );
+                availableStock = (b['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+                stockLabel = 'Batch #${b['container_no'] ?? ''}';
+              } else if (product.isNotEmpty) {
+                availableStock = (product['stock'] as num?)?.toDouble() ?? 0.0;
+                stockLabel = 'Total Stock';
+              }
+            }
+            final maxAllowedSale = (row.isSubUnitEnabled && row.sellInSubUnit)
+                ? availableStock * row.subUnitConversionRate
+                : availableStock;
+            final isOversellingRow = isSaleRow && row.productId != null && row.saleQty > maxAllowedSale;
 
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.red),
-                onPressed: () async => _removeItem(row),
-              ),
-            ],
-          ),
+            return Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    controller: row.qtyController,
+                    label:
+                        'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
+                    keyboardType: TextInputType.number,
+                    helperText: isSaleRow && row.productId != null && !isOversellingRow
+                        ? 'Available ($stockLabel): ${StockFormatter.format(availableStock, row.baseUnit)}'
+                        : null,
+                    errorText: isOversellingRow
+                        ? 'Exceeds $stockLabel! Max: ${maxAllowedSale.toStringAsFixed(2)}'
+                        : null,
+                    onChanged: (v) {
+                      row.saleQty = double.tryParse(v) ?? 0;
+                      if (row.isSubUnitEnabled && row.sellInSubUnit) {
+                        row.baseQty = row.saleQty / row.subUnitConversionRate;
+                      } else {
+                        row.baseQty = row.saleQty;
+                      }
+                      setState(() {});
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: AppTextField(
+                    controller: row.priceController,
+                    label:
+                        'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) =>
+                        setState(() => row.price = double.tryParse(v) ?? 0),
+                  ),
+                ),
+
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.red),
+                  onPressed: () async => _removeItem(row),
+                ),
+              ],
+            );
+          }(),
         ],
       ),
     );

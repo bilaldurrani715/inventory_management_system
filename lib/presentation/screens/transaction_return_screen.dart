@@ -198,6 +198,221 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
     }
   }
 
+  Future<Map<String, dynamic>?> _searchPartyDialog() async {
+    final controller = TextEditingController();
+    List<Map<String, dynamic>> filtered = List.from(parties);
+
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            void filter(String value) {
+              setDialog(() {
+                final q = value.toLowerCase().trim();
+                if (q.isEmpty) {
+                  filtered = List.from(parties);
+                } else {
+                  filtered = parties.where((e) {
+                    final name = (e['name'] ?? '').toString().toLowerCase();
+                    final type = (e['type'] ?? '').toString().toLowerCase();
+                    final phone = (e['phone'] ?? '').toString().toLowerCase();
+                    final idStr = (e['id'] ?? '').toString().toLowerCase();
+                    return name.contains(q) ||
+                        type.contains(q) ||
+                        phone.contains(q) ||
+                        idStr.contains(q);
+                  }).toList();
+                }
+              });
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Row(
+                children: [
+                  Icon(Icons.person_search, color: AppColors.primary),
+                  SizedBox(width: 8),
+                  Text('Search Customer / Supplier'),
+                ],
+              ),
+              content: SizedBox(
+                width: 480,
+                height: 480,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: 'Type party name, phone, or type...',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      onChanged: filter,
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No matching parties found',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (_, i) {
+                                final item = filtered[i];
+                                final isCust = (item['type'] ?? '').toString().toLowerCase() == 'customer';
+                                final phone = (item['phone'] ?? '').toString();
+
+                                return ListTile(
+                                  dense: true,
+                                  leading: CircleAvatar(
+                                    backgroundColor: isCust
+                                        ? Colors.blue.shade50
+                                        : Colors.orange.shade50,
+                                    child: Icon(
+                                      isCust ? Icons.person : Icons.store,
+                                      color: isCust
+                                          ? Colors.blue.shade700
+                                          : Colors.orange.shade700,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    item['name'] ?? '',
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                  subtitle: Text(
+                                    '${(item['type'] ?? '').toString().toUpperCase()}${phone.isNotEmpty ? ' • $phone' : ''}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  onTap: () => Navigator.pop(context, item),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>?> _searchProductDialog() async {
+    final controller = TextEditingController();
+    List<Map<String, dynamic>> filtered = List.from(allProducts);
+
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            void filter(String value) {
+              setDialog(() {
+                final q = value.toLowerCase().trim();
+                if (q.isEmpty) {
+                  filtered = List.from(allProducts);
+                } else {
+                  filtered = allProducts.where((e) {
+                    final name = (e['name'] ?? '').toString().toLowerCase();
+                    final idStr = (e['id'] ?? '').toString().toLowerCase();
+                    return name.contains(q) || idStr.contains(q);
+                  }).toList();
+                }
+              });
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, color: AppColors.primary),
+                  SizedBox(width: 8),
+                  Text('Search Product'),
+                ],
+              ),
+              content: SizedBox(
+                width: 480,
+                height: 480,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: 'Type product name...',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      onChanged: filter,
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No matching products found',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (_, i) {
+                                final prod = filtered[i];
+                                final price = (prod['sale_price'] as num?)?.toDouble() ?? 0.0;
+                                final unit = prod['unit']?.toString() ?? 'PCS';
+
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    prod['name'] ?? '',
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                  subtitle: Text(
+                                    'Sale Price: Rs ${CurrencyFormatter.format(price)} • Unit: $unit',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  onTap: () => Navigator.pop(context, prod),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _onInvoiceSelected(int? tId) async {
     setState(() {
       selectedTransactionId = tId;
@@ -762,22 +977,66 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Select Party',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  'Select Customer / Supplier',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
-                const SizedBox(height: 8),
-                AppDropdown<int>(
-                  value: selectedPartyId,
-                  label: 'Select Party',
-                  items: parties
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p['id'] as int,
-                          child: Text('${p['name']} (${p['type']})'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: _onPartySelected,
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: () async {
+                    final result = await _searchPartyDialog();
+                    if (result != null) {
+                      _onPartySelected(result['id'] as int?);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Search Customer / Party *',
+                      hintText: 'Click to search customer or supplier...',
+                      prefixIcon: const Icon(Icons.person_search_outlined, color: AppColors.primary),
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (selectedPartyId != null)
+                            IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () => _onPartySelected(null),
+                              tooltip: 'Clear Selection',
+                            ),
+                          const Icon(Icons.arrow_drop_down),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                    ),
+                    child: Builder(
+                      builder: (context) {
+                        if (selectedPartyId == null) {
+                          return const Text(
+                            'Select Customer / Supplier (Click to Search)',
+                            style: TextStyle(color: Colors.grey, fontSize: 15),
+                          );
+                        }
+                        final partyMatches = parties.where((p) => p['id'] == selectedPartyId);
+                        final partyName = partyMatches.isNotEmpty
+                            ? '${partyMatches.first['name']} (${partyMatches.first['type']})'
+                            : 'Party #$selectedPartyId';
+                        return Text(
+                          partyName,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
 
                 if (selectedPartyId != null) ...[
@@ -873,31 +1132,40 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              // Product Dropdown
+                              // Product Search Picker
                               Expanded(
                                 flex: 4,
-                                child: AppDropdown<int>(
-                                  value: row.productId,
-                                  label: 'Product',
-                                  items: allProducts
-                                      .map(
-                                        (p) => DropdownMenuItem<int>(
-                                          value: p['id'] as int,
-                                          child: Text(p['name']?.toString() ?? ''),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (pId) {
-                                    if (pId == null) return;
-                                    final pMatch = allProducts.firstWhere(
-                                      (p) => p['id'] == pId,
-                                      orElse: () => {},
-                                    );
-                                    setState(() {
-                                      row.onProductChanged(pMatch);
-                                      _calculateRefundAmount();
-                                    });
+                                child: InkWell(
+                                  onTap: () async {
+                                    final pMatch = await _searchProductDialog();
+                                    if (pMatch != null) {
+                                      setState(() {
+                                        row.onProductChanged(pMatch);
+                                        _calculateRefundAmount();
+                                      });
+                                    }
                                   },
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: InputDecorator(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Product',
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
+                                      border: OutlineInputBorder(),
+                                      suffixIcon: Icon(Icons.search, size: 18),
+                                    ),
+                                    child: Text(
+                                      row.selectedProduct?['name'] ?? 'Select Product (Search)',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: row.selectedProduct == null ? Colors.grey : null,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),

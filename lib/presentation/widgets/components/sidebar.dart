@@ -38,11 +38,11 @@ class _SidebarState extends State<Sidebar> {
     super.initState();
     _menuScrollCtrl = ScrollController();
 
-    // Start periodic auto-sync (pulls/pushes every 30s)
-    syncService.startPeriodicSync(interval: const Duration(seconds: 30));
+    // Start periodic auto-sync (pulls/pushes every 2 minutes)
+    syncService.startPeriodicSync(interval: const Duration(minutes: 2));
 
-    // Check sync status every 30 seconds
-    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    // Check sync status every 60 seconds
+    _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       syncService.checkStatus();
       UserDao.forceLockIfBlocked();
     });

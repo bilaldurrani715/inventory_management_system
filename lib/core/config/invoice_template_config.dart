@@ -89,7 +89,7 @@ class InvoiceTemplateConfig {
   }
 
   /// Set to false to hide all default templates (Standard, Modern, Minimal, Thermal).
-  static const bool showDefaultTemplates = true;
+  static const bool showDefaultTemplates = false;
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
   static const bool showNajidTemplate = false;
@@ -104,5 +104,5 @@ class InvoiceTemplateConfig {
   static const bool showMasterAutoTemplate = false;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
-  static const bool showSufyanTemplate = false;
+  static const bool showSufyanTemplate = true;
 }

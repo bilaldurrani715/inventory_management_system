@@ -28,6 +28,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
   final _salesmenListCtrl = TextEditingController();
   final _currencyCtrl = TextEditingController();
   final _secretPasswordCtrl = TextEditingController();
+  bool _obscureSecretPassword = true;
   String _template = 'Standard';
   bool _taxEnabled = false;
   double _taxPercentage = 0.0;
@@ -365,11 +366,21 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         const SizedBox(height: 16),
         TextFormField(
           controller: _secretPasswordCtrl,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: _obscureSecretPassword,
+          decoration: InputDecoration(
             labelText: 'Business Default Secret Code (Fallback)',
             helperText: 'Fallback code if a Super Admin or user has not set their personal code',
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscureSecretPassword ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () {
+                setState(() {
+                  _obscureSecretPassword = !_obscureSecretPassword;
+                });
+              },
+            ),
           ),
         ),
         const SizedBox(height: 32),

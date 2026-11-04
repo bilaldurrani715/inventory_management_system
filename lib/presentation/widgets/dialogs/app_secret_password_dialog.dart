@@ -45,6 +45,7 @@ class _SecretPasswordDialogContent extends StatefulWidget {
 
 class _SecretPasswordDialogContentState extends State<_SecretPasswordDialogContent> {
   late final TextEditingController _ctrl;
+  bool _obscureText = true;
 
   @override
   void initState() {
@@ -71,7 +72,17 @@ class _SecretPasswordDialogContentState extends State<_SecretPasswordDialogConte
       content: AppTextField(
         controller: _ctrl,
         label: loc?.password ?? 'Password',
-        obscureText: true,
+        obscureText: _obscureText,
+        suffixIcon: IconButton(
+          icon: Icon(
+            _obscureText ? Icons.visibility_off : Icons.visibility,
+          ),
+          onPressed: () {
+            setState(() {
+              _obscureText = !_obscureText;
+            });
+          },
+        ),
         keyboardType: TextInputType.text,
       ),
       actions: [
