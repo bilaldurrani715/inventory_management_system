@@ -94,7 +94,7 @@ class DashboardDao {
     }
     final cogsRes = await db.rawQuery('''
       SELECT ROUND(IFNULL(SUM(
-        ti.quantity * COALESCE(
+        COALESCE(NULLIF(ti.base_quantity, 0), ti.quantity) * COALESCE(
           NULLIF(ti.cost_rate, 0),
           NULLIF(sb.purchase_rate, 0),
           NULLIF(p.cost_price, 0),
@@ -107,7 +107,7 @@ class DashboardDao {
       JOIN transactions t ON t.id = ti.transaction_id
       JOIN products p ON p.id = ti.product_id
       LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
-      WHERE t.type = 'sale' AND t.is_deleted = 0 AND ti.is_deleted = 0 AND t.business_id = ?$cogsFilter
+      WHERE t.type = 'sale' AND t.is_deleted = 0 AND ti.is_deleted = 0 AND t.business_id = ? AND LOWER(COALESCE(t.bill_no, '')) NOT LIKE '%opening%'$cogsFilter
     ''', [businessId, ...dateArgs]);
     final cogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
 
@@ -168,7 +168,10 @@ class DashboardDao {
     for (final c in customers) {
       final double totalAmt = (c['total_amount'] as num?)?.toDouble() ?? 0.0;
       final double settledAmt = (c['settled_amount'] as num?)?.toDouble() ?? 0.0;
-      final double pending = totalAmt - settledAmt;
+      double pending = totalAmt - settledAmt;
+      if (totalAmt == 0 && settledAmt == 0) {
+        pending = (c['balance'] as num?)?.toDouble() ?? 0.0;
+      }
       if (pending > 0.001) {
         total += pending;
       }
@@ -186,7 +189,11 @@ class DashboardDao {
     for (final s in suppliers) {
       final double totalAmt = (s['total_amount'] as num?)?.toDouble() ?? 0.0;
       final double settledAmt = (s['settled_amount'] as num?)?.toDouble() ?? 0.0;
-      final double pending = totalAmt - settledAmt;
+      double pending = totalAmt - settledAmt;
+      if (totalAmt == 0 && settledAmt == 0) {
+        final b = (s['balance'] as num?)?.toDouble() ?? 0.0;
+        pending = b.abs();
+      }
       if (pending > 0.001) {
         total += pending;
       }
@@ -380,10 +387,10 @@ class DashboardDao {
     LEFT JOIN parties pr
       ON pr.id = t.party_id
 
-    JOIN transaction_items ti
+    LEFT JOIN transaction_items ti
       ON ti.transaction_id = t.id AND ti.is_deleted = 0
 
-    JOIN products p
+    LEFT JOIN products p
       ON p.id = ti.product_id
 
     LEFT JOIN stock_batches sb
@@ -453,8 +460,11 @@ class DashboardDao {
       t.total                 AS total,
       t.salesman              AS salesman,
       t.created_at            AS created_at,
+      t.sale_mode             AS sale_mode,
+      t.sale_status           AS sale_status,
       t.discount              AS discount,
       t.discount_percent      AS discount_percent,
+      t.is_return             AS is_return,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 
@@ -483,10 +493,10 @@ class DashboardDao {
     LEFT JOIN parties pr
       ON pr.id = t.party_id
 
-    JOIN transaction_items ti
+    LEFT JOIN transaction_items ti
       ON ti.transaction_id = t.id AND ti.is_deleted = 0
 
-    JOIN products p
+    LEFT JOIN products p
       ON p.id = ti.product_id
 
     LEFT JOIN stock_batches sb

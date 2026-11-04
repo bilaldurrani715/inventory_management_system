@@ -252,7 +252,8 @@ class ProductDao {
               COALESCE(SUM(CASE WHEN t.type = 'purchase' AND (t.is_return = 0 OR t.is_return IS NULL) THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) -
               COALESCE(SUM(CASE WHEN t.type = 'purchase' AND t.is_return = 1 THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) -
               COALESCE(SUM(CASE WHEN t.type = 'sale' AND (t.is_return = 0 OR t.is_return IS NULL) THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) +
-              COALESCE(SUM(CASE WHEN t.type = 'sale' AND t.is_return = 1 THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0)
+              COALESCE(SUM(CASE WHEN t.type = 'sale' AND t.is_return = 1 THEN COALESCE(ti.base_quantity, ti.quantity, 0) ELSE 0 END), 0) +
+              COALESCE((SELECT SUM(sa.difference_qty) FROM stock_adjustments sa WHERE sa.product_id = p.id AND (sa.is_deleted = 0 OR sa.is_deleted IS NULL)), 0)
             , 4) AS true_stock
         FROM products p
         LEFT JOIN transaction_items ti ON ti.product_id = p.id AND (ti.is_deleted = 0 OR ti.is_deleted IS NULL)

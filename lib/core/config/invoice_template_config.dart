@@ -42,6 +42,9 @@ class InvoiceTemplateConfig {
   /// 🔥 Enable Role-Based Access Control & Staff Management.
   static bool enableRoleBasedAccess = false;
 
+  /// 🔥 Enable Stock Adjustment & Zero-Out with Audit History.
+  static bool enableStockAdjustment = true;
+
   static Future<void> initialize(int businessId) async {
     final features = await BusinessSettingsDao.getFeatures(businessId);
     bool hasExplicitRoleFeature = false;
@@ -69,6 +72,8 @@ class InvoiceTemplateConfig {
       } else if (name == 'enable_role_based_access') {
         enableRoleBasedAccess = enabled;
         hasExplicitRoleFeature = true;
+      } else if (name == 'enable_stock_adjustment') {
+        enableStockAdjustment = enabled;
       }
     }
 
@@ -89,7 +94,7 @@ class InvoiceTemplateConfig {
   }
 
   /// Set to false to hide all default templates (Standard, Modern, Minimal, Thermal).
-  static const bool showDefaultTemplates = false;
+  static const bool showDefaultTemplates = true;
 
   /// Set to false to hide the "Najid Fancy Showroom" template.
   static const bool showNajidTemplate = false;
@@ -104,5 +109,5 @@ class InvoiceTemplateConfig {
   static const bool showMasterAutoTemplate = false;
 
   /// Set to false to hide the "Sufyan and Brothers" template.
-  static const bool showSufyanTemplate = true;
+  static const bool showSufyanTemplate = false;
 }

@@ -371,7 +371,10 @@ class _PartyListScreenState extends State<PartyListScreen>
           final p = data[index];
           final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
-          final double pending = total - settled;
+          double pending = total - settled;
+          if (total == 0 && settled == 0) {
+            pending = (p['balance'] as num?)?.toDouble() ?? 0;
+          }
 
           final bool isZero = pending.abs() < 0.001;
 
@@ -563,7 +566,10 @@ class _PartyListScreenState extends State<PartyListScreen>
         buildIndexedRow: (index, p) {
           final double total = (p['total_amount'] as num?)?.toDouble() ?? 0;
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
-          final double pending = total - settled;
+          double pending = total - settled;
+          if (total == 0 && settled == 0) {
+            pending = (p['balance'] as num?)?.toDouble() ?? 0;
+          }
 
           final bool isZero = pending.abs() < 0.001;
 

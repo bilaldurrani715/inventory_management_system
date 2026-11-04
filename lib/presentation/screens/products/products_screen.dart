@@ -20,6 +20,8 @@ import 'package:inventory_management_system/presentation/widgets/components/side
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
+import 'package:inventory_management_system/data/daos/stock_adjustment_dao.dart';
+import 'package:intl/intl.dart';
 
 /* ========================= BREAKPOINTS ========================= */
 
@@ -63,6 +65,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   Future<void> _loadProducts() async {
     if (mounted) setState(() => loading = true);
     final businessId = await UserDao.getActiveBusinessId();
+    await InvoiceTemplateConfig.initialize(businessId);
     final settings = await BusinessSettingsDao.getSettings(businessId);
     _showCustomDetails = (settings?['show_custom_details'] ?? 1) == 1;
     final data = await ProductDao.getProductsWithStock(businessId: businessId);
@@ -1157,6 +1160,645 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
+  Future<void> _handleStockAdjustment(Map<String, dynamic> p) async {
+    final ok = await AppSecretPasswordDialog.confirm(context);
+    if (!ok) return;
+
+    if (!mounted) return;
+    await _showStockAdjustmentDialog(p);
+  }
+
+  Future<void> _showStockAdjustmentDialog(Map<String, dynamic> p) async {
+    final businessId = await UserDao.getActiveBusinessId();
+    final productId = p['id'] as int;
+    final productName = p['name']?.toString() ?? 'Product';
+    final unit = p['unit']?.toString() ?? 'PCS';
+
+    double currentStock = (p['stock'] as num?)?.toDouble() ?? 0.0;
+    List<Map<String, dynamic>> history = await StockAdjustmentDao.getHistory(productId);
+
+    final zeroReasonCtrl = TextEditingController(text: 'Physical audit zero out');
+    final targetQtyCtrl = TextEditingController();
+    final customReasonCtrl = TextEditingController();
+    int activeTab = 0; // 0: Adjust / Zero Out, 1: Audit History
+
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setStateDialog) {
+          final isZero = currentStock <= 0.0001;
+
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Container(
+              width: 580,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F9FF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBAE6FD)),
+                        ),
+                        child: const Icon(Icons.tune_rounded, color: Color(0xFF0284C7), size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              productName,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Text(
+                                  'Current Stock: ',
+                                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: isZero ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: isZero ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '$currentStock $unit',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: isZero ? const Color(0xFFDC2626) : const Color(0xFF059669),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(dialogCtx),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Safe Notice Banner
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.shield_outlined, size: 18, color: Color(0xFF475569)),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Supplier purchase bills, customer invoices, and ledger calculations are NOT changed. All actions are logged for audit.',
+                            style: TextStyle(fontSize: 11.5, color: Color(0xFF475569), height: 1.3),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Segmented Tabs
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.all(3),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setStateDialog(() => activeTab = 0),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: activeTab == 0 ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                                boxShadow: activeTab == 0
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.04),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Adjust / Zero Out',
+                                  style: TextStyle(
+                                    fontWeight: activeTab == 0 ? FontWeight.bold : FontWeight.w500,
+                                    fontSize: 13,
+                                    color: activeTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setStateDialog(() => activeTab = 1),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: activeTab == 1 ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                                boxShadow: activeTab == 1
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.04),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Audit History (${history.length})',
+                                  style: TextStyle(
+                                    fontWeight: activeTab == 1 ? FontWeight.bold : FontWeight.w500,
+                                    fontSize: 13,
+                                    color: activeTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  if (activeTab == 0) ...[
+                    // QUICK ZERO OUT SECTION
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.exposure_zero, color: Color(0xFFDC2626), size: 20),
+                              SizedBox(width: 8),
+                              Text(
+                                'Make Stock 0 (Zero Out)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: Color(0xFF991B1B),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Sets available stock to 0 while preserving a batch snapshot so you can restore it anytime.',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF7F1D1D)),
+                          ),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: zeroReasonCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Reason / Audit Note',
+                              hintText: 'e.g. Physical count zero / Damaged goods / Recount',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            ),
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: isZero ? Colors.grey : const Color(0xFFDC2626),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: isZero
+                                  ? null
+                                  : () async {
+                                      final confirm = await showDialog<bool>(
+                                        context: dialogCtx,
+                                        builder: (c) => AlertDialog(
+                                          title: const Text('Confirm Stock Zero-Out'),
+                                          content: Text(
+                                            'Make stock 0 for $productName ($currentStock $unit)?\n\n'
+                                            '• Supplier purchase bills & ledgers will NOT be changed.\n'
+                                            '• A batch snapshot will be saved in audit history for restoration.',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(c, false),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+                                              onPressed: () => Navigator.pop(c, true),
+                                              child: const Text('Make Stock 0', style: TextStyle(color: Colors.white)),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+
+                                      if (confirm == true) {
+                                        final success = await StockAdjustmentDao.zeroOutStock(
+                                          businessId: businessId,
+                                          productId: productId,
+                                          reason: zeroReasonCtrl.text.trim(),
+                                        );
+
+                                        if (success) {
+                                          final newHist = await StockAdjustmentDao.getHistory(productId);
+                                          final updatedStock = await ProductDao.getCurrentStockBaseUnit(productId: productId);
+                                          setStateDialog(() {
+                                            currentStock = updatedStock;
+                                            history = newHist;
+                                          });
+                                          await _loadProducts();
+
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text('Stock for $productName zeroed out! Audit log saved.'),
+                                                backgroundColor: const Color(0xFF059669),
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      }
+                                    },
+                              icon: const Icon(Icons.exposure_zero_rounded, size: 18),
+                              label: Text(isZero ? 'Stock is Already 0' : 'Make Stock 0 (Zero Out Now)'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // CUSTOM QUANTITY ADJUSTMENT SECTION
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.edit_note_rounded, color: Color(0xFF0284C7), size: 18),
+                              SizedBox(width: 8),
+                              Text(
+                                'Or Set Custom Quantity',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: TextFormField(
+                                  controller: targetQtyCtrl,
+                                  decoration: InputDecoration(
+                                    labelText: 'Qty ($unit)',
+                                    isDense: true,
+                                    border: const OutlineInputBorder(),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  ),
+                                  keyboardType: TextInputType.number,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: TextFormField(
+                                  controller: customReasonCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Reason',
+                                    hintText: 'e.g. Recount',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  ),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0284C7),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                ),
+                                onPressed: () async {
+                                  final val = double.tryParse(targetQtyCtrl.text.trim());
+                                  if (val == null || val < 0) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Enter a valid stock quantity (>= 0)')),
+                                    );
+                                    return;
+                                  }
+
+                                  await StockAdjustmentDao.adjustStockCustom(
+                                    businessId: businessId,
+                                    productId: productId,
+                                    targetStock: val,
+                                    reason: customReasonCtrl.text.trim(),
+                                  );
+
+                                  final newHist = await StockAdjustmentDao.getHistory(productId);
+                                  final updatedStock = await ProductDao.getCurrentStockBaseUnit(productId: productId);
+                                  setStateDialog(() {
+                                    currentStock = updatedStock;
+                                    history = newHist;
+                                    targetQtyCtrl.clear();
+                                    customReasonCtrl.clear();
+                                  });
+                                  await _loadProducts();
+
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Stock adjusted to $val $unit!'),
+                                        backgroundColor: const Color(0xFF059669),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: const Text('Update'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    // AUDIT HISTORY LIST
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: history.isEmpty
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24.0),
+                                child: Text(
+                                  'No stock adjustments or zero-outs recorded for this product yet.',
+                                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: history.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 8),
+                              itemBuilder: (c, idx) {
+                                final h = history[idx];
+                                final action = h['action_type']?.toString() ?? 'ADJUST';
+                                final prevStock = (h['previous_stock'] as num?)?.toDouble() ?? 0.0;
+                                final newStock = (h['new_stock'] as num?)?.toDouble() ?? 0.0;
+                                final diff = (h['difference_qty'] as num?)?.toDouble() ?? 0.0;
+                                final reason = h['reason']?.toString() ?? '';
+                                final dateStr = h['created_at']?.toString() ?? '';
+                                final snapshotStr = h['batches_snapshot']?.toString();
+                                final hasSnapshot = snapshotStr != null && snapshotStr.trim().isNotEmpty && snapshotStr != '[]';
+
+                                String formattedDate = dateStr;
+                                try {
+                                  final dt = DateTime.parse(dateStr);
+                                  formattedDate = DateFormat('dd MMM yyyy, hh:mm a').format(dt);
+                                } catch (_) {}
+
+                                Color badgeColor = const Color(0xFF0284C7);
+                                Color badgeBg = const Color(0xFFF0F9FF);
+                                String badgeLabel = 'ADJUST';
+
+                                if (action == 'ZERO_OUT') {
+                                  badgeColor = const Color(0xFFDC2626);
+                                  badgeBg = const Color(0xFFFEF2F2);
+                                  badgeLabel = 'ZERO OUT';
+                                } else if (action == 'RESTORE') {
+                                  badgeColor = const Color(0xFF059669);
+                                  badgeBg = const Color(0xFFECFDF5);
+                                  badgeLabel = 'RESTORED';
+                                }
+
+                                return Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: badgeBg,
+                                              borderRadius: BorderRadius.circular(5),
+                                              border: Border.all(color: badgeColor.withOpacity(0.3)),
+                                            ),
+                                            child: Text(
+                                              badgeLabel,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: badgeColor,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            formattedDate,
+                                            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            '$prevStock $unit  ➔  $newStock $unit',
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: diff >= 0 ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              '${diff >= 0 ? '+' : ''}$diff $unit',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: diff >= 0 ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (reason.isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Reason: $reason',
+                                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                        ),
+                                      ],
+                                      if (action == 'ZERO_OUT' && hasSnapshot && isZero) ...[
+                                        const SizedBox(height: 6),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: const Color(0xFF059669),
+                                              backgroundColor: const Color(0xFFECFDF5),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                            ),
+                                            icon: const Icon(Icons.restore_rounded, size: 15),
+                                            label: const Text(
+                                              'Restore Stock',
+                                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                                            ),
+                                            onPressed: () async {
+                                              final confirmRestore = await showDialog<bool>(
+                                                context: dialogCtx,
+                                                builder: (c) => AlertDialog(
+                                                  title: const Text('Restore Stock'),
+                                                  content: Text(
+                                                    'Restore the previous batches for $productName ($prevStock $unit)?',
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () => Navigator.pop(c, false),
+                                                      child: const Text('Cancel'),
+                                                    ),
+                                                    ElevatedButton(
+                                                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669)),
+                                                      onPressed: () => Navigator.pop(c, true),
+                                                      child: const Text('Restore Stock', style: TextStyle(color: Colors.white)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+
+                                              if (confirmRestore == true) {
+                                                await StockAdjustmentDao.restoreStock(
+                                                  adjustmentId: h['id'] as int,
+                                                  businessId: businessId,
+                                                );
+
+                                                final newHist = await StockAdjustmentDao.getHistory(productId);
+                                                final updatedStock = await ProductDao.getCurrentStockBaseUnit(productId: productId);
+                                                setStateDialog(() {
+                                                  currentStock = updatedStock;
+                                                  history = newHist;
+                                                });
+                                                await _loadProducts();
+
+                                                if (mounted) {
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    SnackBar(
+                                                      content: Text('Stock restored back to $updatedStock $unit!'),
+                                                      backgroundColor: const Color(0xFF059669),
+                                                    ),
+                                                  );
+                                                }
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 14),
+
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(dialogCtx),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showSecretProductDetails(Map<String, dynamic> p) async {
     final ok = await AppSecretPasswordDialog.confirm(context);
     if (!ok) return;
@@ -1572,6 +2214,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 child: _ProductsListOrTable(
                                   products: _filteredProducts,
                                   onAddStock: _showAddStockDialog,
+                                  onStockAdjustment: _handleStockAdjustment,
                                   onEdit: _editProduct,
                                   onDelete: _deleteProduct,
                                   onInfo: _showSecretProductDetails,
@@ -1927,6 +2570,7 @@ class _FilterBar extends StatelessWidget {
 class _ProductsListOrTable extends StatelessWidget {
   final List<Map<String, dynamic>> products;
   final void Function(Map<String, dynamic>) onAddStock;
+  final void Function(Map<String, dynamic>) onStockAdjustment;
   final void Function(Map<String, dynamic>) onEdit;
   final void Function(Map<String, dynamic>) onDelete;
   final void Function(Map<String, dynamic>) onInfo;
@@ -1936,6 +2580,7 @@ class _ProductsListOrTable extends StatelessWidget {
   const _ProductsListOrTable({
     required this.products,
     required this.onAddStock,
+    required this.onStockAdjustment,
     required this.onEdit,
     required this.onDelete,
     required this.onInfo,
@@ -2226,6 +2871,16 @@ class _ProductsListOrTable extends StatelessWidget {
                             tooltip: 'Add Production',
                             onPressed: () => onAddStock(p),
                           ),
+                        if (InvoiceTemplateConfig.enableStockAdjustment) ...[
+                          const SizedBox(width: 4),
+                          _ActionIconButton(
+                            icon: Icons.tune_rounded,
+                            color: const Color(0xFF0284C7),
+                            backgroundColor: const Color(0xFFF0F9FF),
+                            tooltip: 'Zero Out / Adjust Stock',
+                            onPressed: () => onStockAdjustment(p),
+                          ),
+                        ],
                         const SizedBox(width: 4),
                         _ActionIconButton(
                           icon: Icons.info_outline_rounded,
@@ -2596,6 +3251,16 @@ class _ProductsListOrTable extends StatelessWidget {
                         backgroundColor: const Color(0xFFECFDF5),
                         tooltip: 'Add Production / Stock',
                         onPressed: () => onAddStock(p),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (InvoiceTemplateConfig.enableStockAdjustment) ...[
+                      _ActionIconButton(
+                        icon: Icons.tune_rounded,
+                        color: const Color(0xFF0284C7),
+                        backgroundColor: const Color(0xFFF0F9FF),
+                        tooltip: 'Zero Out Stock / Adjust & Audit History',
+                        onPressed: () => onStockAdjustment(p),
                       ),
                       const SizedBox(width: 6),
                     ],

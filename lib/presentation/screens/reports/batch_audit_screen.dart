@@ -72,20 +72,24 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
         (_basicInfo!['remaining_qty'] as num?)?.toDouble() ?? 0.0;
     final double purchaseRate =
         (_basicInfo!['purchase_rate'] as num?)?.toDouble() ?? 0.0;
+    final String baseUnit = _basicInfo!['base_unit']?.toString().trim() ?? '';
 
     double totalSold = 0;
     double totalRevenue = 0;
+    double totalCost = 0;
 
     for (final sale in _sales) {
-      totalSold += (sale['quantity'] as num?)?.toDouble() ?? 0;
+      final qty = (sale['quantity'] as num?)?.toDouble() ?? 0;
+      final baseQty = (sale['base_quantity'] as num?)?.toDouble() ?? qty;
+      totalSold += baseQty;
       totalRevenue += (sale['total_price'] as num?)?.toDouble() ?? 0;
+      totalCost += baseQty * purchaseRate;
     }
 
     final double calculatedRemaining = purchasedQty - totalSold;
     final bool isDiscrepancy =
         (calculatedRemaining - remainingQtyDb).abs() > 0.001;
 
-    final double totalCost = totalSold * purchaseRate;
     final double totalProfit = totalRevenue - totalCost;
     final double stockValue = calculatedRemaining * purchaseRate;
 
@@ -105,9 +109,9 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildHeaderSummary(purchasedQty, remainingQtyDb),
+                _buildHeaderSummary(purchasedQty, remainingQtyDb, baseUnit),
                 const SizedBox(height: 16),
-                _buildSalesList(),
+                _buildSalesList(baseUnit),
                 const SizedBox(height: 16),
                 _buildFooterSummary(
                   totalSold,
@@ -116,6 +120,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                   totalRevenue,
                   totalProfit,
                   stockValue,
+                  baseUnit,
                 ),
               ],
             ),
@@ -125,7 +130,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     );
   }
 
-  Widget _buildHeaderSummary(double purchasedQty, double remainingQtyDb) {
+  Widget _buildHeaderSummary(double purchasedQty, double remainingQtyDb, String baseUnit) {
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -159,7 +164,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Rate: Rs ${_basicInfo!['purchase_rate']?.toString() ?? '0'}',
+                    'Rate: Rs ${_basicInfo!['purchase_rate']?.toString() ?? '0'}${baseUnit.isNotEmpty ? " / $baseUnit" : ""}',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
@@ -177,12 +182,12 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               _infoChip(
                 'Purchased',
-                purchasedQty.toStringAsFixed(2),
+                '${purchasedQty.toStringAsFixed(2)}${baseUnit.isNotEmpty ? " $baseUnit" : ""}',
                 AppColors.primary,
               ),
               _infoChip(
                 'Remaining (DB)',
-                remainingQtyDb.toStringAsFixed(2),
+                '${remainingQtyDb.toStringAsFixed(2)}${baseUnit.isNotEmpty ? " $baseUnit" : ""}',
                 Colors.orange,
               ),
             ],
@@ -192,7 +197,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     );
   }
 
-  Widget _buildSalesList() {
+  Widget _buildSalesList(String baseUnit) {
     if (_sales.isEmpty) {
       return AppCard(
         child: Center(
@@ -233,10 +238,22 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             itemBuilder: (context, index) {
                 final sale = _sales[index];
                 final qty = (sale['quantity'] as num?)?.toDouble() ?? 0;
+                final baseQty = (sale['base_quantity'] as num?)?.toDouble() ?? qty;
                 final price = (sale['unit_price'] as num?)?.toDouble() ?? 0;
                 final total = (sale['total_price'] as num?)?.toDouble() ?? 0;
+                final sUnit = (sale['sale_unit'] != null && sale['sale_unit'].toString().trim().isNotEmpty)
+                    ? sale['sale_unit'].toString().trim()
+                    : (sale['base_unit']?.toString().trim() ?? '');
+                final bUnit = (sale['base_unit'] != null && sale['base_unit'].toString().trim().isNotEmpty)
+                    ? sale['base_unit'].toString().trim()
+                    : baseUnit;
                 final double purchaseRate = (_basicInfo!['purchase_rate'] as num?)?.toDouble() ?? 0.0;
-                final double profit = total - (qty * purchaseRate);
+                final double profit = total - (baseQty * purchaseRate);
+                final bool hasConv = (qty != baseQty) && sUnit.isNotEmpty && bUnit.isNotEmpty && (sUnit != bUnit);
+
+                final String qtyText = hasConv
+                    ? 'Qty: ${qty.toStringAsFixed(2)} $sUnit (${baseQty.toStringAsFixed(2)} $bUnit) @ Rs ${CurrencyFormatter.format(price)}'
+                    : 'Qty: ${qty.toStringAsFixed(2)}${sUnit.isNotEmpty ? " $sUnit" : ""} @ Rs ${CurrencyFormatter.format(price)}';
 
                 return ListTile(
                   title: Row(
@@ -267,7 +284,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Qty: ${qty.toStringAsFixed(2)} @ Rs ${CurrencyFormatter.format(price)}',
+                              qtyText,
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
@@ -302,6 +319,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     double totalRevenue,
     double totalProfit,
     double stockValue,
+    String baseUnit,
   ) {
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -312,10 +330,10 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               Text(
                 AppLocalizations.of(context)?.totalQtySold ?? 'Total Qty Sold:',
-                style: TextStyle(fontWeight: FontWeight.w500),
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
-                totalSold.toStringAsFixed(2),
+                '${totalSold.toStringAsFixed(2)}${baseUnit.isNotEmpty ? " $baseUnit" : ""}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
@@ -326,7 +344,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               Text(
                 AppLocalizations.of(context)?.totalRevenue ?? 'Total Revenue:',
-                style: TextStyle(fontWeight: FontWeight.w500),
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
                 'Rs ${CurrencyFormatter.format(totalRevenue)}',
@@ -343,7 +361,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               Text(
                 AppLocalizations.of(context)?.totalProfitLoss ?? 'Total Profit/Loss:',
-                style: TextStyle(fontWeight: FontWeight.w500),
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               Text(
                 'Rs ${CurrencyFormatter.format(totalProfit)}',
@@ -360,7 +378,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               Text(
                 AppLocalizations.of(context)?.stockValueAlt ?? 'Stock Value:',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
                 'Rs ${CurrencyFormatter.format(stockValue)}',
@@ -374,10 +392,10 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
             children: [
               Text(
                 AppLocalizations.of(context)?.auditRemaining ?? 'Audit Remaining:',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               Text(
-                calculatedRemaining.toStringAsFixed(2),
+                '${calculatedRemaining.toStringAsFixed(2)}${baseUnit.isNotEmpty ? " $baseUnit" : ""}',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,

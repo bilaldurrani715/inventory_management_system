@@ -324,7 +324,8 @@ class StockBatchDao {
        sb.remaining_qty,
        sb.purchase_rate,
        sb.received_at,
-       p.name as product_name
+       p.name as product_name,
+       p.unit as base_unit
       FROM stock_batches sb
       JOIN products p ON p.id = sb.product_id
       WHERE sb.id = ? AND sb.is_deleted = 0
@@ -345,6 +346,9 @@ class StockBatchDao {
         COALESCE(t.transaction_date, t.created_at) as sale_date,
         p.name as customer_name,
         ti.quantity,
+        ti.base_quantity,
+        ti.sale_unit,
+        ti.base_unit,
         ti.price as unit_price,
         (ti.quantity * ti.price) as total_price
       FROM transaction_items ti

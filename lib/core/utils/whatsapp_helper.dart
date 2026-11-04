@@ -43,12 +43,16 @@ class WhatsAppHelper {
     
     for (var item in items) {
       final name = item['product_name'] ?? 'Item';
-      final qty = (item['base_quantity'] ?? item['quantity'] ?? 0).toString();
-      final unit = item['base_unit'] ?? '';
-      final price = item['price'] ?? 0;
-      final amount = (double.tryParse(qty) ?? 0) * (price as num);
+      final saleQty = item['quantity'] ?? item['base_quantity'] ?? 0;
+      final numQty = (saleQty as num).toDouble();
+      final unit = (item['sale_unit'] != null && item['sale_unit'].toString().trim().isNotEmpty)
+          ? item['sale_unit'].toString().trim()
+          : (item['base_unit']?.toString().trim() ?? '');
+      final price = (item['price'] as num?)?.toDouble() ?? 0.0;
+      final amount = numQty * price;
+      final qtyStr = numQty % 1 == 0 ? numQty.toInt().toString() : numQty.toStringAsFixed(2);
       
-      buffer.writeln('• $qty $unit x $name');
+      buffer.writeln('• $qtyStr $unit x $name');
       buffer.writeln('  @ Rs ${_currency.format(price)} = Rs ${_currency.format(amount)}');
     }
     

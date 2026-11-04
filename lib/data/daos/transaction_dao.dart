@@ -127,6 +127,8 @@ class TransactionDao {
       '''
     SELECT 
       p.name as product_name,
+      p.unit as product_unit,
+      p.sub_unit as product_sub_unit,
       i.quantity,
       i.base_quantity,
       i.sale_unit,
@@ -1110,18 +1112,25 @@ WHERE t.party_id = ?
     final endStr = endDate.toIso8601String().split('T')[0];
     
     // Find all customers that had a cash entry 'in' on this date range
+    // Check both payment_date and created_at with localtime conversion for UTC timestamps
     final parties = await db.rawQuery('''
       SELECT DISTINCT p.id as party_id, p.name as party_name, p.type as party_type
       FROM cash_entries ce
       JOIN transactions t ON ce.transaction_id = t.id
       JOIN parties p ON t.party_id = p.id
+      LEFT JOIN payment_details pd ON ce.payment_detail_id = pd.id
       WHERE ce.type = 'in' 
         AND p.type = 'customer'
         AND ce.is_deleted = 0
         AND t.is_deleted = 0
-        AND date(ce.created_at) >= date(?)
-        AND date(ce.created_at) <= date(?)
-    ''', [startStr, endStr]);
+        AND (
+          (pd.payment_date IS NOT NULL AND date(pd.payment_date) >= date(?) AND date(pd.payment_date) <= date(?))
+          OR
+          (date(ce.created_at, 'localtime') >= date(?) AND date(ce.created_at, 'localtime') <= date(?))
+          OR
+          (date(ce.created_at) >= date(?) AND date(ce.created_at) <= date(?))
+        )
+    ''', [startStr, endStr, startStr, endStr, startStr, endStr]);
 
     List<Map<String, dynamic>> dailyRecoveries = [];
 
@@ -1141,15 +1150,21 @@ WHERE t.party_id = ?
         final amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
         final entryType = entry['entry_type'];
         final ceType = entry['type'];
-        final actualCreatedAt = entry['actual_created_at']?.toString() ?? entry['payment_date']?.toString() ?? '';
+
+        final paymentDateVal = entry['payment_date']?.toString();
+        final actualCreatedAt = entry['actual_created_at']?.toString();
+        final dateToCheck = (paymentDateVal != null && paymentDateVal.isNotEmpty)
+            ? paymentDateVal
+            : (actualCreatedAt ?? '');
+
         bool isSelectedDate = false;
-        if (actualCreatedAt.isNotEmpty) {
+        if (dateToCheck.isNotEmpty) {
            try {
-             final dt = DateTime.parse(actualCreatedAt);
-             final dateStr = dt.toIso8601String().split('T')[0];
+             final dt = DateTime.parse(dateToCheck).toLocal();
+             final dateStr = '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
              isSelectedDate = dateStr.compareTo(startStr) >= 0 && dateStr.compareTo(endStr) <= 0;
            } catch (_) {
-             final entryDateOnly = actualCreatedAt.length >= 10 ? actualCreatedAt.substring(0, 10) : actualCreatedAt;
+             final entryDateOnly = dateToCheck.length >= 10 ? dateToCheck.substring(0, 10) : dateToCheck;
              isSelectedDate = entryDateOnly.compareTo(startStr) >= 0 && entryDateOnly.compareTo(endStr) <= 0;
            }
         }

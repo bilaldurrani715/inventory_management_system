@@ -41,6 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showQarza = InvoiceTemplateConfig.showQarza;
   bool _showDirectSales = InvoiceTemplateConfig.showDirectSales;
   bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
+  bool _enableStockAdjustment = InvoiceTemplateConfig.enableStockAdjustment;
 
   String _userRole = 'SUPER_ADMIN';
 
@@ -86,6 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _showQarza = InvoiceTemplateConfig.showQarza;
       _showDirectSales = InvoiceTemplateConfig.showDirectSales;
       _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
+      _enableStockAdjustment = InvoiceTemplateConfig.enableStockAdjustment;
 
       final features = await BusinessSettingsDao.getFeatures(_businessId!);
       final salesModeFeature = features.firstWhere(
@@ -137,6 +139,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'enable_role_based_access') {
         InvoiceTemplateConfig.enableRoleBasedAccess = val;
         _enableRoleBasedAccess = val;
+      } else if (name == 'enable_stock_adjustment') {
+        InvoiceTemplateConfig.enableStockAdjustment = val;
+        _enableStockAdjustment = val;
       }
     });
   }
@@ -624,6 +629,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (val) => _toggleFeature('enable_role_based_access', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Enable Stock Zero-Out & Adjustment?'),
+          subtitle: const Text('Allow zeroing out or adjusting product stock with audit trail (Secret Password Protected).'),
+          value: _enableStockAdjustment,
+          onChanged: (val) => _toggleFeature('enable_stock_adjustment', val),
+          activeThumbColor: const Color(0xFF1152D4),
+        ),
       ],
     ),
   );
@@ -839,9 +852,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         forceFullDownload: true,
         onProgress: (table, idx, total, count) {
           if (mounted) {
+            String label;
+            if (table == 'parties_balance') {
+              label = 'Calculating party balances...';
+            } else if (table == 'reconcile_stock') {
+              label = 'Reconciling stock...';
+            } else if (table == 'complete') {
+              label = 'Download complete!';
+            } else {
+              final formatted = table
+                  .split('_')
+                  .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
+                  .join(' ');
+              label = 'Downloading $formatted...';
+            }
             setState(() {
-              syncStatus = 'Downloading $table...';
-              syncProgress = (idx / total);
+              syncStatus = label;
+              syncProgress = (idx / total).clamp(0.0, 1.0);
               syncCount = count;
             });
           }

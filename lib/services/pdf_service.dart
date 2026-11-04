@@ -2460,11 +2460,11 @@ class PdfService {
         ),
         build: (pw.Context ctx) {
           final khanbazColumnWidths = <int, pw.TableColumnWidth>{
-            0: const pw.FlexColumnWidth(1),
-            1: const pw.FlexColumnWidth(4),
-            2: const pw.FlexColumnWidth(1.5),
-            3: const pw.FlexColumnWidth(1.5),
-            4: const pw.FlexColumnWidth(2),
+            0: const pw.FlexColumnWidth(0.7),
+            1: const pw.FlexColumnWidth(4.0),
+            2: const pw.FlexColumnWidth(2.3),
+            3: const pw.FlexColumnWidth(1.0),
+            4: const pw.FlexColumnWidth(2.0),
             5: const pw.FlexColumnWidth(2.5),
           };
 
@@ -2669,7 +2669,7 @@ class PdfService {
                 0: pw.Alignment.center,
                 1: pw.Alignment.centerLeft,
                 2: pw.Alignment.centerRight,
-                3: pw.Alignment.centerRight,
+                3: pw.Alignment.center,
                 4: pw.Alignment.centerRight,
                 5: pw.Alignment.centerRight,
               },
@@ -2685,15 +2685,51 @@ class PdfService {
                 final idx = e.key + 1;
                 final item = e.value;
                 final qty =
-                    double.tryParse(item['quantity']?.toString() ?? '1') ?? 1;
+                    double.tryParse(item['quantity']?.toString() ?? '1') ?? 1.0;
+                final bQty = (item['base_quantity'] != null)
+                    ? (double.tryParse(item['base_quantity'].toString()) ?? qty)
+                    : qty;
                 final price =
-                    double.tryParse(item['price']?.toString() ?? '0') ?? 0;
+                    double.tryParse(item['price']?.toString() ?? '0') ?? 0.0;
                 final amount = qty * price;
+
+                // Base unit of the product (show base unit not the sub unit)
+                final bUnit = (item['base_unit']?.toString().trim().isNotEmpty == true)
+                    ? item['base_unit'].toString().trim()
+                    : (item['product_unit']?.toString().trim().isNotEmpty == true
+                        ? item['product_unit'].toString().trim()
+                        : (item['unit']?.toString().trim().isNotEmpty == true
+                            ? item['unit'].toString().trim()
+                            : 'Ctn'));
+
+                // Sale/sub unit
+                final sUnit = (item['sale_unit']?.toString().trim().isNotEmpty == true)
+                    ? item['sale_unit'].toString().trim()
+                    : (item['product_sub_unit']?.toString().trim().isNotEmpty == true
+                        ? item['product_sub_unit'].toString().trim()
+                        : bUnit);
+
+                final hasConv = (sUnit.isNotEmpty &&
+                    bUnit.isNotEmpty &&
+                    (sUnit.toLowerCase() != bUnit.toLowerCase() ||
+                        (qty - bQty).abs() > 0.0001));
+
+                String fmtQty(double v) {
+                  if (v % 1 == 0) return v.toInt().toString();
+                  String s = v.toStringAsFixed(2);
+                  if (s.endsWith('0')) s = s.substring(0, s.length - 1);
+                  return s;
+                }
+
+                final qtyStr = hasConv
+                    ? '${fmtQty(qty)} $sUnit (${fmtQty(bQty)} $bUnit)'
+                    : fmtQty(qty);
+
                 return [
                   idx.toString(),
                   item['product_name'] ?? 'Item',
-                  qty.toStringAsFixed(0),
-                  item['base_unit'] ?? 'Ctn',
+                  qtyStr,
+                  bUnit,
                   "Rs ${price.toStringAsFixed(2)}",
                   "Rs ${amount.toStringAsFixed(2)}",
                 ];
@@ -2734,17 +2770,20 @@ class PdfService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(2),
                       child: pw.Text(
-                        items
-                            .fold<double>(
-                              0,
-                              (p, e) =>
-                                  p +
-                                  (double.tryParse(
-                                        e['quantity']?.toString() ?? '0',
-                                      ) ??
-                                      0),
-                            )
-                            .toStringAsFixed(0),
+                        () {
+                          final totalQty = items.fold<double>(
+                            0,
+                            (p, e) =>
+                                p +
+                                (double.tryParse(
+                                      e['quantity']?.toString() ?? '0',
+                                    ) ??
+                                    0),
+                          );
+                          return (totalQty % 1 == 0)
+                              ? totalQty.toInt().toString()
+                              : totalQty.toStringAsFixed(2);
+                        }(),
                         textAlign: pw.TextAlign.center,
                         style: pw.TextStyle(
                           fontWeight: pw.FontWeight.bold,
@@ -3298,8 +3337,14 @@ class PdfService {
             '';
         final name = item['product_name']?.toString() ?? '';
         final productName = code.isNotEmpty ? '$code - $name' : name;
-        final unit =
-            item['base_unit']?.toString() ?? item['unit']?.toString() ?? 'Set';
+        final unit = (item['sale_unit'] != null &&
+                item['sale_unit'].toString().trim().isNotEmpty)
+            ? item['sale_unit'].toString().trim()
+            : (item['base_unit']?.toString().trim().isNotEmpty == true
+                ? item['base_unit'].toString().trim()
+                : (item['unit']?.toString().trim().isNotEmpty == true
+                    ? item['unit'].toString().trim()
+                    : 'Set'));
 
         tableData.add([
           idx.toString(),
@@ -4325,10 +4370,18 @@ class PdfService {
                     pw.Padding(
                       padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
                       child: pw.Text(
-                        formatQuantity(qty) +
-                            (item['base_unit'] != null
-                                ? ' ${item['base_unit']}'
-                                : ''),
+                        () {
+                          final itemUnit = (item['sale_unit'] != null &&
+                                  item['sale_unit'].toString().trim().isNotEmpty)
+                              ? item['sale_unit'].toString().trim()
+                              : (item['base_unit']?.toString().trim().isNotEmpty == true
+                                  ? item['base_unit'].toString().trim()
+                                  : (item['unit']?.toString().trim().isNotEmpty == true
+                                      ? item['unit'].toString().trim()
+                                      : ''));
+                          return formatQuantity(qty) +
+                              (itemUnit.isNotEmpty ? ' $itemUnit' : '');
+                        }(),
                         style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -5864,7 +5917,19 @@ class PdfService {
                   () {
                     final r = recoveries[i];
                     final dtStr = (r['payment_date'] ?? r['created_at'])?.toString() ?? '';
-                    final timeStr = dtStr.length > 10 ? DateFormat('dd MMM, hh:mm a').format(DateTime.parse(dtStr)) : '';
+                    String timeStr = '';
+                    if (dtStr.isNotEmpty) {
+                      try {
+                        final dt = DateTime.parse(dtStr).toLocal();
+                        if (dt.hour == 0 && dt.minute == 0) {
+                          timeStr = DateFormat('dd MMM yyyy').format(dt);
+                        } else {
+                          timeStr = DateFormat('dd MMM, hh:mm a').format(dt);
+                        }
+                      } catch (_) {
+                        timeStr = dtStr.length >= 10 ? dtStr.substring(0, 10) : dtStr;
+                      }
+                    }
                     
                     final partyName = r['party_name']?.toString() ?? 'Unknown';
                     final prevBal = (r['previous_balance'] as num?)?.toDouble() ?? 0.0;

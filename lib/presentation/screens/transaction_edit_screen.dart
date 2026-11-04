@@ -301,6 +301,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               0.0;
           if (row.isSubUnitEnabled && row.saleUnit == row.subUnit) {
             row.sellInSubUnit = true;
+            row.useConversion = false;
           }
         }
       }
@@ -450,7 +451,13 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         String sUnit = e.saleUnit;
         String bUnit = e.baseUnit;
 
-        if (e.useConversion) {
+        if (e.isSubUnitEnabled && e.sellInSubUnit && e.subUnitConversionRate > 0) {
+          dbQty = qty;
+          dbBaseQty = qty / e.subUnitConversionRate;
+          dbPrice = price;
+          sUnit = (e.subUnit != null && e.subUnit!.isNotEmpty) ? e.subUnit! : e.saleUnit;
+          bUnit = e.baseUnit;
+        } else if (e.useConversion) {
           if (e.isIronMode) {
             final weightPerPiece = e.garderLength * e.garderRate;
             if (weightPerPiece > 0) {
@@ -467,21 +474,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             sUnit = 'KG';
             bUnit = 'KG';
           } else {
-            bool isSellingSubUnit =
-                (e.saleUnit == e.subUnit &&
-                e.isSubUnitEnabled &&
-                e.subUnitConversionRate > 0);
-            if (isSellingSubUnit) {
-              dbQty = qty;
-              dbBaseQty = qty / e.subUnitConversionRate;
-              dbPrice = price;
-              sUnit = e.subUnit!;
-              bUnit = e.baseUnit;
-            } else {
-              dbBaseQty = e.conversionMultiply
-                  ? qty * e.conversionFactor
-                  : qty / e.conversionFactor;
-            }
+            dbBaseQty = e.conversionMultiply
+                ? qty * e.conversionFactor
+                : qty / e.conversionFactor;
           }
         }
 
@@ -1147,6 +1142,13 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   List<Map<String, dynamic>> batches = [];
 
   Widget _itemRow(EditItemRow row) {
+    final activeUnit = (row.isSubUnitEnabled &&
+            row.sellInSubUnit &&
+            row.subUnit != null &&
+            row.subUnit!.isNotEmpty)
+        ? row.subUnit!
+        : (row.isIronMode ? "PCS" : row.baseUnit);
+
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1346,6 +1348,54 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                     .toList(),
                 onChanged: (v) => setState(() => row.batchId = v),
               ),
+          ],
+
+          /// =========================
+          /// SELLING UNIT (BASE vs SUB-UNIT)
+          /// =========================
+          if (row.productId != null && row.isSubUnitEnabled) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<bool>(
+              decoration: const InputDecoration(
+                labelText: 'Selling Unit',
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
+              value: row.sellInSubUnit,
+              items: [
+                DropdownMenuItem(value: false, child: Text(row.baseUnit)),
+                if (row.subUnit != null && row.subUnit!.isNotEmpty)
+                  DropdownMenuItem(value: true, child: Text(row.subUnit!)),
+              ],
+              onChanged: row.isReleased
+                  ? null
+                  : (v) {
+                      if (v != null && v != row.sellInSubUnit) {
+                        setState(() {
+                          row.sellInSubUnit = v;
+                          row.saleUnit = v ? (row.subUnit ?? '') : row.baseUnit;
+
+                          final baseRate = row.defaultBasePrice > 0
+                              ? row.defaultBasePrice
+                              : (double.tryParse(row.priceCtrl.text) ?? 0.0);
+                          if (v) {
+                            if (row.subUnitConversionRate > 0) {
+                              row.priceCtrl.text = CurrencyFormatter.formatRaw(
+                                baseRate / row.subUnitConversionRate,
+                              );
+                            }
+                          } else {
+                            row.priceCtrl.text = CurrencyFormatter.formatRaw(
+                              baseRate,
+                            );
+                          }
+                        });
+                      }
+                    },
+            ),
           ],
 
           const SizedBox(height: 12),
@@ -1686,7 +1736,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   controller: row.qtyCtrl,
                   enabled: !row.isReleased,
                   label:
-                      'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
+                      'Quantity ${row.productId != null ? "($activeUnit)" : ""}',
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -1697,7 +1747,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   controller: row.priceCtrl,
                   enabled: !row.isReleased,
                   label:
-                      'Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
+                      'Price ${row.productId != null ? "per $activeUnit" : ""}',
                   keyboardType: TextInputType.number,
                 ),
               ),

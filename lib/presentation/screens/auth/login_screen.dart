@@ -9,6 +9,7 @@ import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/core/config/supabase_config.dart';
+import 'package:inventory_management_system/services/app_control_service.dart';
 import 'package:uuid/uuid.dart';
 
 enum AuthMode {
@@ -37,6 +38,9 @@ class _LoginScreenState extends State<LoginScreen> {
   AuthMode mode = AuthMode.localLogin;
   bool loading = true;
   bool isSyncing = false;
+  double _syncProgress = 0.0;
+  String _syncStatus = '';
+  int _syncCount = 0;
   bool _obscurePassword = true;
   String? error;
   late final StreamSubscription<AuthState> _authSubscription;
@@ -203,6 +207,10 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => error = null);
 
     try {
+      final appControl = await AppControlService.instance.checkStatus();
+      if (appControl.isBlocked) {
+        throw appControl.message;
+      }
       if (mode == AuthMode.emailLogin) {
         if (email.isEmpty || pass.isEmpty) {
           throw 'Please enter email and password';
@@ -379,13 +387,22 @@ class _LoginScreenState extends State<LoginScreen> {
         if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       } else if (mode == AuthMode.restore) {
-        setState(() => isSyncing = true);
+        setState(() {
+          isSyncing = true;
+          _syncProgress = 0.02;
+          _syncStatus = 'Connecting to cloud...';
+          _syncCount = 0;
+        });
         await UserDao.clearActiveBusinessId();
 
         final user = Supabase.instance.client.auth.currentUser!;
         String? phone;
 
         try {
+          setState(() {
+            _syncProgress = 0.05;
+            _syncStatus = 'Verifying cloud account...';
+          });
           // Check if profile is already linked on the cloud (by UUID or email)
           var remoteMatches = await Supabase.instance.client
               .from('users')
@@ -414,10 +431,56 @@ class _LoginScreenState extends State<LoginScreen> {
           rethrow;
         }
 
+        setState(() {
+          _syncProgress = 0.08;
+          _syncStatus = 'Preparing local database...';
+        });
         // Wipe local tables
         await DatabaseHelper.instance.clearLocalDataExceptSettings();
+        
+        setState(() {
+          _syncProgress = 0.10;
+          _syncStatus = 'Downloading data from cloud...';
+        });
+
         // Pull latest cloud data
-        await CloudSyncService().pullChanges(forceFullDownload: true);
+        await CloudSyncService().pullChanges(
+          forceFullDownload: true,
+          onProgress: (table, idx, total, count) {
+            if (mounted) {
+              final double base = 0.10;
+              final double span = 0.82; // 10% to 92%
+              final double p = total > 0 ? (idx / total) : 0.0;
+              final double currentProgress = (base + (p * span)).clamp(0.0, 0.95);
+
+              String cleanStatus;
+              if (table == 'parties_balance') {
+                cleanStatus = 'Recalculating account balances...';
+              } else if (table == 'reconcile_stock') {
+                cleanStatus = 'Reconciling inventory stock...';
+              } else if (table == 'complete') {
+                cleanStatus = 'Download complete!';
+              } else {
+                final formatted = table
+                    .split('_')
+                    .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
+                    .join(' ');
+                cleanStatus = 'Downloading $formatted...';
+              }
+
+              setState(() {
+                _syncProgress = currentProgress;
+                _syncStatus = cleanStatus;
+                _syncCount = count;
+              });
+            }
+          },
+        );
+
+        setState(() {
+          _syncProgress = 0.95;
+          _syncStatus = 'Linking user account and business...';
+        });
 
         // Auto-link profile matching by UUID, email, or phone
         final db = await DatabaseHelper.instance.database;
@@ -488,6 +551,11 @@ class _LoginScreenState extends State<LoginScreen> {
           }
         }
 
+        setState(() {
+          _syncProgress = 1.0;
+          _syncStatus = 'Restore Complete!';
+        });
+
         final hasPin = await UserDao.hasPassword();
         if (!hasPin) {
           if (mounted) {
@@ -512,12 +580,16 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         setState(() {
           error = e.message;
+          _syncProgress = 0.0;
+          _syncStatus = '';
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           error = e.toString().replaceAll('Exception: ', '');
+          _syncProgress = 0.0;
+          _syncStatus = '';
         });
       }
     } finally {
@@ -850,6 +922,149 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
 
+                  if (mode == AuthMode.restore && !isSyncing && error == null) ...[
+                    Container(
+                      margin: const EdgeInsets.only(top: 8, bottom: 8),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.cloud_download_outlined,
+                            color: AppColors.primary,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Ready to restore. Click below to download your complete database and transactions from the cloud.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppColors.textDark,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (isSyncing && (mode == AuthMode.restore || _syncProgress > 0)) ...[
+                    Container(
+                      margin: const EdgeInsets.only(top: 8, bottom: 8),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        valueColor: AlwaysStoppedAnimation<Color>(
+                                          AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _syncStatus.isNotEmpty
+                                            ? _syncStatus
+                                            : 'Downloading data from cloud...',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textDark,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                '${(_syncProgress * 100).toInt()}%',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: TweenAnimationBuilder<double>(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                              tween: Tween<double>(
+                                begin: 0.0,
+                                end: _syncProgress > 0 ? _syncProgress.clamp(0.0, 1.0) : 0.0,
+                              ),
+                              builder: (context, value, _) {
+                                return LinearProgressIndicator(
+                                  value: value > 0 ? value : null,
+                                  minHeight: 10,
+                                  backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                                  valueColor: const AlwaysStoppedAnimation<Color>(
+                                    AppColors.primary,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                _syncCount > 0
+                                    ? '$_syncCount records synced'
+                                    : 'Please keep app open',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textLight,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (_syncCount > 0)
+                                const Text(
+                                  'Please keep app open',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textLight,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   if (error != null) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -860,22 +1075,57 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
                   SizedBox(
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
                       onPressed: isSyncing ? null : _submit,
-                      child: isSyncing
-                          ? const SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                      style: isSyncing
+                          ? ElevatedButton.styleFrom(
+                              disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.75),
+                              disabledForegroundColor: Colors.white,
                             )
-                          : Text(
-                              _getButtonText(),
-                              style: const TextStyle(fontSize: 16),
+                          : null,
+                      child: isSyncing
+                          ? Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  mode == AuthMode.restore
+                                      ? 'Restoring Database... ${(_syncProgress * 100).toInt()}%'
+                                      : 'Please wait...',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (mode == AuthMode.restore) ...[
+                                  const Icon(Icons.cloud_download_outlined, size: 20),
+                                  const SizedBox(width: 8),
+                                ],
+                                Text(
+                                  _getButtonText(),
+                                  style: const TextStyle(fontSize: 16),
+                                ),
+                              ],
                             ),
                     ),
                   ),
@@ -913,12 +1163,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     Center(
                       child: TextButton(
-                        onPressed: () {
-                          setState(() {
-                            error = null;
-                            mode = AuthMode.selecting;
-                          });
-                        },
+                        onPressed: isSyncing
+                            ? null
+                            : () {
+                                setState(() {
+                                  error = null;
+                                  mode = AuthMode.selecting;
+                                });
+                              },
                         child: const Text('Back'),
                       ),
                     ),

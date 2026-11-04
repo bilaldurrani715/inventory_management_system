@@ -381,6 +381,7 @@ class InvestorDao {
       String salesQuery = '''
         SELECT 
           ti.quantity,
+          ti.base_quantity,
           ti.price,
           ti.cost_rate,
           t.transaction_date,
@@ -411,13 +412,15 @@ class InvestorDao {
 
       for (final item in salesItems) {
         final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+        final baseQty = (item['base_quantity'] as num?)?.toDouble() ?? qty;
+        final effectiveBaseQty = baseQty > 0 ? baseQty : qty;
         final price = (item['price'] as num?)?.toDouble() ?? 0.0;
         final cost = (item['cost_rate'] as num?)?.toDouble() ?? purchaseRate;
         final effectiveCost = cost > 0 ? cost : purchaseRate;
 
-        totalSoldQty += qty;
+        totalSoldQty += effectiveBaseQty;
         totalSalesRevenue += (qty * price);
-        totalCostOfSold += (qty * effectiveCost);
+        totalCostOfSold += (effectiveBaseQty * effectiveCost);
       }
 
       if (totalSoldQty == 0 && calculatedSoldQty > 0) {

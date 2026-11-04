@@ -11,6 +11,11 @@ class AppLogger {
     ),
   );
 
+  /// Log a message at level [Level.debug].
+  static void d(dynamic message) {
+    _logger.d(message);
+  }
+
   /// Log a message at level [Level.info].
   static void i(dynamic message) {
     _logger.i(message);

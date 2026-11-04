@@ -11,11 +11,12 @@ enum SupabaseEnvironment {
   masterAutosBannuEnv,
   khanbazEnv,
   sufyanAndBrothersEnv,
+  clientTestEnv,
 }
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.sufyanAndBrothersEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.najidEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
@@ -59,6 +60,11 @@ class SupabaseConfig {
   static const String _sufyanAndBrothersAnonKey =
       'sb_publishable_Cf22S8zi3UyGelLX-G0kzA_J-1kqwG5';
 
+  // ================= CLIENT TEST ENV =================
+  static const String _clientTestUrl = 'https://hhmjgeckkcsqqmyudryq.supabase.co';
+  static const String _clientTestAnonKey =
+      'sb_publishable_SUXA2TKAGlyY8_gfvVr3ww_Cczr4bh8';
+
   static String get url {
     switch (currentEnv) {
       case SupabaseEnvironment.ibrahimEnv:
@@ -77,6 +83,8 @@ class SupabaseConfig {
         return _khanbazUrl;
       case SupabaseEnvironment.sufyanAndBrothersEnv:
         return _sufyanAndBrothersUrl;
+      case SupabaseEnvironment.clientTestEnv:
+        return _clientTestUrl;
     }
   }
 
@@ -98,6 +106,8 @@ class SupabaseConfig {
         return _khanbazAnonKey;
       case SupabaseEnvironment.sufyanAndBrothersEnv:
         return _sufyanAndBrothersAnonKey;
+      case SupabaseEnvironment.clientTestEnv:
+        return _clientTestAnonKey;
     }
   }
 
@@ -126,6 +136,8 @@ class SupabaseConfig {
         return 'Sufyan and Brothers';
       case SupabaseEnvironment.greenfieldEnv:
         return 'Greenfield Energy';
+      case SupabaseEnvironment.clientTestEnv:
+        return 'Client Test';
       case SupabaseEnvironment.defaultEnv:
         return 'Admin';
     }

@@ -2120,19 +2120,26 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 : availableStock;
             final isOversellingRow = isSaleRow && row.productId != null && row.saleQty > maxAllowedSale;
 
+            final activeUnit = (row.isSubUnitEnabled &&
+                    row.sellInSubUnit &&
+                    row.subUnit != null &&
+                    row.subUnit!.isNotEmpty)
+                ? row.subUnit!
+                : (row.isIronMode ? "PCS" : row.baseUnit);
+
             return Row(
               children: [
                 Expanded(
                   child: AppTextField(
                     controller: row.qtyController,
                     label:
-                        'Quantity ${row.productId != null ? "(${row.isIronMode ? "PCS" : row.baseUnit})" : ""}',
+                        'Quantity ${row.productId != null ? "($activeUnit)" : ""}',
                     keyboardType: TextInputType.number,
                     helperText: isSaleRow && row.productId != null && !isOversellingRow
                         ? 'Available ($stockLabel): ${StockFormatter.format(availableStock, row.baseUnit)}'
                         : null,
                     errorText: isOversellingRow
-                        ? 'Exceeds $stockLabel! Max: ${maxAllowedSale.toStringAsFixed(2)}'
+                        ? 'Exceeds $stockLabel! Max: ${maxAllowedSale.toStringAsFixed(2)} $activeUnit'
                         : null,
                     onChanged: (v) {
                       row.saleQty = double.tryParse(v) ?? 0;
@@ -2150,7 +2157,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   child: AppTextField(
                     controller: row.priceController,
                     label:
-                        'Unit Price ${row.productId != null ? "per ${row.isIronMode ? "Piece" : row.baseUnit}" : ""}',
+                        'Unit Price ${row.productId != null ? "per $activeUnit" : ""}',
                     keyboardType: TextInputType.number,
                     onChanged: (v) =>
                         setState(() => row.price = double.tryParse(v) ?? 0),

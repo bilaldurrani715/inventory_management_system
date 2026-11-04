@@ -1276,7 +1276,7 @@ class _ExpandableTxList extends StatelessWidget {
                   ];
                 },
               ),
-              children: items.map((i) {
+              children: items.where((i) => i['item_id'] != null).map((i) {
                 return Container(
                   decoration: BoxDecoration(
                     color: Colors.grey.shade50,
@@ -1330,11 +1330,24 @@ class _ExpandableTxList extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              'Qty: ${_s(i['base_quantity'])} ${_s(i['base_unit'])}  •  Rate: Rs ${_s(i['price'])}',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.textLight),
-                            ),
+                            () {
+                              final sQty = i['quantity'];
+                              final bQty = i['base_quantity'];
+                              final sUnit = (i['sale_unit']?.toString().trim().isNotEmpty == true)
+                                  ? i['sale_unit'].toString().trim()
+                                  : (i['base_unit']?.toString().trim() ?? '');
+                              final bUnit = i['base_unit']?.toString().trim() ?? '';
+                              final hasConv = (sQty != null && bQty != null && sQty != bQty && sUnit != bUnit && sUnit.isNotEmpty && bUnit.isNotEmpty);
+                              final qtyText = hasConv
+                                  ? 'Qty: ${_s(sQty)} $sUnit (${_s(bQty)} $bUnit)  •  Rate: Rs ${_s(i['price'])}/$sUnit'
+                                  : 'Qty: ${_s(sQty ?? bQty)} ${sUnit.isNotEmpty ? sUnit : bUnit}  •  Rate: Rs ${_s(i['price'])}';
+
+                              return Text(
+                                qtyText,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.textLight),
+                              );
+                            }(),
                             if (isSale)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),

@@ -12,6 +12,8 @@ import 'package:workmanager/workmanager.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
+import 'package:inventory_management_system/services/app_control_service.dart';
+import 'package:inventory_management_system/presentation/widgets/app_control_barrier.dart';
 
 // 🔥 TOP-LEVEL CALLBACK DISPATCHER FOR BACKGROUND TASKS
 import 'package:inventory_management_system/core/utils/logger_service.dart';
@@ -138,6 +140,13 @@ void main() async {
     AppLogger.e('Security watcher startup error: $e', e);
   }
 
+  // 🛑 INITIALIZE REMOTE APP CONTROL / KILL SWITCH
+  try {
+    await AppControlService.instance.initialize();
+  } catch (e) {
+    AppLogger.e('AppControlService startup error: $e', e);
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -180,7 +189,7 @@ class InventoryApp extends StatelessWidget {
         }
         return Directionality(
           textDirection: TextDirection.ltr,
-          child: content,
+          child: AppControlBarrier(child: content),
         );
       },
       localizationsDelegates: const [

@@ -42,6 +42,7 @@ class CloudSyncService {
     'accounts',
     'transactions', // 🚀 Transactions MUST be before stock_batches/items
     'stock_batches',
+    'stock_adjustments',
     'transaction_items',
     'stock_transactions',
     'payment_details',
@@ -96,6 +97,10 @@ class CloudSyncService {
       'transaction_id': 'transactions',
       'product_id': 'products',
       'batch_id': 'stock_batches',
+    },
+    'stock_adjustments': {
+      'business_id': 'businesses',
+      'product_id': 'products',
     },
     'stock_transactions': {
       'business_id': 'businesses',
@@ -238,10 +243,36 @@ class CloudSyncService {
           }
 
           const conflictTarget = 'uuid';
-          await _supabase
-              .from(table)
-              .upsert(data, onConflict: conflictTarget)
-              .timeout(const Duration(seconds: 15));
+          int attempts = 0;
+          while (true) {
+            try {
+              attempts++;
+              await _supabase
+                  .from(table)
+                  .upsert(data, onConflict: conflictTarget)
+                  .timeout(const Duration(seconds: 15));
+              break;
+            } on PostgrestException catch (pge) {
+              final msg = pge.message;
+              final match = RegExp(
+                r"Could not find the '([^']+)' column of",
+                caseSensitive: false,
+              ).firstMatch(msg);
+
+              if (attempts <= 5 &&
+                  match != null &&
+                  match.group(1) != null &&
+                  data.containsKey(match.group(1)!)) {
+                final missingCol = match.group(1)!;
+                AppLogger.w(
+                  "⚠️ Supabase table '$table' is missing column '$missingCol'. Stripping from payload and retrying push.",
+                );
+                data.remove(missingCol);
+                continue;
+              }
+              rethrow;
+            }
+          }
 
           await db.update(
             table,
@@ -527,8 +558,15 @@ class CloudSyncService {
       }
     }
 
-    // 🔥 Recalculate party balances and reconcile stocks only when remote rows were actually pulled
-    if (totalSynced > 0 || forceFullDownload) {
+    // 🔥 Only recalculate party balances and reconcile stocks if transactions actually exist in the database.
+    // If transactions table has no rows, recalculating would overwrite downloaded balances and stock to 0!
+    final txCountRes = await db.rawQuery('SELECT COUNT(*) as cnt FROM transactions WHERE is_deleted = 0');
+    final int txCount = (txCountRes.first['cnt'] as num?)?.toInt() ?? 0;
+
+    if (txCount > 0 && (totalSynced > 0 || forceFullDownload)) {
+      if (onProgress != null) {
+        onProgress('parties_balance', _syncTables.length, _syncTables.length + 2, totalSynced);
+      }
       final parties = await db.query('parties', where: 'is_deleted = 0');
       for (var party in parties) {
         final id = party['id'] as int;
@@ -576,6 +614,9 @@ class CloudSyncService {
         }, where: 'id = ?', whereArgs: [id]);
       }
 
+      if (onProgress != null) {
+        onProgress('reconcile_stock', _syncTables.length + 1, _syncTables.length + 2, totalSynced);
+      }
       try {
         await ProductDao.reconcileAllProductStock(markUnsynced: false);
       } catch (e) {
@@ -589,6 +630,10 @@ class CloudSyncService {
 
     // 🔥 CRITICAL: If current user is blocked on remote, force immediate lock
     await UserDao.forceLockIfBlocked();
+
+    if (onProgress != null) {
+      onProgress('complete', _syncTables.length + 2, _syncTables.length + 2, totalSynced);
+    }
 
     // 🔥 Notify all screens that sync has finished and data should be reloaded
     syncFinishedTrigger.value++;
@@ -628,8 +673,18 @@ class CloudSyncService {
       await pullChanges(
         onProgress: (table, idx, total, count) {
           double base = 0.5;
-          currentAction.value = 'Pulling $table...';
-          progress.value = base + (idx / (total * 2.0));
+          String label;
+          if (table == 'parties_balance') {
+            label = 'Calculating balances...';
+          } else if (table == 'reconcile_stock') {
+            label = 'Reconciling stock...';
+          } else if (table == 'complete') {
+            label = 'Complete';
+          } else {
+            label = 'Pulling $table...';
+          }
+          currentAction.value = label;
+          progress.value = (base + (idx / (total * 2.0))).clamp(0.0, 1.0);
           syncedCount.value = (pushCount + count).toInt();
           if (onProgress != null) {
             onProgress(currentAction.value, progress.value, count);

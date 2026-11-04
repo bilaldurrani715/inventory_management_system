@@ -52,36 +52,7 @@ class DatabaseHelper {
   }
 
   Future<void> _onOpen(Database db) async {
-    await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
-    await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
-    await _addColumnIfMissing(db, 'users', 'assigned_business_uuid', 'TEXT');
-    await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
-    await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
-    await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
-    await _addColumnIfMissing(db, 'stock_batches', 'investor_id', 'INTEGER');
-    await _addColumnIfMissing(db, 'transactions', 'vehicle_no', 'TEXT');
-    await _addColumnIfMissing(db, 'stock_batches', 'vehicle_no', 'TEXT');
-    await _addColumnIfMissing(db, 'bank_accounts', 'created_at', 'TEXT');
-    await _addColumnIfMissing(db, 'bank_transactions', 'created_at', 'TEXT');
-    await _addColumnIfMissing(db, 'accounts', 'created_at', 'TEXT');
-    await _addColumnIfMissing(db, 'journal_entries', 'created_at', 'TEXT');
-    await _addColumnIfMissing(db, 'journal_lines', 'created_at', 'TEXT');
-    await _addColumnIfMissing(db, 'transaction_charges', 'borne_by', "TEXT DEFAULT 'company'");
-    await _addColumnIfMissing(db, 'payment_details', 'note', 'TEXT');
-    await _addColumnIfMissing(db, 'cash_entries', 'note', 'TEXT');
-    await _addColumnIfMissing(db, 'bank_transactions', 'note', 'TEXT');
-    await _addColumnIfMissing(db, 'qarza_transactions', 'payment_type', "TEXT DEFAULT 'cash'");
-    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_account_id', 'INTEGER');
-    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_name', 'TEXT');
-    await _addColumnIfMissing(db, 'qarza_transactions', 'account_number', 'TEXT');
-    await _addColumnIfMissing(db, 'qarza_transactions', 'transaction_ref', 'TEXT');
-    await _addColumnIfMissing(db, 'direct_sales', 'payment_type', "TEXT DEFAULT 'cash'");
-    await _addColumnIfMissing(db, 'direct_sales', 'bank_account_id', 'INTEGER');
-    await _addColumnIfMissing(db, 'direct_sales', 'bank_name', 'TEXT');
-    await _addColumnIfMissing(db, 'direct_sales', 'account_number', 'TEXT');
-    await _addColumnIfMissing(db, 'direct_sales', 'transaction_ref', 'TEXT');
-    await _addColumnIfMissing(db, 'direct_sales', 'note', 'TEXT');
-
+    // 1. Ensure all supplementary tables exist before applying column migrations
     await db.execute('''
       CREATE TABLE IF NOT EXISTS investors (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,6 +126,11 @@ class DatabaseHelper {
         amount REAL NOT NULL,
         date TEXT NOT NULL,
         payment_method TEXT DEFAULT 'CASH',
+        payment_type TEXT DEFAULT 'cash',
+        bank_account_id INTEGER,
+        bank_name TEXT,
+        account_number TEXT,
+        transaction_ref TEXT,
         note TEXT,
         created_at TEXT,
         updated_at TEXT,
@@ -162,6 +138,57 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS stock_adjustments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        product_id INTEGER NOT NULL,
+        action_type TEXT CHECK(action_type IN ('ZERO_OUT', 'RESTORE', 'ADJUST')) NOT NULL,
+        previous_stock REAL NOT NULL,
+        new_stock REAL NOT NULL,
+        difference_qty REAL NOT NULL,
+        reason TEXT,
+        batches_snapshot TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      )
+    ''');
+
+    // 2. Safely add missing columns to existing tables
+    await _addColumnIfMissing(db, 'users', 'is_blocked', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
+    await _addColumnIfMissing(db, 'users', 'assigned_business_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'products', 'is_manufactured', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'cash_entries', 'voucher_id', 'TEXT');
+    await _addColumnIfMissing(db, 'payment_details', 'voucher_id', 'TEXT');
+    await _addColumnIfMissing(db, 'stock_batches', 'investor_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'transactions', 'vehicle_no', 'TEXT');
+    await _addColumnIfMissing(db, 'stock_batches', 'vehicle_no', 'TEXT');
+    await _addColumnIfMissing(db, 'bank_accounts', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'bank_transactions', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'accounts', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'journal_entries', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'journal_lines', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'transaction_charges', 'borne_by', "TEXT DEFAULT 'company'");
+    await _addColumnIfMissing(db, 'payment_details', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'cash_entries', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'bank_transactions', 'note', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'payment_type', "TEXT DEFAULT 'cash'");
+    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_account_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'bank_name', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'account_number', 'TEXT');
+    await _addColumnIfMissing(db, 'qarza_transactions', 'transaction_ref', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'payment_type', "TEXT DEFAULT 'cash'");
+    await _addColumnIfMissing(db, 'direct_sales', 'bank_account_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'direct_sales', 'bank_name', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'account_number', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'transaction_ref', 'TEXT');
+    await _addColumnIfMissing(db, 'direct_sales', 'note', 'TEXT');
 
     // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing tables
     await db.execute('''
@@ -846,6 +873,24 @@ class DatabaseHelper {
         received_at TEXT,
         created_at TEXT,
         $_syncColumns
+      )
+    ''');
+
+    /// 📊 STOCK ADJUSTMENTS (ZERO OUT / RESTORE / AUDIT)
+    await db.execute('''
+      CREATE TABLE stock_adjustments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        business_id INTEGER,
+        product_id INTEGER NOT NULL,
+        action_type TEXT CHECK(action_type IN ('ZERO_OUT', 'RESTORE', 'ADJUST')) NOT NULL,
+        previous_stock REAL NOT NULL,
+        new_stock REAL NOT NULL,
+        difference_qty REAL NOT NULL,
+        reason TEXT,
+        batches_snapshot TEXT,
+        created_at TEXT NOT NULL,
+        $_syncColumns,
+        FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
 
@@ -1626,6 +1671,12 @@ class DatabaseHelper {
     String column,
     String type,
   ) async {
+    final tableCheck = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+      [table],
+    );
+    if (tableCheck.isEmpty) return;
+
     final cols = await _getTableColumns(db, table);
     if (!cols.contains(column)) {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
