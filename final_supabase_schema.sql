@@ -123,6 +123,9 @@ CREATE TABLE IF NOT EXISTS public.products (
     unit TEXT NOT NULL,
     sale_price REAL NOT NULL DEFAULT 0.0,
     cost_price REAL NOT NULL DEFAULT 0.0,
+    retail_price REAL DEFAULT 0.0,
+    barcode TEXT,
+    wholesale_min_qty REAL DEFAULT 1.0,
     stock REAL NOT NULL DEFAULT 0.0,
     reserved_qty REAL NOT NULL DEFAULT 0.0,
     sub_unit TEXT,
@@ -236,6 +239,7 @@ CREATE TABLE IF NOT EXISTS public.transactions (
     discount_percent REAL DEFAULT 0.0,
     edit_locked INTEGER DEFAULT 0,
     salesman TEXT,
+    sale_channel TEXT DEFAULT 'WHOLESALE'::text,
     vehicle_no TEXT
 );
 
@@ -735,6 +739,8 @@ ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS due_date TEXT;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS edit_locked INTEGER DEFAULT 0;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS salesman TEXT;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS vehicle_no TEXT;
+ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS sale_channel TEXT DEFAULT 'WHOLESALE';
+
 -- 2. TRANSACTION_ITEMS
 ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS is_return INTEGER DEFAULT 0;
 ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS cost_rate REAL DEFAULT 0.0;
@@ -744,6 +750,7 @@ ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS discount_type TEXT
 ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS discount_value REAL DEFAULT 0.0;
 ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS discount REAL DEFAULT 0.0;
 ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS created_at TEXT;
+
 -- 3. USERS
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS assigned_business_id INTEGER;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS assigned_business_uuid TEXT;
@@ -751,27 +758,36 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS is_blocked INTEGER DEFAULT 0;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'SALESMAN';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS secret_password TEXT;
+
 -- 4. PARTIES
 ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS address TEXT;
 ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS created_at TEXT;
+
 -- 5. PRODUCTS
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS conversion_rate REAL DEFAULT 1.0;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS created_at TEXT;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_manufactured INTEGER DEFAULT 0;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_sub_unit_enabled INTEGER DEFAULT 0;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sub_unit TEXT;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS retail_price REAL DEFAULT 0.0;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS barcode TEXT;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS wholesale_min_qty REAL DEFAULT 1.0;
+
 -- 6. PRODUCT_UNITS
 ALTER TABLE public.product_units ADD COLUMN IF NOT EXISTS is_base_unit INTEGER DEFAULT 0;
 ALTER TABLE public.product_units ADD COLUMN IF NOT EXISTS unit_name TEXT;
+
 -- 7. STOCK_BATCHES
 ALTER TABLE public.stock_batches ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.stock_batches ADD COLUMN IF NOT EXISTS business_uuid TEXT;
 ALTER TABLE public.stock_batches ADD COLUMN IF NOT EXISTS investor_id BIGINT;
 ALTER TABLE public.stock_batches ADD COLUMN IF NOT EXISTS vehicle_no TEXT;
+
 -- 8. STOCK_TRANSACTIONS
 ALTER TABLE public.stock_transactions ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.stock_transactions ADD COLUMN IF NOT EXISTS business_uuid TEXT;
 ALTER TABLE public.stock_transactions ADD COLUMN IF NOT EXISTS note TEXT;
+
 -- 9. PAYMENT_DETAILS
 ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS business_uuid TEXT;
@@ -779,18 +795,23 @@ ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS edit_locked INTEGER 
 ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS note TEXT;
 ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS paid_amount REAL;
 ALTER TABLE public.payment_details ADD COLUMN IF NOT EXISTS payment_method TEXT;
+
 -- 10. CASH_ENTRIES
 ALTER TABLE public.cash_entries ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.cash_entries ADD COLUMN IF NOT EXISTS business_uuid TEXT;
 ALTER TABLE public.cash_entries ADD COLUMN IF NOT EXISTS note TEXT;
+
 -- 11. CASH_LEDGER
 ALTER TABLE public.cash_ledger ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.cash_ledger ADD COLUMN IF NOT EXISTS business_uuid TEXT;
+
 -- 12. JOURNAL_LINES
 ALTER TABLE public.journal_lines ADD COLUMN IF NOT EXISTS created_at TEXT;
+
 -- 13. EXPENSES
 ALTER TABLE public.expenses ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.expenses ADD COLUMN IF NOT EXISTS business_uuid TEXT;
+
 -- 14. DIRECT_SALES
 ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS account_number TEXT;
 ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS bank_account_id INTEGER;
@@ -801,15 +822,41 @@ ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS business_uuid TEXT;
 ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS note TEXT;
 ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS payment_type TEXT;
 ALTER TABLE public.direct_sales ADD COLUMN IF NOT EXISTS transaction_ref TEXT;
+
 -- 15. TRANSACTION_CHARGES
 ALTER TABLE public.transaction_charges ADD COLUMN IF NOT EXISTS borne_by TEXT DEFAULT 'company';
 ALTER TABLE public.transaction_charges ADD COLUMN IF NOT EXISTS business_id INTEGER;
 ALTER TABLE public.transaction_charges ADD COLUMN IF NOT EXISTS business_uuid TEXT;
--- 16. DEVICES
+
+-- 16. QARZA_TRANSACTIONS
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS account_number TEXT;
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS bank_name TEXT;
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS payment_type TEXT DEFAULT 'cash';
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS transaction_ref TEXT;
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS bank_account_id INTEGER;
+ALTER TABLE public.qarza_transactions ADD COLUMN IF NOT EXISTS bank_account_uuid TEXT;
+
+-- 17. BUSINESS_SETTINGS
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS invoice_prefix TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS invoice_footer TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS salesmen_list TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS secret_password TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'PKR';
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS invoice_template TEXT DEFAULT 'Standard';
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS tax_enabled INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS tax_percentage REAL DEFAULT 0.0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS show_custom_details INTEGER DEFAULT 1;
+
+-- 18. DEVICES
 ALTER TABLE public.devices ADD COLUMN IF NOT EXISTS created_at TEXT;
--- 17. APP_SETTINGS
+
+-- 19. APP_SETTINGS
 ALTER TABLE public.app_settings ADD COLUMN IF NOT EXISTS user_id UUID;
--- 18. APP_CONTROL (REMOTE KILL SWITCH TABLE)
+
+-- 20. APP_CONTROL (REMOTE KILL SWITCH TABLE)
 ALTER TABLE public.app_control ENABLE ROW LEVEL SECURITY;
--- 19. REFRESH SCHEMA CACHE
+
+-- 21. REFRESH SCHEMA CACHE
 NOTIFY pgrst, 'reload schema';

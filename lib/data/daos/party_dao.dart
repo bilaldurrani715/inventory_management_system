@@ -1301,5 +1301,33 @@ ORDER BY c.created_at DESC
 
     return await db.rawQuery(query, args);
   }
-}
 
+  /// =========================================================
+  /// GET OR CREATE DEFAULT WALK-IN CUSTOMER (CASH COUNTER)
+  /// =========================================================
+  static Future<Map<String, dynamic>> getOrCreateWalkInCustomer(int businessId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query(
+      'parties',
+      where: "business_id = ? AND is_deleted = 0 AND (name = 'Walk-in Customer (Cash)' OR name = 'Walk-in Customer')",
+      whereArgs: [businessId],
+      limit: 1,
+    );
+
+    if (res.isNotEmpty) {
+      return res.first;
+    }
+
+    final newId = await DatabaseHelper.instance.insertSync('parties', {
+      'business_id': businessId,
+      'name': 'Walk-in Customer (Cash)',
+      'phone': '0000000000',
+      'address': 'Retail Counter',
+      'type': 'customer',
+      'balance': 0.0,
+    });
+
+    final created = await db.query('parties', where: 'id = ?', whereArgs: [newId], limit: 1);
+    return created.first;
+  }
+}

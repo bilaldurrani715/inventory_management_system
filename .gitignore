@@ -53,3 +53,8 @@ app.*.map.json
 *.rar
 installers/**/*.exe
 installers/**/*.rar
+
+# Generated temporary and test files
+Receipt_*.pdf
+Receipt-*.pdf
+test.html
