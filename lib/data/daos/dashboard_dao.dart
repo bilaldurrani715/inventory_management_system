@@ -359,6 +359,7 @@ class DashboardDao {
       t.discount              AS discount,
       t.discount_percent      AS discount_percent,
       t.is_return             AS is_return,
+      t.customer_details      AS customer_details,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 
@@ -465,6 +466,7 @@ class DashboardDao {
       t.discount              AS discount,
       t.discount_percent      AS discount_percent,
       t.is_return             AS is_return,
+      t.customer_details      AS customer_details,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
 
@@ -679,6 +681,7 @@ class DashboardDao {
       t.salesman          AS salesman,
       t.discount          AS discount,
       t.discount_percent  AS discount_percent,
+      t.customer_details  AS customer_details,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
       (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
       COALESCE(pd.payment_date, t.created_at) AS display_date,

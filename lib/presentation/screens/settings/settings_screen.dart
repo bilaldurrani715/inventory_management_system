@@ -507,8 +507,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             OutlinedButton.icon(
               icon: const Icon(Icons.tune),
               label: const Text('More Business Settings (Invoice, Prefix, Logo...)'),
-              onPressed: () {
-                Navigator.pushNamed(context, AppRoutes.businessSettings);
+              onPressed: () async {
+                await Navigator.pushNamed(
+                  context,
+                  AppRoutes.businessSettings,
+                  arguments: {'businessId': _businessId ?? 1},
+                );
+                if (mounted) _loadBusiness();
               },
             ),
           ],

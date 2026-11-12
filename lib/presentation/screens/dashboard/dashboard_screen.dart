@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -1121,16 +1122,31 @@ class _ExpandableTxList extends StatelessWidget {
               title: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      _s(
-                        head['party_name'],
-                        isSale
-                            ? (loc?.customer ?? 'Customer')
-                            : (loc?.supplier ?? 'Supplier'),
-                      ),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: Builder(
+                      builder: (_) {
+                        String name = _s(
+                          head['party_name'],
+                          isSale
+                              ? (loc?.customer ?? 'Customer')
+                              : (loc?.supplier ?? 'Supplier'),
+                        );
+                        if (head['customer_details'] != null && head['customer_details'].toString().trim().isNotEmpty) {
+                          try {
+                            final cd = (head['customer_details'] is Map)
+                                ? head['customer_details']
+                                : jsonDecode(head['customer_details'].toString());
+                            if (cd['name'] != null && cd['name'].toString().trim().isNotEmpty) {
+                              name = '${cd['name']} (Walk-in)';
+                            }
+                          } catch (_) {}
+                        }
+                        return Text(
+                          name,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1184,6 +1200,22 @@ class _ExpandableTxList extends StatelessWidget {
                       'address': head['party_address'],
                       'balance': head['party_balance'],
                     };
+                    if (head['customer_details'] != null && head['customer_details'].toString().trim().isNotEmpty) {
+                      try {
+                        final cd = (head['customer_details'] is Map)
+                            ? head['customer_details']
+                            : jsonDecode(head['customer_details'].toString());
+                        if (cd['name'] != null && cd['name'].toString().trim().isNotEmpty) {
+                          party['name'] = cd['name'];
+                        }
+                        if (cd['phone'] != null && cd['phone'].toString().trim().isNotEmpty) {
+                          party['phone'] = cd['phone'];
+                        }
+                        if (cd['address'] != null && cd['address'].toString().trim().isNotEmpty) {
+                          party['address'] = cd['address'];
+                        }
+                      } catch (_) {}
+                    }
                     final invoice = head;
                     final itemsForPdf = await TransactionDao.fetchBillItems(
                       txId,
@@ -1209,6 +1241,22 @@ class _ExpandableTxList extends StatelessWidget {
                       'address': head['party_address'],
                       'balance': head['party_balance'],
                     };
+                    if (head['customer_details'] != null && head['customer_details'].toString().trim().isNotEmpty) {
+                      try {
+                        final cd = (head['customer_details'] is Map)
+                            ? head['customer_details']
+                            : jsonDecode(head['customer_details'].toString());
+                        if (cd['name'] != null && cd['name'].toString().trim().isNotEmpty) {
+                          party['name'] = cd['name'];
+                        }
+                        if (cd['phone'] != null && cd['phone'].toString().trim().isNotEmpty) {
+                          party['phone'] = cd['phone'];
+                        }
+                        if (cd['address'] != null && cd['address'].toString().trim().isNotEmpty) {
+                          party['address'] = cd['address'];
+                        }
+                      } catch (_) {}
+                    }
                     final invoice = head;
                     final itemsForPdf = await TransactionDao.fetchBillItems(
                       txId,

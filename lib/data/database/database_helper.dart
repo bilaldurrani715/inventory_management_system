@@ -33,7 +33,7 @@ class DatabaseHelper {
 
   /// 🔢 VERSION BUMP (ADD-ONLY CHANGE)
 
-  static const int _dbVersion = 34;
+  static const int _dbVersion = 35;
 
 
 
@@ -303,7 +303,40 @@ class DatabaseHelper {
 
 
 
+    
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS sale_custom_fields (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        business_id INTEGER,
+        name TEXT NOT NULL,
+        type TEXT DEFAULT 'text',
+        is_required INTEGER DEFAULT 0,
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS transaction_item_custom_values (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        transaction_id INTEGER,
+        transaction_item_id INTEGER,
+        field_id INTEGER,
+        field_name TEXT,
+        value TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        is_synced INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0
+      )
+    ''');
+
+await db.execute('''
 
       CREATE TABLE IF NOT EXISTS stock_adjustments (
 
@@ -410,7 +443,12 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'products', 'wholesale_min_qty', 'REAL DEFAULT 1.0');
 
     await _addColumnIfMissing(db, 'transactions', 'sale_channel', "TEXT DEFAULT 'WHOLESALE'");
+    await _addColumnIfMissing(db, 'transactions', 'customer_details', 'TEXT');
     await _addColumnIfMissing(db, 'parties', 'created_at', 'TEXT');
+    await _addColumnIfMissing(db, 'parties', 'father_name', 'TEXT');
+    await _addColumnIfMissing(db, 'parties', 'cnic', 'TEXT');
+    await _addColumnIfMissing(db, 'transaction_items', 'serial_no', 'TEXT');
+    await _addColumnIfMissing(db, 'transaction_items', 'custom_attributes', 'TEXT');
 
     // Business Settings columns
     await _addColumnIfMissing(db, 'business_settings', 'invoice_prefix', 'TEXT');
@@ -425,6 +463,11 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'business_settings', 'tax_percentage', 'REAL DEFAULT 0.0');
     await _addColumnIfMissing(db, 'business_settings', 'show_custom_details', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings', 'business_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'business_settings', 'business_type', "TEXT DEFAULT 'GENERAL'");
+    await _addColumnIfMissing(db, 'business_settings', 'ask_customer_father_name', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'business_settings', 'ask_customer_cnic', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'business_settings', 'enable_imei_serial', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'business_settings', 'print_imei_on_invoice', 'INTEGER DEFAULT 1');
 
 
 
@@ -1526,6 +1569,10 @@ class DatabaseHelper {
 
         address TEXT,
 
+        father_name TEXT,
+
+        cnic TEXT,
+
         type TEXT CHECK(type IN ('customer','supplier')),
 
         balance REAL NOT NULL DEFAULT 0,
@@ -1620,6 +1667,8 @@ class DatabaseHelper {
 
         is_return INTEGER DEFAULT 0,
 
+        customer_details TEXT,
+
         $_syncColumns
 
       )
@@ -1659,6 +1708,8 @@ class DatabaseHelper {
         unit_length REAL DEFAULT 1.0,
 
         weight_per_unit REAL DEFAULT 1.0,
+
+        serial_no TEXT,
 
         $_syncColumns,
 
@@ -3492,6 +3543,19 @@ class DatabaseHelper {
 
       await _addColumnIfMissing(db, 'users', 'secret_password', 'TEXT');
 
+    }
+
+    if (oldVersion < 35) {
+      await _addColumnIfMissing(db, 'parties', 'father_name', 'TEXT');
+      await _addColumnIfMissing(db, 'parties', 'cnic', 'TEXT');
+      await _addColumnIfMissing(db, 'transaction_items', 'serial_no', 'TEXT');
+    await _addColumnIfMissing(db, 'transaction_items', 'custom_attributes', 'TEXT');
+      await _addColumnIfMissing(db, 'transactions', 'customer_details', 'TEXT');
+      await _addColumnIfMissing(db, 'business_settings', 'business_type', "TEXT DEFAULT 'GENERAL'");
+      await _addColumnIfMissing(db, 'business_settings', 'ask_customer_father_name', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'business_settings', 'ask_customer_cnic', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'business_settings', 'enable_imei_serial', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'business_settings', 'print_imei_on_invoice', 'INTEGER DEFAULT 1');
     }
 
   }

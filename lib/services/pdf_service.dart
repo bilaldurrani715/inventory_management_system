@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,6 +81,62 @@ class PdfService {
     return salesmanVal.isNotEmpty ? salesmanVal : '-';
   }
 
+    static String _getItemAttributesDisplay(Map<String, dynamic> item) {
+    final rawCustom = item['custom_attributes'];
+    if (rawCustom != null && rawCustom.toString().trim().isNotEmpty) {
+      try {
+        dynamic decoded = rawCustom;
+        if (rawCustom is String) {
+          decoded = jsonDecode(rawCustom);
+        }
+        if (decoded is Map && decoded.isNotEmpty) {
+          final entries = decoded.entries
+              .where((e) => e.value != null && e.value.toString().trim().isNotEmpty)
+              .map((e) => "${e.key}: ${e.value.toString().trim()}")
+              .toList();
+          if (entries.isNotEmpty) {
+            return entries.join(' | ');
+          }
+        }
+      } catch (_) {}
+    }
+    final s = item['serial_no']?.toString();
+    if (s != null && s.trim().isNotEmpty) {
+      return s.trim();
+    }
+    return '';
+  }
+
+  static List<MapEntry<String, String>> _getItemAttributesList(Map<String, dynamic> item) {
+    final list = <MapEntry<String, String>>[];
+    final rawCustom = item['custom_attributes'];
+    if (rawCustom != null && rawCustom.toString().trim().isNotEmpty) {
+      try {
+        dynamic decoded = rawCustom;
+        if (rawCustom is String) {
+          decoded = jsonDecode(rawCustom);
+        }
+        if (decoded is Map && decoded.isNotEmpty) {
+          for (final entry in decoded.entries) {
+            if (entry.value != null && entry.value.toString().trim().isNotEmpty) {
+              list.add(MapEntry(entry.key.toString().trim(), entry.value.toString().trim()));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    final s = item['serial_no']?.toString();
+    if (s != null && s.trim().isNotEmpty) {
+      final alreadyHas = list.any(
+        (e) => e.key.toLowerCase().contains('serial') || e.key.toLowerCase().contains('imei'),
+      );
+      if (!alreadyHas) {
+        list.insert(0, MapEntry('Serial / IMEI', s.trim()));
+      }
+    }
+    return list;
+  }
+
   static List<Map<String, dynamic>> _mergeDuplicateItems(List<Map<String, dynamic>> items) {
     final Map<String, Map<String, dynamic>> merged = {};
     for (var item in items) {
@@ -107,6 +164,14 @@ class PdfService {
         if (newContainer.isNotEmpty && existingContainer != newContainer) {
              existing['container_no'] = existingContainer.isEmpty ? newContainer : '$existingContainer, $newContainer';
         }
+        final existingSerial = existing['serial_no']?.toString() ?? '';
+        final newSerial = item['serial_no']?.toString() ?? '';
+        if (newSerial.isNotEmpty && existingSerial != newSerial) {
+             existing['serial_no'] = existingSerial.isEmpty ? newSerial : '$existingSerial, $newSerial';
+        }
+        if (existing['custom_attributes'] == null && item['custom_attributes'] != null) {
+             existing['custom_attributes'] = item['custom_attributes'];
+        }
       } else {
         merged[key] = Map<String, dynamic>.from(item);
       }
@@ -133,6 +198,31 @@ class PdfService {
     }
 
     final normalizedParty = Map<String, dynamic>.from(party);
+    final rawCustomerDetails = normalizedInvoice['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final Map<String, dynamic> walkin = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        if (walkin['name'] != null && walkin['name'].toString().trim().isNotEmpty) {
+          normalizedParty['name'] = walkin['name'].toString().trim();
+        }
+        if (walkin['father_name'] != null && walkin['father_name'].toString().trim().isNotEmpty) {
+          normalizedParty['father_name'] = walkin['father_name'].toString().trim();
+        }
+        if (walkin['cnic'] != null && walkin['cnic'].toString().trim().isNotEmpty) {
+          normalizedParty['cnic'] = walkin['cnic'].toString().trim();
+        }
+        if (walkin['phone'] != null && walkin['phone'].toString().trim().isNotEmpty) {
+          normalizedParty['phone'] = walkin['phone'].toString().trim();
+        }
+        if (walkin['address'] != null && walkin['address'].toString().trim().isNotEmpty) {
+          normalizedParty['address'] = walkin['address'].toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Error parsing customer_details in generateInvoicePdf: $e');
+      }
+    }
     if (normalizedParty['id'] != null) {
       try {
         final freshBal = await PartyDao.reconcileBalance(
@@ -270,6 +360,17 @@ class PdfService {
         settings: settings,
         context: context,
       );
+    } else if (template == 'Salman Mobile' ||
+        template == 'Salman Mobile (Bannu Sale & Purchase)') {
+      return generateSalmanMobileInvoicePdf(
+        party: normalizedParty,
+        invoice: normalizedInvoice,
+        items: items,
+        share: share,
+        businessId: businessId,
+        settings: settings,
+        context: context,
+      );
     } else {
       return generateStandardInvoicePdf(
         party: normalizedParty,
@@ -377,6 +478,12 @@ class PdfService {
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
           ),
           pw.Text(party['name'] ?? ''),
+          if (party['father_name'] != null &&
+              party['father_name'].toString().isNotEmpty)
+            pw.Text("S/O: ${party['father_name']}"),
+          if (party['cnic'] != null &&
+              party['cnic'].toString().isNotEmpty)
+            pw.Text("CNIC: ${party['cnic']}"),
           if (party['phone'] != null && party['phone'].toString().isNotEmpty)
             pw.Text('Phone: ${party['phone']}'),
           if (party['address'] != null &&
@@ -400,9 +507,15 @@ class PdfService {
               final qtyStr =
                   '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
 
+              final prodName = item['product_name']?.toString() ?? '';
+              final attrs = _getItemAttributesDisplay(item);
+              final prodDisplay = attrs.isNotEmpty
+                  ? '$prodName\n$attrs'
+                  : prodName;
+
               return [
                 (index + 1).toString(),
-                item['product_name'],
+                prodDisplay,
                 qtyStr,
                 price.toStringAsFixed(2),
                 (qty * price).toStringAsFixed(2),
@@ -644,6 +757,24 @@ class PdfService {
                       color: PdfColors.grey700,
                     ),
                   ),
+                if (party['father_name'] != null &&
+                    party['father_name'].toString().isNotEmpty)
+                  pw.Text(
+                    "S/O: ${party['father_name']}",
+                    style: const pw.TextStyle(
+                      fontSize: 10,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                if (party['cnic'] != null &&
+                    party['cnic'].toString().isNotEmpty)
+                  pw.Text(
+                    "CNIC: ${party['cnic']}",
+                    style: const pw.TextStyle(
+                      fontSize: 10,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
                 if (party['address'] != null &&
                     party['address'].toString().isNotEmpty)
                   pw.Text(
@@ -693,8 +824,12 @@ class PdfService {
               final qtyStr =
                   '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
 
+              final prodName = item['product_name']?.toString() ?? '';
+              final attrs = _getItemAttributesDisplay(item);
+              final prodDisplay = attrs.isNotEmpty ? '$prodName\n$attrs' : prodName;
+
               return [
-                item['product_name'],
+                prodDisplay,
                 qtyStr,
                 price.toStringAsFixed(2),
                 (qty * price).toStringAsFixed(2),
@@ -931,6 +1066,24 @@ class PdfService {
                       fontSize: 11,
                     ),
                   ),
+                  if (party['father_name'] != null &&
+                      party['father_name'].toString().isNotEmpty)
+                    pw.Text(
+                      "S/O: ${party['father_name']}",
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  if (party['cnic'] != null &&
+                      party['cnic'].toString().isNotEmpty)
+                    pw.Text(
+                      "CNIC: ${party['cnic']}",
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
                   if (party['phone'] != null &&
                       party['phone'].toString().isNotEmpty)
                     pw.Text(
@@ -985,8 +1138,12 @@ class PdfService {
               final qtyStr =
                   '${bQty.toStringAsFixed(1)} $bUnit${hasConv ? "\n(${qty.toStringAsFixed(2)} $sUnit)" : ""}';
 
+              final prodName = item['product_name']?.toString() ?? '';
+              final attrs = _getItemAttributesDisplay(item);
+              final prodDisplay = attrs.isNotEmpty ? '$prodName\n$attrs' : prodName;
+
               return [
-                item['product_name'],
+                prodDisplay,
                 qtyStr,
                 price.toStringAsFixed(2),
                 (qty * price).toStringAsFixed(2),
@@ -2038,6 +2195,32 @@ class PdfService {
     bool share = false,
     BuildContext? context,
   }) async {
+    final normalizedParty = Map<String, dynamic>.from(party);
+    final rawCustomerDetails = invoice['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final Map<String, dynamic> walkin = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        if (walkin['name'] != null && walkin['name'].toString().trim().isNotEmpty) {
+          normalizedParty['name'] = walkin['name'].toString().trim();
+        }
+        if (walkin['father_name'] != null && walkin['father_name'].toString().trim().isNotEmpty) {
+          normalizedParty['father_name'] = walkin['father_name'].toString().trim();
+        }
+        if (walkin['cnic'] != null && walkin['cnic'].toString().trim().isNotEmpty) {
+          normalizedParty['cnic'] = walkin['cnic'].toString().trim();
+        }
+        if (walkin['phone'] != null && walkin['phone'].toString().trim().isNotEmpty) {
+          normalizedParty['phone'] = walkin['phone'].toString().trim();
+        }
+        if (walkin['address'] != null && walkin['address'].toString().trim().isNotEmpty) {
+          normalizedParty['address'] = walkin['address'].toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Error parsing customer_details in generateThermalInvoicePdf: $e');
+      }
+    }
     final pdf = pw.Document();
 
     final englishFontData = await rootBundle.load(
@@ -2146,22 +2329,34 @@ class PdfService {
                   style: const pw.TextStyle(fontSize: 8),
                 ),
               pw.Text(
-                "Customer: ${party['name'] ?? ''}",
+                "Customer: ${normalizedParty['name'] ?? ''}",
                 style: pw.TextStyle(
                   fontSize: 8,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              if (party['phone'] != null &&
-                  party['phone'].toString().isNotEmpty)
+              if (normalizedParty['father_name'] != null &&
+                  normalizedParty['father_name'].toString().isNotEmpty)
                 pw.Text(
-                  "Phone: ${party['phone']}",
+                  "S/O: ${normalizedParty['father_name']}",
                   style: const pw.TextStyle(fontSize: 8),
                 ),
-              if (party['address'] != null &&
-                  party['address'].toString().isNotEmpty)
+              if (normalizedParty['cnic'] != null &&
+                  normalizedParty['cnic'].toString().isNotEmpty)
                 pw.Text(
-                  "Address: ${party['address']}",
+                  "CNIC: ${normalizedParty['cnic']}",
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+              if (normalizedParty['phone'] != null &&
+                  normalizedParty['phone'].toString().isNotEmpty)
+                pw.Text(
+                  "Phone: ${normalizedParty['phone']}",
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+              if (normalizedParty['address'] != null &&
+                  normalizedParty['address'].toString().isNotEmpty)
+                pw.Text(
+                  "Address: ${normalizedParty['address']}",
                   style: const pw.TextStyle(fontSize: 8),
                 ),
               pw.SizedBox(height: 8),
@@ -2235,9 +2430,27 @@ class PdfService {
                   for (var item in items) ...[
                     pw.TableRow(
                       children: [
-                        pw.Text(
-                          item['product_name'].toString(),
-                          style: const pw.TextStyle(fontSize: 8),
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              item['product_name'].toString(),
+                              style: const pw.TextStyle(fontSize: 8),
+                            ),
+                            () {
+                              final attrs = _getItemAttributesDisplay(item);
+                              if (attrs.isNotEmpty) {
+                                return pw.Text(
+                                  attrs,
+                                  style: const pw.TextStyle(
+                                    fontSize: 6.5,
+                                    color: PdfColors.grey700,
+                                  ),
+                                );
+                              }
+                              return pw.SizedBox.shrink();
+                            }(),
+                          ],
                         ),
                         pw.Text(
                           item['quantity'].toString(),
@@ -3991,6 +4204,15 @@ class PdfService {
     } catch (_) {}
     if (urduFont == null) {
       try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load(
+            'assets/fonts/Noto_Nastaliq_Urdu/static/NotoNastaliqUrdu-Regular.ttf',
+          ),
+        );
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
         urduFont = await PdfGoogleFonts.notoNastaliqUrduRegular();
       } catch (_) {}
     }
@@ -4004,6 +4226,31 @@ class PdfService {
 
     // Reconcile party balance if ID is present
     final normalizedParty = Map<String, dynamic>.from(party);
+    final rawCustomerDetails = invoice['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final Map<String, dynamic> walkin = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        if (walkin['name'] != null && walkin['name'].toString().trim().isNotEmpty) {
+          normalizedParty['name'] = walkin['name'].toString().trim();
+        }
+        if (walkin['father_name'] != null && walkin['father_name'].toString().trim().isNotEmpty) {
+          normalizedParty['father_name'] = walkin['father_name'].toString().trim();
+        }
+        if (walkin['cnic'] != null && walkin['cnic'].toString().trim().isNotEmpty) {
+          normalizedParty['cnic'] = walkin['cnic'].toString().trim();
+        }
+        if (walkin['phone'] != null && walkin['phone'].toString().trim().isNotEmpty) {
+          normalizedParty['phone'] = walkin['phone'].toString().trim();
+        }
+        if (walkin['address'] != null && walkin['address'].toString().trim().isNotEmpty) {
+          normalizedParty['address'] = walkin['address'].toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Error parsing customer_details in generateSufyanInvoicePdf: $e');
+      }
+    }
     if (normalizedParty['id'] != null) {
       try {
         final freshBal = await PartyDao.reconcileBalance(
@@ -6998,6 +7245,1016 @@ class PdfService {
       await _handleOutput(pdf, share, 'InvestorReport_$safeName.pdf', context: context);
     }
   }
+
+  /* ========================= SALMAN MOBILE (BANNU) INVOICE PDF ========================= */
+  static Future<void> generateSalmanMobileInvoicePdf({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    bool share = false,
+    required dynamic businessId,
+    dynamic settings,
+    BuildContext? context,
+  }) async {
+    items = _mergeDuplicateItems(items);
+    final pdf = pw.Document();
+
+    final font = pw.Font.ttf(
+      await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
+    );
+    final boldFont = pw.Font.ttf(
+      await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
+    );
+
+    pw.Font? condensedFont;
+    try {
+      condensedFont = pw.Font.ttf(
+        await rootBundle.load("assets/fonts/Roboto_Condensed-Regular.ttf"),
+      );
+    } catch (_) {}
+
+    pw.Font? urduFont;
+    try {
+      urduFont = await PdfGoogleFonts.notoNaskhArabicRegular();
+    } catch (_) {}
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.amiriRegular();
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.notoNastaliqUrduRegular();
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load('assets/fonts/NotoNastaliqUrdu-Regular.ttf'),
+        );
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load(
+            'assets/fonts/Noto_Nastaliq_Urdu/static/NotoNastaliqUrdu-Regular.ttf',
+          ),
+        );
+      } catch (_) {}
+    }
+
+    final fallbackList = <pw.Font>[if (urduFont != null) urduFont];
+
+    // Normalize party and one-time customer details
+    final normalizedParty = Map<String, dynamic>.from(party);
+    final rawCustomerDetails = invoice['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final Map<String, dynamic> walkin = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        if (walkin['name'] != null && walkin['name'].toString().trim().isNotEmpty) {
+          normalizedParty['name'] = walkin['name'].toString().trim();
+        }
+        if (walkin['father_name'] != null && walkin['father_name'].toString().trim().isNotEmpty) {
+          normalizedParty['father_name'] = walkin['father_name'].toString().trim();
+        }
+        if (walkin['cnic'] != null && walkin['cnic'].toString().trim().isNotEmpty) {
+          normalizedParty['cnic'] = walkin['cnic'].toString().trim();
+        }
+        if (walkin['phone'] != null && walkin['phone'].toString().trim().isNotEmpty) {
+          normalizedParty['phone'] = walkin['phone'].toString().trim();
+        }
+        if (walkin['address'] != null && walkin['address'].toString().trim().isNotEmpty) {
+          normalizedParty['address'] = walkin['address'].toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Error parsing customer_details in generateSalmanMobileInvoicePdf: $e');
+      }
+    }
+
+    final business = await BusinessDao.getById(businessId);
+    final bName = settings?['name'] ?? business?['name'];
+    final businessName = (bName != null && bName.toString().trim().isNotEmpty && bName != 'Business Name')
+        ? bName.toString().trim()
+        : 'Salman Mobile';
+    final titleFontSize = businessName.length > 18
+        ? 11.0
+        : (businessName.length > 14 ? 13.0 : 15.0);
+
+    final bAddress = settings?['address'] ?? business?['address'];
+    final businessAddress = (bAddress != null && bAddress.toString().trim().isNotEmpty)
+        ? bAddress.toString().trim()
+        : 'Shop # 12 Pennel Plaza, Ground Floor Bannu';
+
+    final bPhone = settings?['phone'] ?? business?['phone'];
+    final propPhone1 = (bPhone != null && bPhone.toString().trim().isNotEmpty)
+        ? bPhone.toString().trim()
+        : '0331-27172278';
+    const propPhone2 = '0335-8566589';
+
+    final rawDate = invoice['payment_date'] ??
+        invoice['display_date'] ??
+        invoice['created_at'] ??
+        DateTime.now().toIso8601String();
+    final parsedDate = DateTime.tryParse(rawDate.toString()) ?? DateTime.now();
+    final dateStr = DateFormat('dd-MM-yyyy').format(parsedDate);
+
+    final prefix = settings?['invoice_prefix'] ?? '';
+    final invoiceNumber = '$prefix${invoice['bill_no'] ?? '83'}';
+
+    final partyName = normalizedParty['name']?.toString() ?? '';
+    final partyFather = normalizedParty['father_name']?.toString() ?? '';
+    final partyCnic = normalizedParty['cnic']?.toString() ?? '';
+    final partyPhone = normalizedParty['phone']?.toString() ?? '';
+    final partyAddress = normalizedParty['address']?.toString() ?? '';
+
+    final discountDetails = _getDiscountDetails(invoice, items);
+    final totalDiscount = discountDetails['amount'] as double;
+    final invTotal = double.tryParse(invoice['total']?.toString() ?? '0') ?? 0.0;
+    final invReceived = double.tryParse(
+      (invoice['received'] ?? invoice['paid_amount'] ?? invoice['paid'] ?? '0').toString(),
+    ) ?? 0.0;
+    final billBalance = (invTotal - invReceived).clamp(0.0, double.infinity);
+
+    final isPurchase = invoice['type']?.toString().toLowerCase() == 'purchase' ||
+        invoice['flow']?.toString().toLowerCase() == 'cashout';
+
+    final fmt = NumberFormat('#,##0');
+
+    // Color definitions from sample bill
+    final maroonColor = PdfColor.fromHex('#781628');
+    final accentOrange = PdfColor.fromHex('#EA580C');
+    final goldColor = PdfColor.fromHex('#FBBF24');
+    final borderRed = PdfColor.fromHex('#781628');
+    final headerTextColor = PdfColor.fromHex('#781628');
+    final waGreen = PdfColor.fromHex('#25D366');
+
+    // Exact continuous S-wave SVG ribbon background matching printed pad
+    const salmanHeaderWaveSvg =
+        '''<svg width="268" height="58" viewBox="0 0 268 58" xmlns="http://www.w3.org/2000/svg">
+  <!-- 1. Cream outer wave ribbon -->
+  <path d="M 166,0 C 169,20 197,44 182,58 L 192,58 C 207,44 179,20 176,0 Z" fill="#FDE68A" />
+  <!-- 2. Orange wave ribbon -->
+  <path d="M 153,0 C 156,20 184,44 169,58 L 182,58 C 197,44 169,20 166,0 Z" fill="#EA580C" />
+  <!-- 3. Maroon main body -->
+  <path d="M 3,0 L 153,0 C 156,20 184,44 169,58 L 3,58 Q 0,58 0,55 L 0,3 Q 0,0 3,0 Z" fill="#781628" />
+</svg>''';
+
+    pw.Widget buildPhoneIllustrations() {
+      return pw.Row(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          // Coral / Red iPhone
+          pw.Container(
+            width: 13,
+            height: 25,
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#E11D48'),
+              borderRadius: pw.BorderRadius.circular(2.5),
+              border: pw.Border.all(color: PdfColor.fromHex('#9F1239'), width: 0.5),
+            ),
+            padding: const pw.EdgeInsets.all(1),
+            child: pw.Stack(
+              children: [
+                // Raised Camera Bump
+                pw.Align(
+                  alignment: pw.Alignment.topLeft,
+                  child: pw.Container(
+                    width: 5.5,
+                    height: 6.5,
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#BE123C'),
+                      borderRadius: pw.BorderRadius.circular(1.2),
+                    ),
+                    padding: const pw.EdgeInsets.all(0.6),
+                    child: pw.Column(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+                      children: [
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          children: [
+                            pw.Container(
+                              width: 1.6,
+                              height: 1.6,
+                              decoration: pw.BoxDecoration(
+                                color: PdfColor.fromHex('#4C0519'),
+                                shape: pw.BoxShape.circle,
+                              ),
+                              child: pw.Center(
+                                child: pw.Container(
+                                  width: 0.5,
+                                  height: 0.5,
+                                  decoration: const pw.BoxDecoration(
+                                    color: PdfColors.white,
+                                    shape: pw.BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            pw.Container(
+                              width: 0.8,
+                              height: 0.8,
+                              decoration: pw.BoxDecoration(
+                                color: PdfColor.fromHex('#FEF08A'),
+                                shape: pw.BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ),
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          children: [
+                            pw.Container(
+                              width: 1.6,
+                              height: 1.6,
+                              decoration: pw.BoxDecoration(
+                                color: PdfColor.fromHex('#4C0519'),
+                                shape: pw.BoxShape.circle,
+                              ),
+                              child: pw.Center(
+                                child: pw.Container(
+                                  width: 0.5,
+                                  height: 0.5,
+                                  decoration: const pw.BoxDecoration(
+                                    color: PdfColors.white,
+                                    shape: pw.BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            pw.Container(
+                              width: 1.6,
+                              height: 1.6,
+                              decoration: pw.BoxDecoration(
+                                color: PdfColor.fromHex('#4C0519'),
+                                shape: pw.BoxShape.circle,
+                              ),
+                              child: pw.Center(
+                                child: pw.Container(
+                                  width: 0.5,
+                                  height: 0.5,
+                                  decoration: const pw.BoxDecoration(
+                                    color: PdfColors.white,
+                                    shape: pw.BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Center Emblem
+                pw.Align(
+                  alignment: pw.Alignment.center,
+                  child: pw.Container(
+                    width: 2,
+                    height: 2.5,
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#BE123C'),
+                      borderRadius: pw.BorderRadius.circular(0.8),
+                    ),
+                  ),
+                ),
+                // Right Specular Highlight Line
+                pw.Positioned(
+                  top: 2,
+                  bottom: 2,
+                  right: 0.8,
+                  child: pw.Container(
+                    width: 0.5,
+                    color: PdfColor.fromHex('#FDA4AF'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(width: 3),
+          // Black Leather Phone Wallet/Folio Case
+          pw.Container(
+            width: 13,
+            height: 25,
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#18181B'),
+              borderRadius: pw.BorderRadius.circular(2.5),
+              border: pw.Border.all(color: PdfColor.fromHex('#09090B'), width: 0.5),
+            ),
+            child: pw.Stack(
+              children: [
+                // Vertical Spine Crease
+                pw.Positioned(
+                  left: 1.5,
+                  top: 1,
+                  bottom: 1,
+                  child: pw.Container(
+                    width: 0.5,
+                    color: PdfColor.fromHex('#27272A'),
+                  ),
+                ),
+                // Camera Cutout
+                pw.Positioned(
+                  top: 1.5,
+                  left: 3,
+                  child: pw.Container(
+                    width: 4.5,
+                    height: 3,
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#09090B'),
+                      borderRadius: pw.BorderRadius.circular(0.8),
+                    ),
+                  ),
+                ),
+                // Horizontal Stitched Card Slots
+                pw.Positioned(
+                  left: 3,
+                  right: 2,
+                  top: 8.5,
+                  child: pw.Container(height: 0.5, color: PdfColor.fromHex('#3F3F46')),
+                ),
+                pw.Positioned(
+                  left: 3,
+                  right: 2,
+                  top: 13.5,
+                  child: pw.Container(height: 0.5, color: PdfColor.fromHex('#3F3F46')),
+                ),
+                pw.Positioned(
+                  left: 3,
+                  right: 2,
+                  top: 18.5,
+                  child: pw.Container(height: 0.5, color: PdfColor.fromHex('#3F3F46')),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    pw.Widget buildWhatsAppBadge() {
+      const waSvg =
+          '''<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="11" fill="#25D366"/><path fill="#FFFFFF" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51h-.57c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>''';
+      return pw.SvgImage(
+        svg: waSvg,
+        width: 6.5,
+        height: 6.5,
+      );
+    }
+
+    // Page format: 10 cm width x 20 cm height (matches pad size in image)
+    pdf.addPage(
+      pw.Page(
+        pageFormat: const PdfPageFormat(10 * 28.3465, 20 * 28.3465),
+        margin: const pw.EdgeInsets.fromLTRB(8, 6, 8, 8),
+        theme: pw.ThemeData.withFont(
+          base: font,
+          bold: boldFont,
+          italic: font,
+          boldItalic: boldFont,
+          fontFallback: [if (urduFont != null) urduFont],
+        ),
+        build: (pw.Context ctx) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              // =================== HEADER BANNER ===================
+              pw.Container(
+                height: 58,
+                width: double.infinity,
+                child: pw.Stack(
+                  children: [
+                    // Vector Wave Background
+                    pw.Positioned.fill(
+                      child: pw.SvgImage(
+                        svg: salmanHeaderWaveSvg,
+                        fit: pw.BoxFit.fill,
+                      ),
+                    ),
+                    // Foreground Banner Content
+                    pw.Positioned.fill(
+                      child: pw.Row(
+                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                        children: [
+                          // Left Column: Business Name, Sale & Purchase, Address
+                          pw.Container(
+                            width: 146,
+                            padding: const pw.EdgeInsets.fromLTRB(6, 4, 10, 4),
+                            child: pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.start,
+                              mainAxisAlignment: pw.MainAxisAlignment.center,
+                              children: [
+                                pw.Text(
+                                  businessName,
+                                  style: pw.TextStyle(
+                                    color: PdfColors.white,
+                                    fontSize: titleFontSize,
+                                    fontWeight: pw.FontWeight.bold,
+                                    font: condensedFont ?? boldFont,
+                                  ),
+                                  maxLines: 1,
+                                ),
+                                pw.SizedBox(height: 1.5),
+                                pw.Text(
+                                  isPurchase ? 'PURCHASE SLIP / خریداری سلپ' : 'SALE & PURCHASE',
+                                  style: pw.TextStyle(
+                                    color: goldColor,
+                                    fontSize: isPurchase ? 7.5 : 8.5,
+                                    fontWeight: pw.FontWeight.bold,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                                pw.SizedBox(height: 2),
+                                pw.Text(
+                                  businessAddress,
+                                  style: const pw.TextStyle(
+                                    color: PdfColors.white,
+                                    fontSize: 5.5,
+                                  ),
+                                  maxLines: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Wave clearance spacer
+                          pw.SizedBox(width: 32),
+                          // Right Column: Contacts at top, dual smartphones below
+                          pw.Expanded(
+                            child: pw.Padding(
+                              padding: const pw.EdgeInsets.only(top: 2, right: 4, bottom: 2),
+                              child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                children: [
+                                  // Contacts
+                                  pw.Column(
+                                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                    children: [
+                                      pw.Text(
+                                        'Prop: Salman Mirzali Khel',
+                                        style: pw.TextStyle(
+                                          fontSize: 5.5,
+                                          fontWeight: pw.FontWeight.bold,
+                                          fontStyle: pw.FontStyle.italic,
+                                        ),
+                                        maxLines: 1,
+                                      ),
+                                      pw.SizedBox(height: 0.8),
+                                      pw.Row(
+                                        mainAxisSize: pw.MainAxisSize.min,
+                                        children: [
+                                          buildWhatsAppBadge(),
+                                          pw.SizedBox(width: 2),
+                                          pw.Text(
+                                            propPhone1,
+                                            style: pw.TextStyle(
+                                              fontSize: 5.5,
+                                              fontWeight: pw.FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      pw.SizedBox(height: 0.8),
+                                      pw.Text(
+                                        'Mubasher Khan',
+                                        style: pw.TextStyle(
+                                          fontSize: 5.5,
+                                          fontWeight: pw.FontWeight.bold,
+                                          fontStyle: pw.FontStyle.italic,
+                                        ),
+                                        maxLines: 1,
+                                      ),
+                                      pw.SizedBox(height: 0.8),
+                                      pw.Row(
+                                        mainAxisSize: pw.MainAxisSize.min,
+                                        children: [
+                                          buildWhatsAppBadge(),
+                                          pw.SizedBox(width: 2),
+                                          pw.Text(
+                                            propPhone2,
+                                            style: pw.TextStyle(
+                                              fontSize: 5.5,
+                                              fontWeight: pw.FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  // Dual phones side-by-side
+                                  buildPhoneIllustrations(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 4),
+
+              // =================== NO & DATE ROW ===================
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    'No..',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: headerTextColor,
+                    ),
+                  ),
+                  pw.SizedBox(width: 4),
+                  pw.Container(
+                    width: 70,
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+                    decoration: const pw.BoxDecoration(
+                      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 0.75)),
+                    ),
+                    child: pw.Text(
+                      invoiceNumber,
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('#312E81'), // Stamp style
+                      ),
+                    ),
+                  ),
+                  pw.Spacer(),
+                  pw.Text(
+                    'Date ',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: headerTextColor,
+                    ),
+                  ),
+                  pw.Container(
+                    width: 75,
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+                    decoration: const pw.BoxDecoration(
+                      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 0.75)),
+                    ),
+                    child: pw.Text(
+                      dateStr,
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 4),
+
+              // =================== NAME / SELLER LINE ===================
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    isPurchase ? 'Seller ' : 'Name ',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: headerTextColor,
+                    ),
+                  ),
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.only(left: 4, bottom: 1),
+                      decoration: const pw.BoxDecoration(
+                        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey700, width: 0.75)),
+                      ),
+                      child: pw.Text(
+                        partyName.isNotEmpty ? partyName : (isPurchase ? 'Walk-in Seller' : 'Walk-in Customer'),
+                        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (partyFather.isNotEmpty || partyCnic.isNotEmpty || partyPhone.isNotEmpty || partyAddress.isNotEmpty)
+                pw.Container(
+                  margin: const pw.EdgeInsets.only(top: 3, bottom: 3),
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColor.fromHex('#F8FAFC'),
+                    borderRadius: pw.BorderRadius.circular(2),
+                    border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.5),
+                  ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Row(
+                        children: [
+                          if (partyFather.isNotEmpty) ...[
+                            pw.Text('S/O: ', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                            pw.Text(partyFather, style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black)),
+                            pw.SizedBox(width: 8),
+                          ],
+                          if (partyCnic.isNotEmpty) ...[
+                            pw.Text('CNIC: ', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                            pw.Text(partyCnic, style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black)),
+                            pw.SizedBox(width: 8),
+                          ],
+                          if (partyPhone.isNotEmpty) ...[
+                            pw.Text('Ph: ', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                            pw.Text(partyPhone, style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black)),
+                          ],
+                        ],
+                      ),
+                      if (partyAddress.isNotEmpty) ...[
+                        pw.SizedBox(height: 2),
+                        pw.Row(
+                          children: [
+                            pw.Text('Addr: ', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                            pw.Expanded(
+                              child: pw.Text(
+                                partyAddress,
+                                style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black),
+                                maxLines: 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              pw.SizedBox(height: 3),
+
+              // =================== TABLE HEADER ===================
+              pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: borderRed, width: 0.75),
+                ),
+                child: pw.Row(
+                  children: [
+                    pw.Container(
+                      width: 28,
+                      padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(
+                        'Qty.',
+                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerTextColor),
+                      ),
+                    ),
+                    pw.Container(width: 0.75, height: 14, color: borderRed),
+                    pw.Expanded(
+                      child: pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+                        alignment: pw.Alignment.center,
+                        child: pw.Text(
+                          'Description',
+                          style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerTextColor),
+                        ),
+                      ),
+                    ),
+                    pw.Container(width: 0.75, height: 14, color: borderRed),
+                    pw.Container(
+                      width: 44,
+                      padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(
+                        'RATE',
+                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerTextColor),
+                      ),
+                    ),
+                    pw.Container(width: 0.75, height: 14, color: borderRed),
+                    pw.Container(
+                      width: 46,
+                      padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(
+                        'AMOUNT',
+                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerTextColor),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // =================== TABLE BODY (With continuous vertical gridlines) ===================
+              pw.Expanded(
+                child: pw.Container(
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border(
+                      left: pw.BorderSide(color: borderRed, width: 0.75),
+                      right: pw.BorderSide(color: borderRed, width: 0.75),
+                      bottom: pw.BorderSide(color: borderRed, width: 0.75),
+                    ),
+                  ),
+                  child: pw.Stack(
+                    children: [
+                      // Continuous Vertical Column Dividers
+                      pw.Positioned(left: 28, top: 0, bottom: 0, child: pw.Container(width: 0.75, color: borderRed)),
+                      pw.Positioned(right: 90.75, top: 0, bottom: 0, child: pw.Container(width: 0.75, color: borderRed)),
+                      pw.Positioned(right: 46, top: 0, bottom: 0, child: pw.Container(width: 0.75, color: borderRed)),
+
+                      // Items rows & empty space
+                      pw.Column(
+                        children: [
+                          ...items.map((item) {
+                            final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+                            final price = (item['price'] as num?)?.toDouble() ?? 0.0;
+                            final amount = qty * price;
+                            final attrEntries = _getItemAttributesList(item);
+
+                            return pw.Container(
+                              decoration: const pw.BoxDecoration(
+                                border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.4)),
+                              ),
+                              child: pw.Row(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Container(
+                                    width: 28,
+                                    padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                                    alignment: pw.Alignment.topCenter,
+                                    child: pw.Text(
+                                      qty.toStringAsFixed(qty.truncateToDouble() == qty ? 0 : 2),
+                                      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black),
+                                    ),
+                                  ),
+                                  pw.Container(width: 0.75),
+                                  pw.Expanded(
+                                    child: pw.Padding(
+                                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3.5),
+                                      child: pw.Column(
+                                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                        children: [
+                                          pw.Text(
+                                            item['product_name']?.toString() ?? '',
+                                            style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                                          ),
+                                          if (attrEntries.isNotEmpty) ...[
+                                            pw.SizedBox(height: 2),
+                                            ...attrEntries.map((e) {
+                                              return pw.Padding(
+                                                padding: const pw.EdgeInsets.only(top: 1.5),
+                                                child: pw.Row(
+                                                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                                  children: [
+                                                    pw.Text(
+                                                      '${e.key}: ',
+                                                      style: pw.TextStyle(
+                                                        fontSize: 7,
+                                                        fontWeight: pw.FontWeight.bold,
+                                                        color: PdfColors.black,
+                                                      ),
+                                                    ),
+                                                    pw.Expanded(
+                                                      child: pw.Text(
+                                                        e.value,
+                                                        style: const pw.TextStyle(
+                                                          fontSize: 7,
+                                                          color: PdfColors.black,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            }),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  pw.Container(width: 0.75),
+                                  pw.Container(
+                                    width: 44,
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                                    alignment: pw.Alignment.topRight,
+                                    child: pw.Text(
+                                      fmt.format(price),
+                                      style: const pw.TextStyle(fontSize: 7.5),
+                                    ),
+                                  ),
+                                  pw.Container(width: 0.75),
+                                  pw.Container(
+                                    width: 46,
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                                    alignment: pw.Alignment.topRight,
+                                    child: pw.Text(
+                                      fmt.format(amount),
+                                      style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // =================== TOTAL & FINANCIAL SUMMARY ===================
+              pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border(
+                    left: pw.BorderSide(color: borderRed, width: 0.75),
+                    right: pw.BorderSide(color: borderRed, width: 0.75),
+                    bottom: pw.BorderSide(color: borderRed, width: 0.75),
+                  ),
+                ),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    // Signature in bottom row opposite Total
+                    pw.Expanded(
+                      child: pw.Container(
+                        padding: const pw.EdgeInsets.only(left: 20, top: 2, bottom: 2),
+                        alignment: pw.Alignment.centerLeft,
+                        child: pw.Text(
+                          isPurchase ? "Seller's Signature" : 'Signature',
+                          style: pw.TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: pw.FontWeight.bold,
+                            fontStyle: pw.FontStyle.italic,
+                            color: headerTextColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Right Total Summary Box
+                    pw.Container(
+                      width: 90.75,
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border(
+                          left: pw.BorderSide(color: borderRed, width: 0.75),
+                        ),
+                      ),
+                      child: pw.Column(
+                        children: [
+                          // Total Row
+                          pw.Row(
+                            children: [
+                              pw.Container(
+                                width: 44,
+                                padding: const pw.EdgeInsets.symmetric(vertical: 3),
+                                alignment: pw.Alignment.center,
+                                child: pw.Text(
+                                  'Total',
+                                  style: pw.TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: headerTextColor,
+                                  ),
+                                ),
+                              ),
+                              pw.Container(width: 0.75, height: 14, color: borderRed),
+                              pw.Container(
+                                width: 46,
+                                padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                                alignment: pw.Alignment.centerRight,
+                                child: pw.Text(
+                                  fmt.format(invTotal),
+                                  style: pw.TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: PdfColors.black,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (totalDiscount > 0) ...[
+                            pw.Container(height: 0.5, color: borderRed),
+                            pw.Row(
+                              children: [
+                                pw.Container(
+                                  width: 44,
+                                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                  alignment: pw.Alignment.center,
+                                  child: pw.Text('Discount', style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey800)),
+                                ),
+                                pw.Container(width: 0.75, height: 11, color: borderRed),
+                                pw.Container(
+                                  width: 46,
+                                  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                  alignment: pw.Alignment.centerRight,
+                                  child: pw.Text(fmt.format(totalDiscount), style: const pw.TextStyle(fontSize: 6.5)),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (invReceived > 0 && invReceived < invTotal) ...[
+                            pw.Container(height: 0.5, color: borderRed),
+                            pw.Row(
+                              children: [
+                                pw.Container(
+                                  width: 44,
+                                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                  alignment: pw.Alignment.center,
+                                  child: pw.Text('Received', style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey800)),
+                                ),
+                                pw.Container(width: 0.75, height: 11, color: borderRed),
+                                pw.Container(
+                                  width: 46,
+                                  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                  alignment: pw.Alignment.centerRight,
+                                  child: pw.Text(fmt.format(invReceived), style: const pw.TextStyle(fontSize: 6.5)),
+                                ),
+                              ],
+                            ),
+                            pw.Container(height: 0.5, color: borderRed),
+                            pw.Row(
+                              children: [
+                                pw.Container(
+                                  width: 44,
+                                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                  alignment: pw.Alignment.center,
+                                  child: pw.Text('Balance', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                ),
+                                pw.Container(width: 0.75, height: 11, color: borderRed),
+                                pw.Container(
+                                  width: 46,
+                                  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                  alignment: pw.Alignment.centerRight,
+                                  child: pw.Text(fmt.format(billBalance), style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 4),
+
+              // =================== FOOTER NOTE IN URDU ===================
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: borderRed, width: 0.75),
+                  borderRadius: pw.BorderRadius.circular(2),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.center,
+                  mainAxisSize: pw.MainAxisSize.min,
+                  children: [
+                    pw.Text(
+                      'اس کے بعد دکاندار ذمہ دار نہیں ہوگا',
+                      textDirection: pw.TextDirection.rtl,
+                      style: pw.TextStyle(
+                        font: urduFont ?? font,
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        color: headerTextColor,
+                      ),
+                    ),
+                    pw.Text(
+                      ' موقع پر چیک کر لیں۔ ',
+                      textDirection: pw.TextDirection.rtl,
+                      style: pw.TextStyle(
+                        font: urduFont ?? font,
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        color: headerTextColor,
+                      ),
+                    ),
+                    pw.Text(
+                      'PTA',
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        color: headerTextColor,
+                      ),
+                    ),
+                    pw.Text(
+                      'نوٹ: سکرین، ٹچ، کیمرہ، واٹر پیک اور ',
+                      textDirection: pw.TextDirection.rtl,
+                      style: pw.TextStyle(
+                        font: urduFont ?? font,
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        color: headerTextColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    final safeNumber = invoiceNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (context == null || context.mounted) {
+      await _handleOutput(pdf, share, 'Invoice_$safeNumber.pdf', context: context);
+    }
+  }
 }
+
 
 

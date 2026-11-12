@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/data/daos/sale_custom_fields_dao.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
@@ -33,14 +34,20 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
   bool _taxEnabled = false;
   double _taxPercentage = 0.0;
   bool _showCustomDetails = true;
+  String _businessType = 'GENERAL';
+  bool _askCustomerFatherName = false;
+  bool _askCustomerCnic = false;
+  bool _enableImeiSerial = false;
+  bool _printImeiOnInvoice = true;
 
   // Custom Fields
   List<Map<String, dynamic>> _customFields = [];
+  List<Map<String, dynamic>> _saleCustomFields = [];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _loadData();
   }
 
@@ -71,6 +78,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         if (InvoiceTemplateConfig.showHassanTemplate) 'Hassan Enterprises',
         if (InvoiceTemplateConfig.showMasterAutoTemplate) 'Master Auto',
         if (InvoiceTemplateConfig.showSufyanTemplate) 'Sufyan and Brothers',
+        if (InvoiceTemplateConfig.showSalmanMobileTemplate) 'Salman Mobile',
       ];
       if (!validTemplates.contains(_template)) {
         _template = validTemplates.isNotEmpty ? validTemplates.first : 'Sufyan and Brothers';
@@ -78,9 +86,15 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       _taxEnabled = (settings['tax_enabled'] ?? 0) == 1;
       _taxPercentage = (settings['tax_percentage'] ?? 0.0) as double;
       _showCustomDetails = (settings['show_custom_details'] ?? 1) == 1;
+      _businessType = settings['business_type'] ?? 'GENERAL';
+      _askCustomerFatherName = (settings['ask_customer_father_name'] ?? 0) == 1;
+      _askCustomerCnic = (settings['ask_customer_cnic'] ?? 0) == 1;
+      _enableImeiSerial = (settings['enable_imei_serial'] ?? 0) == 1;
+      _printImeiOnInvoice = (settings['print_imei_on_invoice'] ?? 1) == 1;
     }
 
     _customFields = await ProductCustomFieldsDao.getFields(widget.businessId);
+    _saleCustomFields = await SaleCustomFieldsDao.getFields(widget.businessId);
 
     if (mounted) setState(() => _loading = false);
   }
@@ -98,6 +112,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       'tax_enabled': _taxEnabled ? 1 : 0,
       'tax_percentage': _taxPercentage,
       'show_custom_details': _showCustomDetails ? 1 : 0,
+      'business_type': _businessType,
+      'ask_customer_father_name': _askCustomerFatherName ? 1 : 0,
+      'ask_customer_cnic': _askCustomerCnic ? 1 : 0,
+      'enable_imei_serial': _enableImeiSerial ? 1 : 0,
+      'print_imei_on_invoice': _printImeiOnInvoice ? 1 : 0,
     });
     if (mounted)
       ScaffoldMessenger.of(context).showSnackBar(
@@ -322,6 +341,9 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                   AppLocalizations.of(context)?.productCustomFields ??
                   'Product Custom Fields',
             ),
+            const Tab(
+              text: 'Sale Invoice Attributes',
+            ),
           ],
         ),
       ),
@@ -329,7 +351,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           ? const Center(child: CircularProgressIndicator())
           : TabBarView(
               controller: _tabController,
-              children: [_buildGeneralTab(), _buildCustomFieldsTab()],
+              children: [
+                _buildGeneralTab(),
+                _buildCustomFieldsTab(),
+                _buildSaleCustomFieldsTab(),
+              ],
             ),
     );
   }
@@ -475,6 +501,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               const DropdownMenuItem(
                 value: 'Sufyan and Brothers',
                 child: Text('Sufyan and Brothers'),
+              ),
+            if (InvoiceTemplateConfig.showSalmanMobileTemplate)
+              const DropdownMenuItem(
+                value: 'Salman Mobile',
+                child: Text('Salman Mobile (Bannu Sale & Purchase)'),
               ),
           ],
           onChanged: (val) => setState(() => _template = val!),
@@ -948,6 +979,48 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
+        if (_template == 'Salman Mobile' && InvoiceTemplateConfig.showSalmanMobileTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Salman Mobile Template'),
+              onPressed: () {
+                PdfService.generateSalmanMobileInvoicePdf(
+                  party: {
+                    'name': 'Ali Khan',
+                    'father_name': 'Muhammad Khan',
+                    'cnic': '35202-1234567-1',
+                    'phone': '0300-1234567',
+                    'address': 'Bannu City',
+                  },
+                  invoice: {
+                    'bill_no': '83',
+                    'created_at': DateTime.now().toIso8601String(),
+                    'total': 135000.0,
+                    'paid_amount': 135000.0,
+                    'discount': 0.0,
+                  },
+                  items: [
+                    {
+                      'product_name': 'iPhone 15 Pro Max',
+                      'quantity': 1,
+                      'price': 135000.0,
+                      'custom_attributes': '{"Model": "256GB Natural Titanium", "IMEI": "358291048291048", "Warranty": "10 Months"}',
+                      'serial_no': '358291048291048',
+                    },
+                  ],
+                  businessId: widget.businessId,
+                  settings: {
+                    'name': 'Salman Mobile',
+                    'phone': _phoneCtrl.text.isNotEmpty ? _phoneCtrl.text : '0331-27172278',
+                    'address': _addressCtrl.text.isNotEmpty ? _addressCtrl.text : 'Shop # 12 Pennel Plaza, Ground Floor Bannu',
+                  },
+                  context: context,
+                );
+              },
+            ),
+          ),
           
         const SizedBox(height: 32),
         Text(
@@ -1002,6 +1075,89 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         ),
 
         const SizedBox(height: 24),
+        const Text(
+          'Business Nature & Client/Sale Fields',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Configure extra client details (like Father Name, CNIC) or IMEI / Serial number tracking based on your business nature.',
+          style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          value: _businessType,
+          decoration: const InputDecoration(
+            labelText: 'Business Type Preset',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'GENERAL',
+              child: Text('General Retail / Grocery (Standard Checkout)'),
+            ),
+            DropdownMenuItem(
+              value: 'MOBILE_ELECTRONICS',
+              child: Text('Mobile & Electronics (IMEI + CNIC + Father Name)'),
+            ),
+            DropdownMenuItem(
+              value: 'CUSTOM',
+              child: Text('Custom Configuration'),
+            ),
+          ],
+          onChanged: (val) {
+            if (val == null) return;
+            setState(() {
+              _businessType = val;
+              if (val == 'MOBILE_ELECTRONICS') {
+                _askCustomerFatherName = true;
+                _askCustomerCnic = true;
+                _enableImeiSerial = true;
+                _printImeiOnInvoice = true;
+              } else if (val == 'GENERAL') {
+                _askCustomerFatherName = false;
+                _askCustomerCnic = false;
+                _enableImeiSerial = false;
+              }
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          title: const Text('Ask Customer Father Name'),
+          subtitle: const Text('Required for mobile sales, hire purchase / installments, and legal verification'),
+          value: _askCustomerFatherName,
+          onChanged: (val) => setState(() {
+            _askCustomerFatherName = val;
+            _businessType = 'CUSTOM';
+          }),
+        ),
+        SwitchListTile(
+          title: const Text('Ask Customer CNIC / National ID'),
+          subtitle: const Text('Record National ID of buyer (anti-theft & police verification)'),
+          value: _askCustomerCnic,
+          onChanged: (val) => setState(() {
+            _askCustomerCnic = val;
+            _businessType = 'CUSTOM';
+          }),
+        ),
+        SwitchListTile(
+          title: const Text('Enable IMEI / Serial Number Tracking on Sales'),
+          subtitle: const Text('Allows entering or scanning IMEI/Serial number for each phone/device sold'),
+          value: _enableImeiSerial,
+          onChanged: (val) => setState(() {
+            _enableImeiSerial = val;
+            _businessType = 'CUSTOM';
+          }),
+        ),
+        SwitchListTile(
+          title: const Text('Print IMEI & Customer Details on Receipt'),
+          subtitle: const Text('Display IMEI number, CNIC, and Father Name on thermal & PDF invoices'),
+          value: _printImeiOnInvoice,
+          onChanged: (val) => setState(() => _printImeiOnInvoice = val),
+        ),
+
+        const SizedBox(height: 24),
         ElevatedButton(
           onPressed: _saveGeneralSettings,
           style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16)),
@@ -1021,6 +1177,232 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             side: const BorderSide(color: Colors.red, width: 1),
           ),
           child: const Text('Delete Business'),
+        ),
+      ],
+    );
+  }
+
+  
+  Future<void> _showAddSaleFieldDialog({String? initialName}) async {
+    final nameCtrl = TextEditingController(text: initialName ?? '');
+    String type = 'text';
+    bool isRequired = false;
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add Sale Invoice Attribute'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'This field will be captured during sale and saved only on the sale invoice (e.g. IMEI, Model, Engine No).',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        'IMEI Number',
+                        'Phone Model',
+                        'Warranty Period',
+                        'Engine No',
+                        'Chassis No',
+                        'Color / Variant',
+                      ].map((preset) {
+                        return ActionChip(
+                          label: Text(preset, style: const TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            setDialogState(() {
+                              nameCtrl.text = preset;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Attribute Name *',
+                        hintText: 'e.g. IMEI 1, Battery Health',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: type,
+                      items: const [
+                        DropdownMenuItem(value: 'text', child: Text('Text')),
+                        DropdownMenuItem(value: 'number', child: Text('Number')),
+                        DropdownMenuItem(value: 'date', child: Text('Date')),
+                      ],
+                      onChanged: (val) => setDialogState(() => type = val!),
+                      decoration: const InputDecoration(labelText: 'Field Type', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Required on Checkout?'),
+                      value: isRequired,
+                      onChanged: (val) => setDialogState(() => isRequired = val!),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () async {
+                    if (nameCtrl.text.trim().isEmpty) return;
+                    final activeBizId = await UserDao.getActiveBusinessId();
+                    final targetBizId = widget.businessId > 0 ? widget.businessId : activeBizId;
+                    await SaleCustomFieldsDao.addField({
+                      'business_id': targetBizId,
+                      'name': nameCtrl.text.trim(),
+                      'type': type,
+                      'is_required': isRequired ? 1 : 0,
+                      'sort_order': _saleCustomFields.length,
+                    });
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    _loadData();
+                  },
+                  child: const Text('Add Attribute'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteSaleField(int id) async {
+    await SaleCustomFieldsDao.deleteField(id);
+    _loadData();
+  }
+
+  Widget _buildSaleCustomFieldsTab() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'Sale Invoice Attributes',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Product attributes recorded only at sale time & saved on the invoice.',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => _showAddSaleFieldDialog(),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add Attribute'),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _saleCustomFields.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.dashboard_customize_outlined, size: 48, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'No Sale Invoice Attributes Defined',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Add fields like IMEI, Phone Model, Warranty, Chassis No, or Color to capture them whenever an item is sold.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey, fontSize: 13),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            ActionChip(
+                              avatar: const Icon(Icons.add, size: 14),
+                              label: const Text('+ IMEI Number'),
+                              onPressed: () => _showAddSaleFieldDialog(initialName: 'IMEI Number'),
+                            ),
+                            ActionChip(
+                              avatar: const Icon(Icons.add, size: 14),
+                              label: const Text('+ Phone Model'),
+                              onPressed: () => _showAddSaleFieldDialog(initialName: 'Phone Model'),
+                            ),
+                            ActionChip(
+                              avatar: const Icon(Icons.add, size: 14),
+                              label: const Text('+ Warranty Period'),
+                              onPressed: () => _showAddSaleFieldDialog(initialName: 'Warranty Period'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: _saleCustomFields.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final field = _saleCustomFields[index];
+                    return ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFFF0FDFA),
+                        child: Icon(Icons.label_outline, color: Color(0xFF0D9488), size: 18),
+                      ),
+                      title: Text(field['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        'Type: ${field['type']} | Required on sale: ${field['is_required'] == 1 ? 'Yes' : 'No'}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                        onPressed: () => _deleteSaleField(field['id']),
+                        tooltip: 'Delete field',
+                      ),
+                    );
+                  },
+                ),
         ),
       ],
     );

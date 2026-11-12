@@ -51,6 +51,11 @@ class BusinessSettingsDao {
         'tax_percentage': 'REAL DEFAULT 0.0',
         'show_custom_details': 'INTEGER DEFAULT 1',
         'business_id': 'INTEGER',
+        'business_type': "TEXT DEFAULT 'GENERAL'",
+        'ask_customer_father_name': 'INTEGER DEFAULT 0',
+        'ask_customer_cnic': 'INTEGER DEFAULT 0',
+        'enable_imei_serial': 'INTEGER DEFAULT 0',
+        'print_imei_on_invoice': 'INTEGER DEFAULT 1',
       };
       for (final entry in neededCols.entries) {
         if (!existingColNames.contains(entry.key)) {

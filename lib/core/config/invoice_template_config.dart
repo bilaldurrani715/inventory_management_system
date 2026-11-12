@@ -110,4 +110,7 @@ class InvoiceTemplateConfig {
 
   /// Set to false to hide the "Sufyan and Brothers" template.
   static const bool showSufyanTemplate = false;
+
+  /// Set to false to hide the "Salman Mobile (Sale & Purchase)" template.
+  static const bool showSalmanMobileTemplate = true;
 }

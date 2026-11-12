@@ -36,6 +36,12 @@ class EditItemRow {
   String discountType;
   double discountValue;
 
+  /// PRODUCT SALE ATTRIBUTES (CUSTOM FIELDS & SERIAL/IMEI)
+  Map<String, String> customFieldValues = {};
+  final Map<String, TextEditingController> customFieldControllers = {};
+  bool showExtraDetails = false;
+  String? serialNo;
+
   /// CONTROLLERS
   late TextEditingController qtyCtrl;
   late TextEditingController priceCtrl;
@@ -62,10 +68,16 @@ class EditItemRow {
     this.isReleased = false,
     this.discountType = 'percent',
     this.discountValue = 0.0,
+    Map<String, String>? initialCustomFields,
+    this.serialNo,
   }) {
     qtyCtrl = TextEditingController(text: saleQty.toString());
     priceCtrl = TextEditingController(text: price.toString());
     discountCtrl = TextEditingController(text: discountValue > 0 ? discountValue.toString() : '');
+    if (initialCustomFields != null && initialCustomFields.isNotEmpty) {
+      customFieldValues = Map<String, String>.from(initialCustomFields);
+      showExtraDetails = true;
+    }
   }
 
   double get qty => double.tryParse(qtyCtrl.text) ?? 0;
@@ -86,5 +98,8 @@ class EditItemRow {
     qtyCtrl.dispose();
     priceCtrl.dispose();
     discountCtrl.dispose();
+    for (final c in customFieldControllers.values) {
+      c.dispose();
+    }
   }
 }

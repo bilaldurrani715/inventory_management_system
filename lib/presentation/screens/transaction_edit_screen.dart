@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
@@ -8,6 +9,7 @@ import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
+import 'package:inventory_management_system/data/daos/sale_custom_fields_dao.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
@@ -21,6 +23,7 @@ import 'package:inventory_management_system/presentation/widgets/components/app_
 import 'package:inventory_management_system/presentation/widgets/components/app_dropdown.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 import 'package:inventory_management_system/presentation/widgets/dialogs/app_secret_password_dialog.dart';
+import 'package:inventory_management_system/presentation/widgets/dialogs/walkin_customer_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
@@ -44,6 +47,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   String? saleStatus;
 
   int? selectedPartyId;
+  Map<String, String>? walkInCustomerDetails;
+  List<Map<String, dynamic>> saleCustomFields = [];
 
   final billNoCtrl = TextEditingController();
   final vehicleNoCtrl = TextEditingController();
@@ -204,6 +209,39 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       type: txType == 'sale' ? 'customer' : 'supplier',
     );
 
+    saleCustomFields = await SaleCustomFieldsDao.getFields(businessId);
+
+    final rawCustomerDetails = tx['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final decoded = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        walkInCustomerDetails = Map<String, String>.from(
+          decoded.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+        );
+      } catch (e) {
+        debugPrint('Error parsing customer_details in TransactionEditScreen: $e');
+      }
+    }
+
+    if (walkInCustomerDetails == null && selectedPartyId != null) {
+      final initialParty = parties.firstWhere(
+        (p) => p['id'] == selectedPartyId,
+        orElse: () => <String, dynamic>{},
+      );
+      final pName = initialParty['name']?.toString().trim() ?? '';
+      if (pName.isNotEmpty && !pName.toLowerCase().contains('walk-in')) {
+        walkInCustomerDetails = {
+          'name': pName,
+          'father_name': initialParty['father_name']?.toString().trim() ?? '',
+          'cnic': initialParty['cnic']?.toString().trim() ?? '',
+          'phone': initialParty['phone']?.toString().trim() ?? '',
+          'address': initialParty['address']?.toString().trim() ?? '',
+        };
+      }
+    }
+
     final charges = await TransactionDao.getTransactionCharges(transactionId);
 
     for (final c in charges) {
@@ -263,6 +301,22 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         }
       }
 
+      Map<String, String> itemCustomFields = {};
+      final rawCustom = i['custom_attributes'];
+      if (rawCustom != null && rawCustom.toString().trim().isNotEmpty) {
+        try {
+          final decoded = (rawCustom is Map)
+              ? Map<String, dynamic>.from(rawCustom)
+              : jsonDecode(rawCustom.toString());
+          itemCustomFields = Map<String, String>.from(
+            decoded.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+          );
+        } catch (e) {
+          debugPrint('Error parsing item custom_attributes in TransactionEditScreen: $e');
+        }
+      }
+      final itemSerial = i['serial_no']?.toString();
+
       final row = EditItemRow(
         itemId: i['item_id'],
         productId: i['product_id'],
@@ -280,6 +334,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         garderLength: len,
         garderRate: rate,
         isReleased: saleMode == 'RESERVED' && i['batch_id'] != null,
+        initialCustomFields: itemCustomFields,
+        serialNo: itemSerial,
       );
 
       // Load sub unit info
@@ -480,6 +536,13 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           }
         }
 
+        String? customAttributesJson;
+        String? resolvedSerial = e.serialNo;
+        if (e.customFieldValues.isNotEmpty) {
+          customAttributesJson = jsonEncode(e.customFieldValues);
+          resolvedSerial = e.customFieldValues.entries.map((entry) => "${entry.key}: ${entry.value}").join(' | ');
+        }
+
         return {
           'product_id': e.productId!,
           'batch_id': e.batchId,
@@ -490,6 +553,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           'base_unit': bUnit,
           'unit_length': (e.isIronMode || e.isTRMode) ? e.garderLength : 1.0,
           'weight_per_unit': (e.isIronMode || e.isTRMode) ? e.garderRate : 1.0,
+          'serial_no': resolvedSerial,
+          'custom_attributes': customAttributesJson,
         };
       }).toList();
 
@@ -546,6 +611,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
             ? null
             : accountCtrl.text.trim(),
         ref: refCtrl.text.trim().isEmpty ? null : refCtrl.text.trim(),
+        customerDetails: (walkInCustomerDetails != null && walkInCustomerDetails!.isNotEmpty)
+            ? jsonEncode(walkInCustomerDetails)
+            : null,
       );
 
       if (!mounted) return;
@@ -682,6 +750,12 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= 900;
+        final selectedParty = parties.firstWhere(
+          (p) => p['id'] == selectedPartyId,
+          orElse: () => <String, dynamic>{},
+        );
+        final selectedPartyName = selectedParty['name']?.toString() ?? '';
+        final isWalkInParty = selectedPartyName.toLowerCase().contains('walk-in');
 
         return Scaffold(
           appBar: showSidebar
@@ -771,7 +845,23 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           );
 
                           if (result != null) {
-                            setState(() => selectedPartyId = result['id']);
+                            setState(() {
+                              selectedPartyId = result['id'];
+                              final name = result['name']?.toString().trim() ?? '';
+                              final isGeneric = name.toLowerCase().contains('walk-in');
+                              if (isGeneric) {
+                                walkInCustomerDetails = null;
+                              } else {
+                                // Auto-fill party details. If any detail is not saved, leave it empty.
+                                walkInCustomerDetails = {
+                                  'name': name,
+                                  'father_name': result['father_name']?.toString().trim() ?? '',
+                                  'cnic': result['cnic']?.toString().trim() ?? '',
+                                  'phone': result['phone']?.toString().trim() ?? '',
+                                  'address': result['address']?.toString().trim() ?? '',
+                                };
+                              }
+                            });
                           }
                         },
                         child: InputDecorator(
@@ -785,11 +875,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           child: Text(
                             selectedPartyId == null
                                 ? 'Select ${txType == 'sale' ? (AppLocalizations.of(context)?.customer ?? 'Customer') : (AppLocalizations.of(context)?.supplier ?? 'Supplier')}'
-                                : (parties.firstWhere(
-                                        (p) => p['id'] == selectedPartyId,
-                                        orElse: () => {'name': ''},
-                                      )['name'] ??
-                                      ''),
+                                : (isWalkInParty &&
+                                        walkInCustomerDetails != null &&
+                                        walkInCustomerDetails!['name']?.isNotEmpty == true
+                                    ? '${walkInCustomerDetails!['name']} (Walk-in)'
+                                    : selectedPartyName),
                             style: TextStyle(
                               color: selectedPartyId == null
                                   ? Colors.grey
@@ -800,6 +890,154 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                           ),
                         ),
                       ),
+                      if (walkInCustomerDetails != null)
+                        Container(
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDFA),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF99F6E4)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.badge_outlined, size: 16, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        isWalkInParty
+                                            ? (txType == 'sale'
+                                                ? 'Walk-in Customer Details (Invoice Only)'
+                                                : 'Walk-in Seller Details (Purchase Slip Only)')
+                                            : (txType == 'sale'
+                                                ? 'Customer Info (For Invoice)'
+                                                : 'Seller Info (For Purchase Slip)'),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0D9488),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    children: [
+                                      InkWell(
+                                        onTap: () async {
+                                          final res = await WalkInCustomerDialog.show(
+                                            context,
+                                            initialDetails: walkInCustomerDetails,
+                                            isSupplier: txType == 'purchase',
+                                          );
+                                          if (res != null) {
+                                            setState(() => walkInCustomerDetails = res.isEmpty ? null : res);
+                                          }
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFCCFBF1),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: const Text(
+                                            'Edit',
+                                            style: TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        onTap: () => setState(() => walkInCustomerDetails = null),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red.shade50,
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            'Remove',
+                                            style: TextStyle(fontSize: 11, color: Colors.red.shade700, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Name: ${walkInCustomerDetails!['name'] ?? ''}${walkInCustomerDetails!['father_name']?.isNotEmpty == true ? '  |  S/O: ${walkInCustomerDetails!['father_name']}' : ''}',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                              ),
+                              if (walkInCustomerDetails!['cnic']?.isNotEmpty == true || walkInCustomerDetails!['phone']?.isNotEmpty == true)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    [
+                                      if (walkInCustomerDetails!['cnic']?.isNotEmpty == true) 'CNIC: ${walkInCustomerDetails!['cnic']}',
+                                      if (walkInCustomerDetails!['phone']?.isNotEmpty == true) 'Phone: ${walkInCustomerDetails!['phone']}',
+                                    ].join('  |  '),
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                  ),
+                                ),
+                              if (walkInCustomerDetails!['address']?.isNotEmpty == true)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    'Address: ${walkInCustomerDetails!['address']}',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: InkWell(
+                            onTap: () async {
+                              final res = await WalkInCustomerDialog.show(
+                                context,
+                                isSupplier: txType == 'purchase',
+                              );
+                              if (res != null && res.isNotEmpty) {
+                                final walkInParty = txType == 'purchase'
+                                    ? await PartyDao.getOrCreateWalkInSupplier(businessId)
+                                    : await PartyDao.getOrCreateWalkInCustomer(businessId);
+                                setState(() {
+                                  walkInCustomerDetails = res;
+                                  selectedPartyId = walkInParty['id'] as int;
+                                });
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: const Color(0xFFCBD5E1)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.person_add_alt_1_outlined, size: 15, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    txType == 'purchase'
+                                        ? '+ Add Walk-in Seller Info (For Purchase Slip)'
+                                        : '+ Add Walk-in Customer Info (For Bill Only)',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
 
                       const SizedBox(height: 16),
 
@@ -1282,6 +1520,120 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
               ),
             ),
           ),
+
+          /// =========================
+          /// PRODUCT SALE & PURCHASE ATTRIBUTES (CUSTOM FIELDS / INVOICE ONLY)
+          /// =========================
+          if (saleCustomFields.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            if (!row.showExtraDetails && row.customFieldValues.isEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  onTap: () => setState(() => row.showExtraDetails = true),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.add_circle_outline, size: 14, color: Color(0xFF0D9488)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '+ Add ${saleCustomFields.map((f) => f['name']).take(2).join(", ")}${saleCustomFields.length > 2 ? ' & more' : ''}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          '(Invoice Only)',
+                          style: TextStyle(fontSize: 10, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: const [
+                            Icon(Icons.dashboard_customize_outlined, size: 15, color: Color(0xFF0D9488)),
+                            SizedBox(width: 6),
+                            Text(
+                              'Product Sale Attributes (Invoice Only)',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                            ),
+                          ],
+                        ),
+                        InkWell(
+                          onTap: () => setState(() => row.showExtraDetails = false),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(Icons.visibility_off_outlined, size: 12, color: Colors.blueGrey),
+                                SizedBox(width: 4),
+                                Text('Hide', style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: saleCustomFields.map((f) {
+                        final fName = f['name'] as String;
+                        final ctrl = row.customFieldControllers.putIfAbsent(
+                          fName,
+                          () => TextEditingController(text: row.customFieldValues[fName] ?? ''),
+                        );
+                        return SizedBox(
+                          width: 200,
+                          child: AppTextField(
+                            controller: ctrl,
+                            label: '$fName${f['is_required'] == 1 ? " *" : ""}',
+                            hintText: 'Enter $fName',
+                            onChanged: (v) {
+                              if (v.trim().isEmpty) {
+                                row.customFieldValues.remove(fName);
+                              } else {
+                                row.customFieldValues[fName] = v.trim();
+                              }
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
 
           const SizedBox(height: 12),
 

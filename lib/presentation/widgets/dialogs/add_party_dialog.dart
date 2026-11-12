@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/core/utils/contact_helper.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 class AddPartyDialog extends StatefulWidget {
@@ -22,10 +23,32 @@ class AddPartyDialog extends StatefulWidget {
 class _AddPartyDialogState extends State<AddPartyDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
+  final _fatherNameCtrl = TextEditingController();
+  final _cnicCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
   final _balanceCtrl = TextEditingController();
   bool _isLoading = false;
+  bool _askFatherName = false;
+  bool _askCnic = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await BusinessSettingsDao.getSettings(widget.businessId);
+      if (settings != null && mounted) {
+        setState(() {
+          _askFatherName = (settings['ask_customer_father_name'] ?? 0) == 1;
+          _askCnic = (settings['ask_customer_cnic'] ?? 0) == 1;
+        });
+      }
+    } catch (_) {}
+  }
 
   Future<void> _importContact() async {
     final contact = await ContactHelper.pickContact();
@@ -47,6 +70,8 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
 
     try {
       final name = _nameCtrl.text.trim();
+      final fatherName = _fatherNameCtrl.text.trim();
+      final cnic = _cnicCtrl.text.trim();
       final phone = _phoneCtrl.text.trim();
       final address = _addressCtrl.text.trim();
       final balance = double.tryParse(_balanceCtrl.text) ?? 0.0;
@@ -55,14 +80,18 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
         businessId: widget.businessId,
         name: name,
         type: widget.type,
-        phone: phone,
-        address: address,
+        phone: phone.isNotEmpty ? phone : null,
+        address: address.isNotEmpty ? address : null,
+        fatherName: fatherName.isNotEmpty ? fatherName : null,
+        cnic: cnic.isNotEmpty ? cnic : null,
         previousBalance: balance,
       );
       
       final newParty = {
         'id': partyId,
         'name': name,
+        'father_name': fatherName.isNotEmpty ? fatherName : null,
+        'cnic': cnic.isNotEmpty ? cnic : null,
         'phone': phone,
         'address': address,
         'type': widget.type,
@@ -88,11 +117,13 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isCustomer = widget.type == 'customer';
+
     return AlertDialog(
       title: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(widget.type == 'customer' 
+          Text(isCustomer 
               ? (AppLocalizations.of(context)?.addCustomer ?? 'Add Customer')
               : (AppLocalizations.of(context)?.addSupplier ?? 'Add Supplier')),
           IconButton(
@@ -111,7 +142,7 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
               TextFormField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Name',
+                  labelText: isCustomer ? 'Customer Name *' : 'Supplier Name *',
                   hintText: (AppLocalizations.of(context)?.enterCustomerSupplierName ?? 'Enter name'),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.import_contacts),
@@ -127,15 +158,50 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Phone (optional)',
                   hintText: 'e.g. 03000000000',
+                  prefixIcon: Icon(Icons.phone_outlined, size: 20),
                 ),
                 keyboardType: TextInputType.phone,
               ),
+              if (isCustomer) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _fatherNameCtrl,
+                  decoration: InputDecoration(
+                    labelText: _askFatherName ? "Father's Name *" : "Father's Name (optional)",
+                    hintText: 'e.g. Abdul Rehman',
+                    prefixIcon: const Icon(Icons.person_outline, size: 20),
+                  ),
+                  validator: (v) {
+                    if (_askFatherName && (v == null || v.trim().isEmpty)) {
+                      return "Father's name is required for this business";
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _cnicCtrl,
+                  decoration: InputDecoration(
+                    labelText: _askCnic ? 'CNIC / National ID *' : 'CNIC / National ID (optional)',
+                    hintText: 'e.g. 35202-1234567-1',
+                    prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                  ),
+                  keyboardType: TextInputType.text,
+                  validator: (v) {
+                    if (_askCnic && (v == null || v.trim().isEmpty)) {
+                      return 'CNIC / National ID is required for this business';
+                    }
+                    return null;
+                  },
+                ),
+              ],
               const SizedBox(height: 12),
               TextFormField(
                 controller: _addressCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Address (optional)',
                   hintText: 'Enter address',
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 20),
                 ),
                 maxLines: 2,
               ),
@@ -145,6 +211,7 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Opening Balance (optional)',
                   hintText: '0.00',
+                  prefixIcon: Icon(Icons.account_balance_wallet_outlined, size: 20),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
               ),

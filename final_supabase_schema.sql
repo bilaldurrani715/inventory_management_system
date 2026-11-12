@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS public.business_settings (
     show_custom_details INTEGER DEFAULT 1,
     date_format TEXT DEFAULT 'dd-MM-yyyy'::text,
     salesmen_list TEXT,
+    business_type TEXT DEFAULT 'GENERAL'::text,
+    ask_customer_father_name INTEGER DEFAULT 0,
+    ask_customer_cnic INTEGER DEFAULT 0,
+    enable_imei_serial INTEGER DEFAULT 0,
+    print_imei_on_invoice INTEGER DEFAULT 1,
     created_at TEXT,
     updated_at TEXT,
     is_synced INTEGER DEFAULT 0,
@@ -762,6 +767,8 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS secret_password TEXT;
 -- 4. PARTIES
 ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS address TEXT;
 ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS created_at TEXT;
+ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS father_name TEXT;
+ALTER TABLE public.parties ADD COLUMN IF NOT EXISTS cnic TEXT;
 
 -- 5. PRODUCTS
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS conversion_rate REAL DEFAULT 1.0;
@@ -848,9 +855,55 @@ ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS invoice_template T
 ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS tax_enabled INTEGER DEFAULT 0;
 ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS tax_percentage REAL DEFAULT 0.0;
 ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS show_custom_details INTEGER DEFAULT 1;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS business_type TEXT DEFAULT 'GENERAL';
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS ask_customer_father_name INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS ask_customer_cnic INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS enable_imei_serial INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS print_imei_on_invoice INTEGER DEFAULT 1;
+
+-- 17b. TRANSACTION_ITEMS
+ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS serial_no TEXT;
+ALTER TABLE public.transaction_items ADD COLUMN IF NOT EXISTS custom_attributes TEXT;
+
+-- 17c. SALE_CUSTOM_FIELDS & VALUES
+CREATE TABLE IF NOT EXISTS public.sale_custom_fields (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,
+    name TEXT NOT NULL,
+    type TEXT DEFAULT 'text',
+    is_required INTEGER DEFAULT 0,
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS public.transaction_item_custom_values (
+    uuid TEXT PRIMARY KEY,
+    transaction_id INTEGER,
+    transaction_uuid TEXT,
+    transaction_item_id INTEGER,
+    transaction_item_uuid TEXT,
+    field_id INTEGER,
+    field_uuid TEXT,
+    field_name TEXT,
+    value TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
 
 -- 18. DEVICES
 ALTER TABLE public.devices ADD COLUMN IF NOT EXISTS created_at TEXT;
+ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS customer_details TEXT;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS business_type TEXT DEFAULT 'GENERAL'::text;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS ask_customer_father_name INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS ask_customer_cnic INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS enable_imei_serial INTEGER DEFAULT 0;
+ALTER TABLE public.business_settings ADD COLUMN IF NOT EXISTS print_imei_on_invoice INTEGER DEFAULT 1;
 
 -- 19. APP_SETTINGS
 ALTER TABLE public.app_settings ADD COLUMN IF NOT EXISTS user_id UUID;

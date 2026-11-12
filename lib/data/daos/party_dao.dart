@@ -30,6 +30,8 @@ class PartyDao {
     required String type, // customer | supplier
     String? phone,
     String? address,
+    String? fatherName,
+    String? cnic,
     double? previousBalance,
   }) async {
     final partyId = await DatabaseHelper.instance.insertSync('parties', {
@@ -37,6 +39,8 @@ class PartyDao {
       'name': name,
       'phone': phone,
       'address': address,
+      'father_name': fatherName,
+      'cnic': cnic,
       'type': type,
       'balance': previousBalance ?? 0,
     });
@@ -89,14 +93,20 @@ class PartyDao {
     required String? name,
     required String? contact,
     String? address,
+    String? fatherName,
+    String? cnic,
   }) async {
+    final Map<String, dynamic> updateData = {
+      'name': name,
+      'phone': contact == null || contact.isEmpty ? null : contact,
+      'address': address,
+    };
+    if (fatherName != null) updateData['father_name'] = fatherName;
+    if (cnic != null) updateData['cnic'] = cnic;
+
     await DatabaseHelper.instance.updateSync(
       'parties',
-      {
-        'name': name, 
-        'phone': contact == null || contact.isEmpty ? null : contact,
-        'address': address,
-      },
+      updateData,
       where: 'id = ?',
       whereArgs: [partyId],
     );
@@ -1324,6 +1334,35 @@ ORDER BY c.created_at DESC
       'phone': '0000000000',
       'address': 'Retail Counter',
       'type': 'customer',
+      'balance': 0.0,
+    });
+
+    final created = await db.query('parties', where: 'id = ?', whereArgs: [newId], limit: 1);
+    return created.first;
+  }
+
+  /// =========================================================
+  /// GET OR CREATE DEFAULT WALK-IN SUPPLIER (PURCHASE COUNTER)
+  /// =========================================================
+  static Future<Map<String, dynamic>> getOrCreateWalkInSupplier(int businessId) async {
+    final db = await DatabaseHelper.instance.database;
+    final res = await db.query(
+      'parties',
+      where: "business_id = ? AND is_deleted = 0 AND (name = 'Walk-in Supplier (Cash)' OR name = 'Walk-in Supplier')",
+      whereArgs: [businessId],
+      limit: 1,
+    );
+
+    if (res.isNotEmpty) {
+      return res.first;
+    }
+
+    final newId = await DatabaseHelper.instance.insertSync('parties', {
+      'business_id': businessId,
+      'name': 'Walk-in Supplier (Cash)',
+      'phone': '0000000000',
+      'address': 'Purchase Counter',
+      'type': 'supplier',
       'balance': 0.0,
     });
 

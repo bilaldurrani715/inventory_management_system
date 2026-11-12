@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:inventory_management_system/presentation/widgets/dialogs/walkin_customer_dialog.dart';
+import 'package:inventory_management_system/data/daos/sale_custom_fields_dao.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/models/transaction_charge.dart';
@@ -55,6 +58,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   PaymentType payment = PaymentType.cash;
 
   int? selectedPartyId;
+  Map<String, String>? walkInCustomerDetails;
   double paidAmount = 0;
   DateTime paymentDate = DateTime.now();
 
@@ -69,6 +73,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   List<Map<String, dynamic>> parties = [];
   List<Map<String, dynamic>> products = [];
+  List<Map<String, dynamic>> saleCustomFields = [];
   List<Map<String, dynamic>> globalInvestors = [];
   final List<_ItemRow> items = [_ItemRow()];
 
@@ -83,7 +88,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
   bool transportBorneBySupplier = false;
   bool labourBorneBySupplier = false;
   bool _isSaving = false;
-
 
   @override
   void initState() {
@@ -140,11 +144,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
     products = enrichedProducts;
 
     globalInvestors = await InvestorDao.getAll(currentBusinessId);
+    saleCustomFields = await SaleCustomFieldsDao.getFields(currentBusinessId);
 
     await _loadParties();
 
     if (InvoiceTemplateConfig.showSalesmanInInvoice) {
-      final loadedSalesmen = await SalesmanDao.getAllSalesmenNames(currentBusinessId);
+      final loadedSalesmen = await SalesmanDao.getAllSalesmenNames(
+        currentBusinessId,
+      );
       salesmenList = List<String>.from(loadedSalesmen);
 
       // Auto-assign logged-in user if they have the SALESMAN role
@@ -157,7 +164,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
           salesmenList.insert(0, userName);
         }
         selectedSalesman = userName;
-      } else if (salesmenList.isNotEmpty && (selectedSalesman == null || !salesmenList.contains(selectedSalesman))) {
+      } else if (salesmenList.isNotEmpty &&
+          (selectedSalesman == null ||
+              !salesmenList.contains(selectedSalesman))) {
         selectedSalesman = salesmenList.first;
       }
     } else {
@@ -165,9 +174,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
       selectedSalesman = null;
     }
 
-    final rawBankAccounts = await BankAccountDao.getAllAccounts(currentBusinessId);
+    final rawBankAccounts = await BankAccountDao.getAllAccounts(
+      currentBusinessId,
+    );
     bankAccounts = rawBankAccounts;
-    if (bankAccounts.isNotEmpty && (selectedBankAccountId == null || !bankAccounts.any((b) => b['id'] == selectedBankAccountId))) {
+    if (bankAccounts.isNotEmpty &&
+        (selectedBankAccountId == null ||
+            !bankAccounts.any((b) => b['id'] == selectedBankAccountId))) {
       selectedBankAccountId = bankAccounts.first['id'] as int;
       bankCtrl.text = bankAccounts.first['bank_name']?.toString() ?? '';
       accountCtrl.text = bankAccounts.first['account_number']?.toString() ?? '';
@@ -228,20 +241,29 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
                           return ListTile(
                             title: Text(item[nameField]),
-                            subtitle: label == 'Product' && item['stock'] != null
+                            subtitle:
+                                label == 'Product' && item['stock'] != null
                                 ? () {
-                                    final stock = (item['stock'] as num).toDouble();
-                                    final formattedStock = StockFormatter.format(
-                                      stock,
-                                      item['unit'] ?? 'PCS',
-                                      isSubUnitEnabled: item['is_sub_unit_enabled'] == 1,
-                                      conversionRate: (item['conversion_rate'] as num?)?.toDouble() ?? 1.0,
-                                      subUnit: item['sub_unit'] ?? '',
-                                    );
+                                    final stock = (item['stock'] as num)
+                                        .toDouble();
+                                    final formattedStock =
+                                        StockFormatter.format(
+                                          stock,
+                                          item['unit'] ?? 'PCS',
+                                          isSubUnitEnabled:
+                                              item['is_sub_unit_enabled'] == 1,
+                                          conversionRate:
+                                              (item['conversion_rate'] as num?)
+                                                  ?.toDouble() ??
+                                              1.0,
+                                          subUnit: item['sub_unit'] ?? '',
+                                        );
                                     return Text(
                                       'Stock: $formattedStock',
                                       style: TextStyle(
-                                        color: stock <= 0 ? Colors.red : Colors.green,
+                                        color: stock <= 0
+                                            ? Colors.red
+                                            : Colors.green,
                                         fontSize: 12,
                                       ),
                                     );
@@ -267,6 +289,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Future<void> _showAddPartyDialog() async {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
+    final fatherNameCtrl = TextEditingController();
+    final cnicCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
     final balanceCtrl = TextEditingController();
@@ -340,6 +364,26 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   return null;
                 },
               ),
+              if (flow == CashFlow.cashIn) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: fatherNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: "Father's Name (optional)",
+                    hintText: 'e.g. Abdul Rehman',
+                    prefixIcon: Icon(Icons.person_outline, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: cnicCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'CNIC / National ID (optional)',
+                    hintText: 'e.g. 35202-1234567-1',
+                    prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               TextFormField(
                 controller: addressCtrl,
@@ -397,6 +441,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 address: addressCtrl.text.trim().isEmpty
                     ? null
                     : addressCtrl.text.trim(),
+                fatherName: fatherNameCtrl.text.trim().isEmpty
+                    ? null
+                    : fatherNameCtrl.text.trim(),
+                cnic: cnicCtrl.text.trim().isEmpty
+                    ? null
+                    : cnicCtrl.text.trim(),
                 type: type,
                 previousBalance: double.tryParse(balanceCtrl.text.trim()),
               );
@@ -529,7 +579,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       title: const Text('Self-Manufactured (In-House)'),
-                      subtitle: const Text('Enable to define raw materials & in-house production'),
+                      subtitle: const Text(
+                        'Enable to define raw materials & in-house production',
+                      ),
                       value: isManufactured,
                       onChanged: (v) =>
                           setStateDialog(() => isManufactured = v ?? false),
@@ -571,7 +623,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                               children: [
                                 const Row(
                                   children: [
-                                    Icon(Icons.precision_manufacturing, size: 18, color: Color(0xFF15803D)),
+                                    Icon(
+                                      Icons.precision_manufacturing,
+                                      size: 18,
+                                      color: Color(0xFF15803D),
+                                    ),
                                     SizedBox(width: 6),
                                     Text(
                                       'Raw Materials / Recipe (BOM)',
@@ -585,20 +641,36 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                 ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
                                     minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
                                   onPressed: () {
                                     setStateDialog(() {
                                       materialsList.add({
                                         'material_product_id': null,
-                                        'ctrl': TextEditingController(text: '1'),
+                                        'ctrl': TextEditingController(
+                                          text: '1',
+                                        ),
                                       });
                                     });
                                   },
-                                  icon: const Icon(Icons.add, size: 16, color: Color(0xFF15803D)),
-                                  label: const Text('Add Material', style: TextStyle(fontSize: 12, color: Color(0xFF15803D))),
+                                  icon: const Icon(
+                                    Icons.add,
+                                    size: 16,
+                                    color: Color(0xFF15803D),
+                                  ),
+                                  label: const Text(
+                                    'Add Material',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF15803D),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -607,7 +679,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                 padding: EdgeInsets.only(top: 6),
                                 child: Text(
                                   'No raw materials configured. Click "+ Add Material" to select consumed products.',
-                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF4B5563),
+                                  ),
                                 ),
                               ),
                             ...materialsList.asMap().entries.map((entry) {
@@ -627,14 +702,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                           labelText: 'Raw Material',
                                           isDense: true,
                                           border: OutlineInputBorder(),
-                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                          contentPadding: EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 10,
+                                          ),
                                         ),
                                         items: products.map((prod) {
                                           return DropdownMenuItem<int>(
                                             value: prod['id'] as int,
                                             child: Text(
                                               '${prod['name']} (${prod['unit']})',
-                                              style: const TextStyle(fontSize: 12.5),
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                              ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           );
@@ -644,31 +724,42 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                             m['material_product_id'] = v;
                                           });
                                         },
-                                        validator: (v) => v == null ? 'Select' : null,
+                                        validator: (v) =>
+                                            v == null ? 'Select' : null,
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       flex: 2,
                                       child: TextFormField(
-                                        controller: m['ctrl'] as TextEditingController,
+                                        controller:
+                                            m['ctrl'] as TextEditingController,
                                         decoration: InputDecoration(
                                           labelText: 'Qty / 1 $unit',
                                           isDense: true,
                                           border: const OutlineInputBorder(),
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 10,
+                                              ),
                                         ),
                                         keyboardType: TextInputType.number,
                                         style: const TextStyle(fontSize: 12.5),
                                         validator: (v) {
                                           final val = double.tryParse(v ?? '');
-                                          if (val == null || val <= 0) return 'Invalid';
+                                          if (val == null || val <= 0)
+                                            return 'Invalid';
                                           return null;
                                         },
                                       ),
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        color: Colors.red,
+                                        size: 20,
+                                      ),
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                       onPressed: () {
@@ -687,7 +778,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ],
                     const SizedBox(height: 12),
                     CheckboxListTile(
-                      title: const Text('Enable Sub-Unit (e.g. Retail Box/Bottle)'),
+                      title: const Text(
+                        'Enable Sub-Unit (e.g. Retail Box/Bottle)',
+                      ),
                       value: isSubUnitEnabled,
                       onChanged: (v) =>
                           setStateDialog(() => isSubUnitEnabled = v ?? false),
@@ -698,24 +791,91 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: ['KG', 'PCS', 'FT', 'M', 'TON', 'SET', 'CTN', 'DOZ', 'Box', 'Pack', 'Gram', 'Bottle', 'ML', 'Liter', 'Inch'].contains(subUnitCtrl.text) ? subUnitCtrl.text : 'Bottle',
-                              decoration: const InputDecoration(labelText: 'Sub Unit', border: OutlineInputBorder()),
+                              value:
+                                  [
+                                    'KG',
+                                    'PCS',
+                                    'FT',
+                                    'M',
+                                    'TON',
+                                    'SET',
+                                    'CTN',
+                                    'DOZ',
+                                    'Box',
+                                    'Pack',
+                                    'Gram',
+                                    'Bottle',
+                                    'ML',
+                                    'Liter',
+                                    'Inch',
+                                  ].contains(subUnitCtrl.text)
+                                  ? subUnitCtrl.text
+                                  : 'Bottle',
+                              decoration: const InputDecoration(
+                                labelText: 'Sub Unit',
+                                border: OutlineInputBorder(),
+                              ),
                               items: const [
-                                DropdownMenuItem(value: 'KG', child: Text('KG')),
-                                DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                                DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                                DropdownMenuItem(value: 'M', child: Text('Meter')),
-                                DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                                DropdownMenuItem(value: 'SET', child: Text('Set')),
-                                DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                                DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
-                                DropdownMenuItem(value: 'Box', child: Text('Box')),
-                                DropdownMenuItem(value: 'Pack', child: Text('Pack')),
-                                DropdownMenuItem(value: 'Gram', child: Text('Gram')),
-                                DropdownMenuItem(value: 'Bottle', child: Text('Bottle')),
-                                DropdownMenuItem(value: 'ML', child: Text('ML')),
-                                DropdownMenuItem(value: 'Liter', child: Text('Liter')),
-                                DropdownMenuItem(value: 'Inch', child: Text('Inch')),
+                                DropdownMenuItem(
+                                  value: 'KG',
+                                  child: Text('KG'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'PCS',
+                                  child: Text('Piece'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'FT',
+                                  child: Text('Feet'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'M',
+                                  child: Text('Meter'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'TON',
+                                  child: Text('Ton'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'SET',
+                                  child: Text('Set'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'CTN',
+                                  child: Text('Carton'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'DOZ',
+                                  child: Text('Dozzen(12)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Box',
+                                  child: Text('Box'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Pack',
+                                  child: Text('Pack'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Gram',
+                                  child: Text('Gram'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Bottle',
+                                  child: Text('Bottle'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'ML',
+                                  child: Text('ML'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Liter',
+                                  child: Text('Liter'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Inch',
+                                  child: Text('Inch'),
+                                ),
                               ],
                               onChanged: (v) {
                                 if (v != null) {
@@ -817,7 +977,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       materials: materialsList.map((m) {
                         return {
                           'material_product_id': m['material_product_id'],
-                          'quantity_per_unit': double.tryParse((m['ctrl'] as TextEditingController).text.trim()) ?? 1.0,
+                          'quantity_per_unit':
+                              double.tryParse(
+                                (m['ctrl'] as TextEditingController).text
+                                    .trim(),
+                              ) ??
+                              1.0,
                         };
                       }).toList(),
                     );
@@ -849,7 +1014,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
       businessId: currentBusinessId,
       type: type,
     );
-    if (selectedPartyId != null && !parties.any((p) => p['id'] == selectedPartyId)) {
+    if (selectedPartyId != null &&
+        !parties.any((p) => p['id'] == selectedPartyId)) {
       selectedPartyId = null;
     }
   }
@@ -899,7 +1065,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   double get remaining => grandTotal - paidAmount - supplierAdjustedCharges;
 
-
   /* ========================= SAVE ========================= */
 
   Future<void> _saveTransaction() async {
@@ -933,12 +1098,20 @@ class _TransactionScreenState extends State<TransactionScreen> {
       );
       if (duplicateExists) {
         if (flow == CashFlow.cashOut) {
-          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
-          _msg('Batch #$enteredBillNo already exists! Batch number must be unique. Suggested: Batch #$nextSuggested');
+          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(
+            currentBusinessId,
+          );
+          _msg(
+            'Batch #$enteredBillNo already exists! Batch number must be unique. Suggested: Batch #$nextSuggested',
+          );
           billNoCtrl.text = nextSuggested;
         } else {
-          final nextSuggested = await TransactionDao.getNextSaleBillNo(currentBusinessId);
-          _msg('Bill #$enteredBillNo already exists! Auto-updated to next available Bill #$nextSuggested');
+          final nextSuggested = await TransactionDao.getNextSaleBillNo(
+            currentBusinessId,
+          );
+          _msg(
+            'Bill #$enteredBillNo already exists! Auto-updated to next available Bill #$nextSuggested',
+          );
           billNoCtrl.text = nextSuggested;
         }
         setState(() {});
@@ -952,8 +1125,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
           businessId: currentBusinessId,
         );
         if (stockBatchDuplicate) {
-          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(currentBusinessId);
-          _msg('Batch #$enteredBillNo already exists in stock! Batch number must be unique. Suggested: Batch #$nextSuggested');
+          final nextSuggested = await TransactionDao.getNextPurchaseBillNo(
+            currentBusinessId,
+          );
+          _msg(
+            'Batch #$enteredBillNo already exists in stock! Batch number must be unique. Suggested: Batch #$nextSuggested',
+          );
           billNoCtrl.text = nextSuggested;
           setState(() {});
           return;
@@ -973,22 +1150,29 @@ class _TransactionScreenState extends State<TransactionScreen> {
       charges.clear();
       final transport = double.tryParse(transportCtrl.text);
       if (transport != null && transport > 0) {
-        charges.add(TransactionCharge(
-          type: 'transport',
-          amount: transport,
-          borneBy: (flow == CashFlow.cashOut && transportBorneBySupplier) ? 'supplier' : 'company',
-        ));
+        charges.add(
+          TransactionCharge(
+            type: 'transport',
+            amount: transport,
+            borneBy: (flow == CashFlow.cashOut && transportBorneBySupplier)
+                ? 'supplier'
+                : 'company',
+          ),
+        );
       }
 
       final labour = double.tryParse(labourCtrl.text);
       if (labour != null && labour > 0) {
-        charges.add(TransactionCharge(
-          type: 'labour',
-          amount: labour,
-          borneBy: (flow == CashFlow.cashOut && labourBorneBySupplier) ? 'supplier' : 'company',
-        ));
+        charges.add(
+          TransactionCharge(
+            type: 'labour',
+            amount: labour,
+            borneBy: (flow == CashFlow.cashOut && labourBorneBySupplier)
+                ? 'supplier'
+                : 'company',
+          ),
+        );
       }
-
 
       for (final i in items) {
         if (i.productId == null || i.saleQty <= 0 || i.price <= 0) {
@@ -1030,10 +1214,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
               (b) => b['id'] == i.batchId,
               orElse: () => <String, dynamic>{},
             );
-            final remaining = (batch['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+            final remaining =
+                (batch['remaining_qty'] as num?)?.toDouble() ?? 0.0;
             if (calcBaseQty > remaining) {
               final cNo = batch['container_no'] ?? 'Selected Batch';
-              _msg('❌ Cannot Sell: Batch #$cNo only has $remaining available in stock. You entered $calcBaseQty.');
+              _msg(
+                '❌ Cannot Sell: Batch #$cNo only has $remaining available in stock. You entered $calcBaseQty.',
+              );
               return;
             }
           } else {
@@ -1045,7 +1232,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
             final totalStock = (prod['stock'] as num?)?.toDouble() ?? 0.0;
             if (calcBaseQty > totalStock) {
               final pName = prod['display_name'] ?? prod['name'] ?? 'Product';
-              _msg('❌ Cannot Sell: "$pName" only has $totalStock available in total stock across all batches. You entered $calcBaseQty.');
+              _msg(
+                '❌ Cannot Sell: "$pName" only has $totalStock available in total stock across all batches. You entered $calcBaseQty.',
+              );
               return;
             }
           }
@@ -1080,6 +1269,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
           }
         }
 
+        String? customAttributesJson;
+        String? resolvedSerial;
+
+        if (i.customFieldValues.isNotEmpty) {
+          customAttributesJson = jsonEncode(i.customFieldValues);
+          resolvedSerial = i.customFieldValues.entries
+              .map((e) => "${e.key}: ${e.value}")
+              .join(' | ');
+        }
+
         inputs.add(
           TransactionItemInput(
             productId: i.productId!,
@@ -1092,6 +1291,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
             weightPerUnit: (i.isIronMode || i.isTRMode) ? i.garderRate : 1.0,
             batchId: i.batchId,
             investorId: i.investorId,
+            serialNo: resolvedSerial,
+            customAttributes: customAttributesJson,
           ),
         );
       }
@@ -1101,11 +1302,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
         charges: charges,
         flow: flow,
         paymentType: payment,
-        bankAccountId: payment == PaymentType.credit ? selectedBankAccountId : null,
+        bankAccountId: payment == PaymentType.credit
+            ? selectedBankAccountId
+            : null,
         partyId: selectedPartyId!,
         billNo: billNoCtrl.text.trim(),
         salesman: flow == CashFlow.cashIn ? selectedSalesman : null,
-        vehicleNo: flow == CashFlow.cashOut && vehicleNoCtrl.text.trim().isNotEmpty
+        vehicleNo:
+            flow == CashFlow.cashOut && vehicleNoCtrl.text.trim().isNotEmpty
             ? vehicleNoCtrl.text.trim()
             : null,
         items: inputs,
@@ -1116,10 +1320,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
         discountPercent: isDiscountPercent
             ? (double.tryParse(discountCtrl.text) ?? 0.0)
             : 0.0,
+        customerDetails:
+            walkInCustomerDetails != null && walkInCustomerDetails!.isNotEmpty
+            ? jsonEncode(walkInCustomerDetails)
+            : null,
         bank: payment == PaymentType.credit && bankCtrl.text.trim().isNotEmpty
             ? bankCtrl.text.trim()
             : null,
-        account: payment == PaymentType.credit && accountCtrl.text.trim().isNotEmpty
+        account:
+            payment == PaymentType.credit && accountCtrl.text.trim().isNotEmpty
             ? accountCtrl.text.trim()
             : null,
         ref: payment == PaymentType.credit && refCtrl.text.trim().isNotEmpty
@@ -1162,335 +1371,383 @@ class _TransactionScreenState extends State<TransactionScreen> {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-        final showSidebar = constraints.maxWidth >= kTabletWidth;
+          final showSidebar = constraints.maxWidth >= kTabletWidth;
 
-        return Scaffold(
-          appBar: showSidebar
-              ? null
-              : AppBar(
-                  title: Text(
-                    (AppLocalizations.of(context)?.newTransaction ??
-                        'New Transaction'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+          return Scaffold(
+            appBar: showSidebar
+                ? null
+                : AppBar(
+                    title: Text(
+                      (AppLocalizations.of(context)?.newTransaction ??
+                          'New Transaction'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    centerTitle: true,
+                    elevation: 0,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
                   ),
-                  centerTitle: true,
-                  elevation: 0,
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primary,
-                ),
-          drawer: showSidebar
-              ? null
-              : const Sidebar(activeRoute: AppRoutes.transaction),
-          bottomNavigationBar: showSidebar
-              ? null
-              : BottomNavigationBar(
-                  currentIndex: 3,
-                  type: BottomNavigationBarType.fixed,
-                  selectedItemColor: AppColors.primary,
-                  unselectedItemColor: Colors.grey,
-                  onTap: (idx) {
-                    if (idx == 0)
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.dashboard,
-                      );
-                    if (idx == 1)
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.products,
-                      );
-                    if (idx == 2)
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.expenses,
-                      );
-                    if (idx == 4)
-                      Navigator.pushReplacementNamed(
-                        context,
-                        AppRoutes.settings,
-                      );
-                  },
-                  items: const [
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.dashboard),
-                      label: 'Home',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.inventory_2),
-                      label: 'Items',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.account_balance_wallet),
-                      label: 'Expenses',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.add_box),
-                      label: 'New',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.settings),
-                      label: 'Settings',
-                    ),
-                  ],
-                ),
-          body: Row(
-            children: [
-              if (showSidebar)
-                const Sidebar(activeRoute: AppRoutes.transaction),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 24,
+            drawer: showSidebar
+                ? null
+                : const Sidebar(activeRoute: AppRoutes.transaction),
+            bottomNavigationBar: showSidebar
+                ? null
+                : BottomNavigationBar(
+                    currentIndex: 3,
+                    type: BottomNavigationBarType.fixed,
+                    selectedItemColor: AppColors.primary,
+                    unselectedItemColor: Colors.grey,
+                    onTap: (idx) {
+                      if (idx == 0)
+                        Navigator.pushReplacementNamed(
+                          context,
+                          AppRoutes.dashboard,
+                        );
+                      if (idx == 1)
+                        Navigator.pushReplacementNamed(
+                          context,
+                          AppRoutes.products,
+                        );
+                      if (idx == 2)
+                        Navigator.pushReplacementNamed(
+                          context,
+                          AppRoutes.expenses,
+                        );
+                      if (idx == 4)
+                        Navigator.pushReplacementNamed(
+                          context,
+                          AppRoutes.settings,
+                        );
+                    },
+                    items: const [
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.dashboard),
+                        label: 'Home',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.inventory_2),
+                        label: 'Items',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.account_balance_wallet),
+                        label: 'Expenses',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.add_box),
+                        label: 'New',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.settings),
+                        label: 'Settings',
+                      ),
+                    ],
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        isReturnTab 
-                            ? 'Product Returns'
-                            : (flow == CashFlow.cashIn
-                                ? (AppLocalizations.of(context)?.newSale ?? 'New Sale')
-                                : (AppLocalizations.of(context)?.newPurchase ?? 'New Purchase')),
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _flowSelector(),
-                      const SizedBox(height: 16),
-                      if (isReturnTab)
-                        const Expanded(child: TransactionReturnTab())
-                      else
-                        Expanded(
-                          child: ListView(
-                            children: [
-
-
-                      /// 📅 TRANSACTION DATE PICKER (MOVING TO TOP)
-                      InkWell(
-                        onTap: () async {
-                          final d = await showDatePicker(
-                            context: context,
-                            initialDate: paymentDate,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime.now(),
-                          );
-                          if (d != null) setState(() => paymentDate = d);
-                        },
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            labelText:
-                                (AppLocalizations.of(
-                                  context,
-                                )?.transactionDate ??
-                                'Transaction Date'),
-                            prefixIcon: const Icon(Icons.calendar_today),
-                          ),
-                          child: Text(
-                            paymentDate.toIso8601String().split('T').first,
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      _partySelector(),
-                      const SizedBox(height: 16),
-                      if (flow == CashFlow.cashIn && kAllowReserveStock)
-                        SwitchListTile(
-                          title: Text(
-                            (AppLocalizations.of(context)?.reserveProduct ??
-                                'Reserve product (deliver later)'),
-                          ),
-                          subtitle: Text(
-                            (AppLocalizations.of(context)?.reserveProductDesc ??
-                                'Products will be recorded as reserved. Stock won\'t be locked or deducted until you release it later.'),
-                          ),
-                          value: isReservedSale,
-                          onChanged: (v) => setState(() => isReservedSale = v),
-                        ),
-
-                      const SizedBox(height: 16),
-                      if (flow == CashFlow.cashOut)
-                        LayoutBuilder(
-                          builder: (context, c) {
-                            if (c.maxWidth < 450) {
-                              return Column(
-                                children: [
-                                  AppTextField(
-                                    controller: billNoCtrl,
-                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
-                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  AppTextField(
-                                    controller: vehicleNoCtrl,
-                                    label: 'Vehicle No. (Optional)',
-                                    hintText: 'e.g. LEA-1234 / Truck 5',
-                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
-                                  ),
-                                ],
-                              );
-                            }
-                            return Row(
-                              children: [
-                                Expanded(
-                                  child: AppTextField(
-                                    controller: billNoCtrl,
-                                    label: '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
-                                    prefixIcon: const Icon(Icons.qr_code, size: 20),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: AppTextField(
-                                    controller: vehicleNoCtrl,
-                                    label: 'Vehicle No. (Optional)',
-                                    hintText: 'e.g. LEA-1234 / Truck 5',
-                                    prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        )
-                      else
-                        AppTextField(
-                          controller: billNoCtrl,
-                          label: flow == CashFlow.cashIn
-                              ? (AppLocalizations.of(context)?.billNumber ??
-                                    'Bill Number')
-                              : (AppLocalizations.of(context)?.batchNumber ??
-                                    'Batch Number'),
-                          prefixIcon: const Icon(Icons.receipt_long, size: 20),
-                        ),
-                      if (flow == CashFlow.cashIn &&
-                          InvoiceTemplateConfig.showSalesmanInInvoice &&
-                          salesmenList.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          value: salesmenList.contains(selectedSalesman)
-                              ? selectedSalesman
-                              : null,
-                          decoration: InputDecoration(
-                            labelText:
-                                AppLocalizations.of(context)?.salesman ??
-                                'Salesman',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 14,
-                            ),
-                          ),
-                          items: [
-                            const DropdownMenuItem<String>(
-                              value: null,
-                              child: Text('None'),
-                            ),
-                            ...salesmenList.map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)),
-                            ),
-                          ],
-                          onChanged: (val) =>
-                              setState(() => selectedSalesman = val),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      _itemsSection(),
-                      const SizedBox(height: 16),
-                      if (InvoiceTemplateConfig.showProductDiscount)
-                        _discountSection(),
-                      if (InvoiceTemplateConfig.showProductDiscount)
-                        const SizedBox(height: 16),
-                      _paidAmountField(),
-                      const SizedBox(height: 16),
-                      _paymentSection(),
-                      _paymentDetailsSection(),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Products Total: Rs ${totalAmount.toStringAsFixed(2)}',
-                      ),
-
-                      if (chargesTotal > 0)
-                        Text('Charges: Rs ${chargesTotal.toStringAsFixed(2)}'),
-                      if (supplierAdjustedCharges > 0)
+            body: Row(
+              children: [
+                if (showSidebar)
+                  const Sidebar(activeRoute: AppRoutes.transaction),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Text(
-                          'Supplier Charge Deduction: -Rs ${supplierAdjustedCharges.toStringAsFixed(2)}',
+                          isReturnTab
+                              ? 'Product Returns'
+                              : (flow == CashFlow.cashIn
+                                    ? (AppLocalizations.of(context)?.newSale ??
+                                          'New Sale')
+                                    : (AppLocalizations.of(
+                                            context,
+                                          )?.newPurchase ??
+                                          'New Purchase')),
                           style: const TextStyle(
-                            color: Color(0xFF1D4ED8),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      if (InvoiceTemplateConfig.showProductDiscount &&
-                          calculatedDiscount > 0)
-
-                        Text(
-                          'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
-                          style: const TextStyle(
-                            color: Colors.redAccent,
+                            fontSize: 26,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
-                      Text(
-                        'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      Text(
-                        'Remaining: Rs ${remaining.toStringAsFixed(2)}',
-                        style: TextStyle(
-                          color: remaining > 0 ? Colors.red : Colors.green,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ElevatedButton(
-                          onPressed: _isSaving
-                              ? null
-                              : () async {
-                                  setState(() => _isSaving = true);
-                                  await _saveTransaction();
-                                  if (mounted) {
-                                    setState(() => _isSaving = false);
-                                  }
-                                },
-                          child: _isSaving
-                              ? const SizedBox(
-                                  height: 18,
-                                  width: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                        const SizedBox(height: 16),
+                        _flowSelector(),
+                        const SizedBox(height: 16),
+                        if (isReturnTab)
+                          const Expanded(child: TransactionReturnTab())
+                        else
+                          Expanded(
+                            child: ListView(
+                              children: [
+                                /// 📅 TRANSACTION DATE PICKER (MOVING TO TOP)
+                                InkWell(
+                                  onTap: () async {
+                                    final d = await showDatePicker(
+                                      context: context,
+                                      initialDate: paymentDate,
+                                      firstDate: DateTime(2020),
+                                      lastDate: DateTime.now(),
+                                    );
+                                    if (d != null)
+                                      setState(() => paymentDate = d);
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          (AppLocalizations.of(
+                                            context,
+                                          )?.transactionDate ??
+                                          'Transaction Date'),
+                                      prefixIcon: const Icon(
+                                        Icons.calendar_today,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      paymentDate
+                                          .toIso8601String()
+                                          .split('T')
+                                          .first,
+                                      style: const TextStyle(fontSize: 16),
+                                    ),
                                   ),
-                                )
-                              : Text(
-                                  (AppLocalizations.of(
-                                        context,
-                                      )?.saveTransaction ??
-                                      'Save Transaction'),
                                 ),
-                        ),
-                      ),
-                      SizedBox(height: 20),
-                            ], // closes inner ListView children
-                          ), // closes inner ListView
-                        ), // closes Expanded
-                    ], // closes Column children
-                  ), // closes Column
-                ), // closes Padding
-              ), // closes outer Expanded
-            ], // closes Row children
-          ), // closes Row
-        ); // closes Scaffold
-      }, // closes builder
-    ),
+                                const SizedBox(height: 16),
+
+                                _partySelector(),
+                                const SizedBox(height: 16),
+                                if (flow == CashFlow.cashIn &&
+                                    kAllowReserveStock)
+                                  SwitchListTile(
+                                    title: Text(
+                                      (AppLocalizations.of(
+                                            context,
+                                          )?.reserveProduct ??
+                                          'Reserve product (deliver later)'),
+                                    ),
+                                    subtitle: Text(
+                                      (AppLocalizations.of(
+                                            context,
+                                          )?.reserveProductDesc ??
+                                          'Products will be recorded as reserved. Stock won\'t be locked or deducted until you release it later.'),
+                                    ),
+                                    value: isReservedSale,
+                                    onChanged: (v) =>
+                                        setState(() => isReservedSale = v),
+                                  ),
+
+                                const SizedBox(height: 16),
+                                if (flow == CashFlow.cashOut)
+                                  LayoutBuilder(
+                                    builder: (context, c) {
+                                      if (c.maxWidth < 450) {
+                                        return Column(
+                                          children: [
+                                            AppTextField(
+                                              controller: billNoCtrl,
+                                              label:
+                                                  '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                              prefixIcon: const Icon(
+                                                Icons.qr_code,
+                                                size: 20,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            AppTextField(
+                                              controller: vehicleNoCtrl,
+                                              label: 'Vehicle No. (Optional)',
+                                              hintText:
+                                                  'e.g. LEA-1234 / Truck 5',
+                                              prefixIcon: const Icon(
+                                                Icons.local_shipping_outlined,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      }
+                                      return Row(
+                                        children: [
+                                          Expanded(
+                                            child: AppTextField(
+                                              controller: billNoCtrl,
+                                              label:
+                                                  '${AppLocalizations.of(context)?.batchNumber ?? 'Batch Number'} *',
+                                              prefixIcon: const Icon(
+                                                Icons.qr_code,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: AppTextField(
+                                              controller: vehicleNoCtrl,
+                                              label: 'Vehicle No. (Optional)',
+                                              hintText:
+                                                  'e.g. LEA-1234 / Truck 5',
+                                              prefixIcon: const Icon(
+                                                Icons.local_shipping_outlined,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  )
+                                else
+                                  AppTextField(
+                                    controller: billNoCtrl,
+                                    label: flow == CashFlow.cashIn
+                                        ? (AppLocalizations.of(
+                                                context,
+                                              )?.billNumber ??
+                                              'Bill Number')
+                                        : (AppLocalizations.of(
+                                                context,
+                                              )?.batchNumber ??
+                                              'Batch Number'),
+                                    prefixIcon: const Icon(
+                                      Icons.receipt_long,
+                                      size: 20,
+                                    ),
+                                  ),
+                                if (flow == CashFlow.cashIn &&
+                                    InvoiceTemplateConfig
+                                        .showSalesmanInInvoice &&
+                                    salesmenList.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+                                  DropdownButtonFormField<String>(
+                                    value:
+                                        salesmenList.contains(selectedSalesman)
+                                        ? selectedSalesman
+                                        : null,
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          AppLocalizations.of(
+                                            context,
+                                          )?.salesman ??
+                                          'Salesman',
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 14,
+                                          ),
+                                    ),
+                                    items: [
+                                      const DropdownMenuItem<String>(
+                                        value: null,
+                                        child: Text('None'),
+                                      ),
+                                      ...salesmenList.map(
+                                        (s) => DropdownMenuItem(
+                                          value: s,
+                                          child: Text(s),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (val) =>
+                                        setState(() => selectedSalesman = val),
+                                  ),
+                                ],
+                                const SizedBox(height: 20),
+                                _itemsSection(),
+                                const SizedBox(height: 16),
+                                if (InvoiceTemplateConfig.showProductDiscount)
+                                  _discountSection(),
+                                if (InvoiceTemplateConfig.showProductDiscount)
+                                  const SizedBox(height: 16),
+                                _paidAmountField(),
+                                const SizedBox(height: 16),
+                                _paymentSection(),
+                                _paymentDetailsSection(),
+                                const SizedBox(height: 20),
+                                Text(
+                                  'Products Total: Rs ${totalAmount.toStringAsFixed(2)}',
+                                ),
+
+                                if (chargesTotal > 0)
+                                  Text(
+                                    'Charges: Rs ${chargesTotal.toStringAsFixed(2)}',
+                                  ),
+                                if (supplierAdjustedCharges > 0)
+                                  Text(
+                                    'Supplier Charge Deduction: -Rs ${supplierAdjustedCharges.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF1D4ED8),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (InvoiceTemplateConfig.showProductDiscount &&
+                                    calculatedDiscount > 0)
+                                  Text(
+                                    'Discount: -Rs ${calculatedDiscount.toStringAsFixed(2)}${isDiscountPercent ? " (${discountCtrl.text.trim()}%)" : ""}',
+                                    style: const TextStyle(
+                                      color: Colors.redAccent,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+
+                                Text(
+                                  'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                Text(
+                                  'Remaining: Rs ${remaining.toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                    color: remaining > 0
+                                        ? Colors.red
+                                        : Colors.green,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: ElevatedButton(
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () async {
+                                            setState(() => _isSaving = true);
+                                            await _saveTransaction();
+                                            if (mounted) {
+                                              setState(() => _isSaving = false);
+                                            }
+                                          },
+                                    child: _isSaving
+                                        ? const SizedBox(
+                                            height: 18,
+                                            width: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Text(
+                                            (AppLocalizations.of(
+                                                  context,
+                                                )?.saveTransaction ??
+                                                'Save Transaction'),
+                                          ),
+                                  ),
+                                ),
+                                SizedBox(height: 20),
+                              ], // closes inner ListView children
+                            ), // closes inner ListView
+                          ), // closes Expanded
+                      ], // closes Column children
+                    ), // closes Column
+                  ), // closes Padding
+                ), // closes outer Expanded
+              ], // closes Row children
+            ), // closes Row
+          ); // closes Scaffold
+        }, // closes builder
+      ),
     ); // closes PopScope
   }
 
@@ -1498,7 +1755,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   Widget _flowSelector() {
     return AppSegmentedButton<String>(
-      selected: {isReturnTab ? 'returns' : (flow == CashFlow.cashIn ? 'sale' : 'purchase')},
+      selected: {
+        isReturnTab
+            ? 'returns'
+            : (flow == CashFlow.cashIn ? 'sale' : 'purchase'),
+      },
       segments: [
         ButtonSegment(
           value: 'sale',
@@ -1518,21 +1779,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
       ],
       onSelectionChanged: (value) async {
         if (value == 'returns') {
-           isReturnTab = true;
+          isReturnTab = true;
         } else {
-           isReturnTab = false;
-           flow = (value == 'sale') ? CashFlow.cashIn : CashFlow.cashOut;
-           await _loadParties();
-   
-           if (flow == CashFlow.cashIn) {
-             billNoCtrl.text = await TransactionDao.getNextSaleBillNo(
-               currentBusinessId,
-             );
-           } else {
-             billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo(
-               currentBusinessId,
-             );
-           }
+          isReturnTab = false;
+          flow = (value == 'sale') ? CashFlow.cashIn : CashFlow.cashOut;
+          await _loadParties();
+
+          if (flow == CashFlow.cashIn) {
+            billNoCtrl.text = await TransactionDao.getNextSaleBillNo(
+              currentBusinessId,
+            );
+          } else {
+            billNoCtrl.text = await TransactionDao.getNextPurchaseBillNo(
+              currentBusinessId,
+            );
+          }
         }
 
         setState(() {});
@@ -1544,44 +1805,258 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final selectedName = parties
         .firstWhere((e) => e['id'] == selectedPartyId, orElse: () => {})
         .putIfAbsent('name', () => '');
+    final isWalkInParty = selectedName.toLowerCase().contains('walk-in');
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: InkWell(
-            onTap: () async {
-              final result = await _searchDialog(
-                label: flow == CashFlow.cashIn
-                    ? (AppLocalizations.of(context)?.customer ?? 'Customer')
-                    : (AppLocalizations.of(context)?.supplier ?? 'Supplier'),
-                items: parties,
-              );
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () async {
+                  final result = await _searchDialog(
+                    label: flow == CashFlow.cashIn
+                        ? (AppLocalizations.of(context)?.customer ?? 'Customer')
+                        : (AppLocalizations.of(context)?.supplier ??
+                              'Supplier'),
+                    items: parties,
+                  );
 
-              if (result != null) {
-                setState(() => selectedPartyId = result['id']);
-              }
-            },
-            child: InputDecorator(
-              decoration: InputDecoration(
-                labelText: flow == CashFlow.cashIn
-                    ? (AppLocalizations.of(context)?.customer ?? 'Customer')
-                    : (AppLocalizations.of(context)?.supplier ?? 'Supplier (Optional for Self-Manufactured)'),
+                  if (result != null) {
+                    setState(() {
+                      selectedPartyId = result['id'];
+                      final name = result['name']?.toString().trim() ?? '';
+                      final isGeneric = name.toLowerCase().contains('walk-in');
+                      if (isGeneric) {
+                        walkInCustomerDetails = null;
+                      } else {
+                        // Auto-fill party details. If any detail is not saved, leave it empty.
+                        walkInCustomerDetails = {
+                          'name': name,
+                          'father_name': result['father_name']?.toString().trim() ?? '',
+                          'cnic': result['cnic']?.toString().trim() ?? '',
+                          'phone': result['phone']?.toString().trim() ?? '',
+                          'address': result['address']?.toString().trim() ?? '',
+                        };
+                      }
+                    });
+                  }
+                },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: flow == CashFlow.cashIn
+                        ? (AppLocalizations.of(context)?.customer ?? 'Customer')
+                        : (AppLocalizations.of(context)?.supplier ??
+                              'Supplier (Optional for Self-Manufactured)'),
+                  ),
+                  child: Text(
+                    selectedPartyId == null
+                        ? 'Select ${flow == CashFlow.cashIn ? (AppLocalizations.of(context)?.customer ?? 'Customer') : (AppLocalizations.of(context)?.supplier ?? 'Supplier')}'
+                        : (isWalkInParty &&
+                                walkInCustomerDetails != null &&
+                                walkInCustomerDetails!['name']?.isNotEmpty ==
+                                    true
+                            ? '${walkInCustomerDetails!['name']} (Walk-in)'
+                            : selectedName),
+                    style: TextStyle(
+                      color: selectedPartyId == null
+                          ? Colors.grey
+                          : Theme.of(context).textTheme.bodyMedium!.color,
+                    ),
+                  ),
+                ),
               ),
-              child: Text(
-                selectedPartyId == null
-                    ? 'Select ${flow == CashFlow.cashIn ? (AppLocalizations.of(context)?.customer ?? 'Customer') : (AppLocalizations.of(context)?.supplier ?? 'Supplier')}'
-                    : selectedName,
-                style: TextStyle(
-                  color: selectedPartyId == null
-                      ? Colors.grey
-                      : Theme.of(context).textTheme.bodyMedium!.color,
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.add),
+              onPressed: _showAddPartyDialog,
+            ),
+          ],
+        ),
+        if (walkInCustomerDetails != null)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDFA),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF99F6E4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.badge_outlined,
+                          size: 16,
+                          color: Color(0xFF0D9488),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          isWalkInParty
+                              ? (flow == CashFlow.cashIn
+                                  ? 'Walk-in Customer Details (Invoice Only)'
+                                  : 'Walk-in Seller Details (Purchase Slip Only)')
+                              : (flow == CashFlow.cashIn
+                                  ? 'Customer Info (For Invoice)'
+                                  : 'Seller Info (For Purchase Slip)'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0D9488),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        InkWell(
+                          onTap: () async {
+                            final res = await WalkInCustomerDialog.show(
+                              context,
+                              initialDetails: walkInCustomerDetails,
+                              isSupplier: flow == CashFlow.cashOut,
+                            );
+                            if (res != null) {
+                              setState(() {
+                                walkInCustomerDetails = res.isEmpty
+                                    ? null
+                                    : res;
+                              });
+                            }
+                          },
+                          child: const Text(
+                            'Edit',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF0D9488),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () {
+                            setState(() => walkInCustomerDetails = null);
+                          },
+                          child: const Text(
+                            'Remove',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.red,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Name: ${walkInCustomerDetails!['name'] ?? ''}${walkInCustomerDetails!['father_name']?.isNotEmpty == true ? '  |  S/O: ${walkInCustomerDetails!['father_name']}' : ''}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (walkInCustomerDetails!['cnic']?.isNotEmpty == true ||
+                    walkInCustomerDetails!['phone']?.isNotEmpty == true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      [
+                        if (walkInCustomerDetails!['cnic']?.isNotEmpty == true)
+                          'CNIC: ${walkInCustomerDetails!['cnic']}',
+                        if (walkInCustomerDetails!['phone']?.isNotEmpty == true)
+                          'Phone: ${walkInCustomerDetails!['phone']}',
+                      ].join('  |  '),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ),
+                if (walkInCustomerDetails!['address']?.isNotEmpty == true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Address: ${walkInCustomerDetails!['address']}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: () async {
+                  final res = await WalkInCustomerDialog.show(
+                    context,
+                    isSupplier: flow == CashFlow.cashOut,
+                  );
+                  if (res != null && res.isNotEmpty) {
+                    final walkInParty = flow == CashFlow.cashOut
+                        ? await PartyDao.getOrCreateWalkInSupplier(
+                            currentBusinessId,
+                          )
+                        : await PartyDao.getOrCreateWalkInCustomer(
+                            currentBusinessId,
+                          );
+                    setState(() {
+                      walkInCustomerDetails = res;
+                      selectedPartyId = walkInParty['id'] as int;
+                    });
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.person_add_alt_1_outlined,
+                        size: 14,
+                        color: Color(0xFF0D9488),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        flow == CashFlow.cashIn
+                            ? '+ Add Walk-in Customer Info (For Bill Only)'
+                            : '+ Add Walk-in Seller Info (For Purchase Slip)',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF0D9488),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        IconButton(icon: const Icon(Icons.add), onPressed: _showAddPartyDialog),
       ],
     );
   }
@@ -1642,6 +2117,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
               if (result != null) {
                 setState(() {
                   row.productId = result['id'];
+                  if (saleCustomFields.isEmpty) {
+                    SaleCustomFieldsDao.getFields(currentBusinessId).then((f) {
+                      if (f.isNotEmpty && mounted)
+                        setState(() => saleCustomFields = f);
+                    });
+                  }
                   row.baseUnit = result['unit'] ?? 'KG';
                   row.isSubUnitEnabled = result['is_sub_unit_enabled'] == 1;
                   row.subUnit = result['sub_unit']?.toString();
@@ -1710,13 +2191,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         );
                         final name = p['display_name'] ?? 'Unknown Product';
                         final stock = p['stock'];
-                        
+
                         if (stock != null) {
                           final formattedStock = StockFormatter.format(
                             (stock as num).toDouble(),
                             p['unit'] ?? 'PCS',
                             isSubUnitEnabled: p['is_sub_unit_enabled'] == 1,
-                            conversionRate: (p['conversion_rate'] as num?)?.toDouble() ?? 1.0,
+                            conversionRate:
+                                (p['conversion_rate'] as num?)?.toDouble() ??
+                                1.0,
                             subUnit: p['sub_unit'] ?? '',
                           );
                           return '$name (Stock: $formattedStock)';
@@ -1726,6 +2209,163 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
             ),
           ),
+
+          /// =========================
+          /// SALE & PURCHASE ATTRIBUTES (SLIP / INVOICE ONLY - DIRECTLY UNDER PRODUCT)
+          /// =========================
+          if (saleCustomFields.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            if (!row.showExtraDetails && row.customFieldValues.isEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  onTap: () => setState(() => row.showExtraDetails = true),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.add_circle_outline,
+                          size: 14,
+                          color: Color(0xFF0D9488),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '+ Add ${saleCustomFields.map((f) => f['name']).take(2).join(", ")}${saleCustomFields.length > 2 ? ' & more' : ''}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0D9488),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          flow == CashFlow.cashIn
+                              ? '(Invoice Only)'
+                              : '(Slip Only)',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.dashboard_customize_outlined,
+                              size: 15,
+                              color: Color(0xFF0D9488),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              flow == CashFlow.cashIn
+                                  ? 'Product Sale Attributes (Invoice Only)'
+                                  : 'Product Purchase Attributes (Slip Only)',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0D9488),
+                              ),
+                            ),
+                          ],
+                        ),
+                        InkWell(
+                          onTap: () =>
+                              setState(() => row.showExtraDetails = false),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(
+                                  Icons.visibility_off_outlined,
+                                  size: 12,
+                                  color: Colors.blueGrey,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Hide',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.blueGrey,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: saleCustomFields.map((f) {
+                        final fName = f['name'] as String;
+                        final ctrl = row.customFieldControllers.putIfAbsent(
+                          fName,
+                          () => TextEditingController(
+                            text: row.customFieldValues[fName] ?? '',
+                          ),
+                        );
+                        return SizedBox(
+                          width: 200,
+                          child: AppTextField(
+                            controller: ctrl,
+                            label: '$fName${f['is_required'] == 1 ? " *" : ""}',
+                            hintText: 'Enter $fName',
+                            onChanged: (v) {
+                              if (v.trim().isEmpty) {
+                                row.customFieldValues.remove(fName);
+                              } else {
+                                row.customFieldValues[fName] = v.trim();
+                              }
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
 
           const SizedBox(height: 8),
 
@@ -1777,21 +2417,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
             AppDropdown<int>(
               value: row.batchId,
               label: 'Batch / Container',
-              items: row.batches
-                  .map(
-                    (b) {
-                      final veh = (b['vehicle_no'] != null && b['vehicle_no'].toString().trim().isNotEmpty)
-                          ? ' [Veh: ${b['vehicle_no']}]'
-                          : '';
-                      return DropdownMenuItem<int>(
-                        value: b['id'],
-                        child: Text(
-                          '${b['container_no']}$veh (Qty: ${b['remaining_qty']})',
-                        ),
-                      );
-                    },
-                  )
-                  .toList(),
+              items: row.batches.map((b) {
+                final veh =
+                    (b['vehicle_no'] != null &&
+                        b['vehicle_no'].toString().trim().isNotEmpty)
+                    ? ' [Veh: ${b['vehicle_no']}]'
+                    : '';
+                return DropdownMenuItem<int>(
+                  value: b['id'],
+                  child: Text(
+                    '${b['container_no']}$veh (Qty: ${b['remaining_qty']})',
+                  ),
+                );
+              }).toList(),
               onChanged: (v) => setState(() => row.batchId = v),
             ),
 
@@ -2020,7 +2658,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
           const SizedBox(height: 8),
 
-          if (InvoiceTemplateConfig.showInvestors && flow == CashFlow.cashOut && row.investors.isNotEmpty)
+          if (InvoiceTemplateConfig.showInvestors &&
+              flow == CashFlow.cashOut &&
+              row.investors.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: DropdownButtonFormField<int>(
@@ -2108,7 +2748,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   (x) => x['id'] == row.batchId,
                   orElse: () => <String, dynamic>{},
                 );
-                availableStock = (b['remaining_qty'] as num?)?.toDouble() ?? 0.0;
+                availableStock =
+                    (b['remaining_qty'] as num?)?.toDouble() ?? 0.0;
                 stockLabel = 'Batch #${b['container_no'] ?? ''}';
               } else if (product.isNotEmpty) {
                 availableStock = (product['stock'] as num?)?.toDouble() ?? 0.0;
@@ -2118,9 +2759,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
             final maxAllowedSale = (row.isSubUnitEnabled && row.sellInSubUnit)
                 ? availableStock * row.subUnitConversionRate
                 : availableStock;
-            final isOversellingRow = isSaleRow && row.productId != null && row.saleQty > maxAllowedSale;
+            final isOversellingRow =
+                isSaleRow &&
+                row.productId != null &&
+                row.saleQty > maxAllowedSale;
 
-            final activeUnit = (row.isSubUnitEnabled &&
+            final activeUnit =
+                (row.isSubUnitEnabled &&
                     row.sellInSubUnit &&
                     row.subUnit != null &&
                     row.subUnit!.isNotEmpty)
@@ -2135,7 +2780,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     label:
                         'Quantity ${row.productId != null ? "($activeUnit)" : ""}',
                     keyboardType: TextInputType.number,
-                    helperText: isSaleRow && row.productId != null && !isOversellingRow
+                    helperText:
+                        isSaleRow && row.productId != null && !isOversellingRow
                         ? 'Available ($stockLabel): ${StockFormatter.format(availableStock, row.baseUnit)}'
                         : null,
                     errorText: isOversellingRow
@@ -2227,12 +2873,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                       'Deduct Transport from Supplier Bill (Paid on Supplier\'s behalf)',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     subtitle: transportBorneBySupplier
                         ? const Text(
                             'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
-                            style: TextStyle(fontSize: 11, color: Color(0xFF1E40AF)),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF1E40AF),
+                            ),
                           )
                         : null,
                     value: transportBorneBySupplier,
@@ -2247,12 +2899,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                       'Deduct Labour from Supplier Bill (Paid on Supplier\'s behalf)',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     subtitle: labourBorneBySupplier
                         ? const Text(
                             'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
-                            style: TextStyle(fontSize: 11, color: Color(0xFF1E40AF)),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF1E40AF),
+                            ),
                           )
                         : null,
                     value: labourBorneBySupplier,
@@ -2277,7 +2935,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
       ],
     );
   }
-
 
   Widget _discountSection() {
     return Card(
@@ -2370,11 +3027,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
         children: [
           Row(
             children: const [
-              Icon(Icons.account_balance_rounded, color: Color(0xFF4F46E5), size: 18),
+              Icon(
+                Icons.account_balance_rounded,
+                color: Color(0xFF4F46E5),
+                size: 18,
+              ),
               SizedBox(width: 8),
               Text(
                 'Select Bank Account',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Color(0xFF0F172A),
+                ),
               ),
             ],
           ),
@@ -2398,15 +3063,22 @@ class _TransactionScreenState extends State<TransactionScreen> {
             AppTextField(controller: accountCtrl, label: 'Account Number'),
           ] else ...[
             DropdownButtonFormField<int>(
-              value: selectedBankAccountId != null && bankAccounts.any((b) => b['id'] == selectedBankAccountId)
+              value:
+                  selectedBankAccountId != null &&
+                      bankAccounts.any((b) => b['id'] == selectedBankAccountId)
                   ? selectedBankAccountId
                   : bankAccounts.first['id'] as int,
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'Choose Bank',
                 prefixIcon: const Icon(Icons.account_balance, size: 20),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 fillColor: Colors.white,
                 filled: true,
               ),
@@ -2428,7 +3100,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 if (v != null) {
                   setState(() {
                     selectedBankAccountId = v;
-                    final acc = bankAccounts.firstWhere((b) => b['id'] == v, orElse: () => {});
+                    final acc = bankAccounts.firstWhere(
+                      (b) => b['id'] == v,
+                      orElse: () => {},
+                    );
                     bankCtrl.text = acc['bank_name']?.toString() ?? '';
                     accountCtrl.text = acc['account_number']?.toString() ?? '';
                   });
@@ -2437,7 +3112,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
             ),
           ],
           const SizedBox(height: 8),
-          AppTextField(controller: refCtrl, label: 'Cheque / Ref No. (Optional)'),
+          AppTextField(
+            controller: refCtrl,
+            label: 'Cheque / Ref No. (Optional)',
+          ),
         ],
       ),
     );
@@ -2479,9 +3157,14 @@ class _ItemRow {
   double saleQty = 0;
   double baseQty = 0;
   double price = 0;
+  String? serialNo;
+  String? modelNote;
+  bool showExtraDetails = true;
+  Map<String, String> customFieldValues = {};
 
   late TextEditingController qtyController;
   late TextEditingController priceController;
+  final Map<String, TextEditingController> customFieldControllers = {};
 
   _ItemRow() {
     qtyController = TextEditingController();
@@ -2493,5 +3176,8 @@ class _ItemRow {
   void dispose() {
     qtyController.dispose();
     priceController.dispose();
+    for (final c in customFieldControllers.values) {
+      c.dispose();
+    }
   }
 }
