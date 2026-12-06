@@ -11,6 +11,7 @@ import 'package:inventory_management_system/services/journal_service.dart';
 import '../data/daos/stock_batch_dao.dart';
 import '../data/daos/investor_dao.dart';
 import '../data/daos/product_materials_dao.dart';
+import '../data/daos/party_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 class TransactionService {
@@ -157,8 +158,8 @@ class TransactionService {
           );
           if (exists) {
             final nextNo = flow == CashFlow.cashIn
-                ? await TransactionDao.getNextSaleBillNo(businessId)
-                : await TransactionDao.getNextPurchaseBillNo(businessId);
+                ? await TransactionDao.getNextSaleBillNo(businessId, db: txn)
+                : await TransactionDao.getNextPurchaseBillNo(businessId, db: txn);
             AppLogger.w('⚠️ Duplicate bill_no $finalBillNo detected. Auto-assigning unique bill_no: $nextNo');
             finalBillNo = nextNo;
           }
@@ -307,7 +308,9 @@ class TransactionService {
                 quantity: item.baseQty,
               );
 
-              final itemCostRate = await _resolveItemCostRate(txn, item.productId, null);
+              final itemCostRate = (item.customCostRate != null && item.customCostRate! > 0)
+                  ? item.customCostRate!
+                  : await _resolveItemCostRate(txn, item.productId, null);
               await TransactionDao.addItem(
                 db: txn,
                 transactionId: txId,
@@ -348,7 +351,9 @@ class TransactionService {
 
                 await _recordInvestorProfitLoss(txn, batchId, item.baseQty, item.saleQty * item.price);
 
-                final itemCostRate = await _resolveItemCostRate(txn, item.productId, batchId);
+                final itemCostRate = (item.customCostRate != null && item.customCostRate! > 0)
+                    ? item.customCostRate!
+                    : await _resolveItemCostRate(txn, item.productId, batchId);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: txId,
@@ -398,7 +403,9 @@ class TransactionService {
 
                   await _recordInvestorProfitLoss(txn, bId, deductQty, partSaleQty * item.price);
 
-                  final itemCostRate = await _resolveItemCostRate(txn, item.productId, bId);
+                  final itemCostRate = (item.customCostRate != null && item.customCostRate! > 0)
+                      ? item.customCostRate!
+                      : await _resolveItemCostRate(txn, item.productId, bId);
                   await TransactionDao.addItem(
                     db: txn,
                     transactionId: txId,
@@ -443,8 +450,19 @@ class TransactionService {
           }
         }
 
+        double supplierChargesAdjustment = 0.0;
+        for (final charge in charges) {
+          if (charge.borneBy == 'supplier') {
+            supplierChargesAdjustment += charge.amount;
+          }
+        }
+
+        final double effectiveBillTotal = (grandTotal - supplierChargesAdjustment).clamp(0.0, double.infinity);
+        final double payOnBill = (paidAmount > effectiveBillTotal && effectiveBillTotal > 0) ? effectiveBillTotal : paidAmount;
+        final double excessPaid = (paidAmount > effectiveBillTotal && effectiveBillTotal > 0) ? (paidAmount - effectiveBillTotal) : 0.0;
+
         int? paymentId;
-        if (paidAmount > 0 || paymentType != PaymentType.cash) {
+        if (payOnBill > 0 || paymentType != PaymentType.cash) {
           paymentId = await TransactionDao.savePaymentDetails(
             db: txn,
             businessId: businessId,
@@ -458,7 +476,7 @@ class TransactionService {
           );
         }
 
-        if (paidAmount > 0 && paymentId != null) {
+        if (payOnBill > 0 && paymentId != null) {
           await TransactionDao.cashEntry(
             db: txn,
             businessId: businessId,
@@ -467,57 +485,106 @@ class TransactionService {
             type: (flow == CashFlow.cashIn) 
                 ? (isReturn ? 'out' : 'in') 
                 : (isReturn ? 'in' : 'out'),
-            amount: paidAmount,
+            amount: payOnBill,
             source: 'bill',
           );
+        }
 
-          // 🔥 Bank Account Balance & Bank Transactions Integration (ONLY for Bank payments)
-          final bool isBank = paymentType != PaymentType.cash;
-          if (isBank) {
-            int? resolvedBankAccountId = bankAccountId;
-            if (resolvedBankAccountId == null) {
-              final bRes = await txn.query(
-                'bank_accounts',
-                where: 'business_id = ? AND is_deleted = 0 AND (account_number = ? OR bank_name = ?)',
-                whereArgs: [businessId, account ?? '', bank ?? ''],
-                limit: 1,
-              );
-              if (bRes.isNotEmpty) {
-                resolvedBankAccountId = bRes.first['id'] as int;
-              }
+        // 🔥 OVER-AMOUNT HANDLING: If paidAmount > bill total, save excess as Advance for future bills
+        if (excessPaid > 0.0001) {
+          final advTxId = await DatabaseHelper.instance.insertSync('transactions', {
+            'business_id': businessId,
+            'party_id': partyId,
+            'type': 'cash',
+            'total': excessPaid,
+            'bill_no': null,
+            'note': 'Advance / Overpayment from Bill #$finalBillNo',
+            'created_at': paymentDate.toIso8601String(),
+            'transaction_date': paymentDate.toIso8601String(),
+          }, executor: txn, triggerSync: false);
+
+          final advPaymentId = await DatabaseHelper.instance.insertSync('payment_details', {
+            'business_id': businessId,
+            'transaction_id': advTxId,
+            'payment_type': paymentType == PaymentType.cash ? 'cash' : 'bank',
+            'bank_name': paymentType == PaymentType.cash ? null : bank,
+            'account': paymentType == PaymentType.cash ? null : account,
+            'transaction_ref': paymentType == PaymentType.cash ? null : ref,
+            'note': 'Advance / Overpayment from Bill #$finalBillNo',
+            'payment_date': paymentDate.toIso8601String(),
+            'created_at': DateTime.now().toIso8601String(),
+            'source': 'bill_excess',
+          }, executor: txn, triggerSync: false);
+
+          await DatabaseHelper.instance.insertSync('cash_entries', {
+            'business_id': businessId,
+            'transaction_id': advTxId,
+            'payment_detail_id': advPaymentId,
+            'type': (flow == CashFlow.cashIn) ? 'in' : 'out',
+            'amount': excessPaid,
+            'note': 'Advance / Overpayment from Bill #$finalBillNo (For future bills)',
+            'created_at': paymentDate.toIso8601String(),
+            'source': 'lump_sum',
+          }, executor: txn, triggerSync: false);
+        }
+
+        // 🔥 Bank Account Balance & Bank Transactions Integration (ONLY for Bank payments)
+        final bool isBank = paymentType != PaymentType.cash;
+        if (isBank && paidAmount > 0) {
+          int? resolvedBankAccountId = bankAccountId;
+          if (resolvedBankAccountId == null) {
+            final bRes = await txn.query(
+              'bank_accounts',
+              where: 'business_id = ? AND is_deleted = 0 AND (account_number = ? OR bank_name = ?)',
+              whereArgs: [businessId, account ?? '', bank ?? ''],
+              limit: 1,
+            );
+            if (bRes.isNotEmpty) {
+              resolvedBankAccountId = bRes.first['id'] as int;
             }
+          }
 
-            if (resolvedBankAccountId != null) {
-              final String bankTxType = (flow == CashFlow.cashIn) 
-                  ? (isReturn ? 'WITHDRAWAL' : 'DEPOSIT') 
-                  : (isReturn ? 'DEPOSIT' : 'WITHDRAWAL');
+          if (resolvedBankAccountId != null) {
+            final String bankTxType = (flow == CashFlow.cashIn) 
+                ? (isReturn ? 'WITHDRAWAL' : 'DEPOSIT') 
+                : (isReturn ? 'DEPOSIT' : 'WITHDRAWAL');
 
-              final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', whereArgs: [partyId]);
-              final partyName = partyRes.isNotEmpty ? partyRes.first['name']?.toString() ?? '' : '';
+            final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', whereArgs: [partyId]);
+            final partyName = partyRes.isNotEmpty ? partyRes.first['name']?.toString() ?? '' : '';
 
-              await DatabaseHelper.instance.insertSync('bank_transactions', {
-                'business_id': businessId,
-                'account_id': resolvedBankAccountId,
-                'type': bankTxType,
-                'amount': paidAmount,
-                'transaction_date': paymentDate.toIso8601String(),
-                'description': '${txType == 'sale' ? 'Sale Bill' : 'Purchase Bill'} #$finalBillNo${partyName.isNotEmpty ? ' - $partyName' : ''}',
-                'created_at': DateTime.now().toIso8601String(),
-              }, executor: txn);
+            await DatabaseHelper.instance.insertSync('bank_transactions', {
+              'business_id': businessId,
+              'account_id': resolvedBankAccountId,
+              'type': bankTxType,
+              'amount': paidAmount,
+              'transaction_date': paymentDate.toIso8601String(),
+              'description': '${txType == 'sale' ? 'Sale Bill' : 'Purchase Bill'} #$finalBillNo${partyName.isNotEmpty ? ' - $partyName' : ''}${excessPaid > 0.0001 ? ' (incl. Rs ${excessPaid.toStringAsFixed(0)} advance)' : ''}',
+              'created_at': DateTime.now().toIso8601String(),
+            }, executor: txn);
 
-              final double balChange = bankTxType == 'DEPOSIT' ? paidAmount : -paidAmount;
-              await txn.rawUpdate(
-                'UPDATE bank_accounts SET balance = ROUND(balance + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-                [balChange, DateTime.now().toIso8601String(), resolvedBankAccountId],
-              );
-            }
+            final double balChange = bankTxType == 'DEPOSIT' ? paidAmount : -paidAmount;
+            await txn.rawUpdate(
+              'UPDATE bank_accounts SET balance = ROUND(balance + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [balChange, DateTime.now().toIso8601String(), resolvedBankAccountId],
+            );
           }
         }
 
-        double supplierChargesAdjustment = 0.0;
-        for (final charge in charges) {
-          if (charge.borneBy == 'supplier') {
-            supplierChargesAdjustment += charge.amount;
+        // 🔥 ADVANCE AUTO-ADJUSTMENT: Consume available advance if this bill has pending balance
+        if (!isReturn && effectiveBillTotal > payOnBill) {
+          final bool isCustomer = flow == CashFlow.cashIn;
+          final availableAdv = await PartyDao.getAvailableAdvance(partyId, isCustomer, db: txn);
+          final billPendingBeforeAdvance = effectiveBillTotal - payOnBill;
+          if (availableAdv > 0.0001 && billPendingBeforeAdvance > 0.0001) {
+            final toAdjust = availableAdv >= billPendingBeforeAdvance ? billPendingBeforeAdvance : availableAdv;
+            await PartyDao.consumeAdvance(
+              db: txn,
+              partyId: partyId,
+              amountToAdjust: toAdjust,
+              targetTxId: txId,
+              isCustomer: isCustomer,
+              transactionDate: paymentDate,
+            );
           }
         }
 
@@ -609,6 +676,8 @@ class TransactionService {
         );
         return txId;
       });
+
+      await PartyDao.reconcileBalance(partyId);
       return createdTxId;
     } catch (e, stack) {
       AppLogger.e('❌ createTransaction ERROR: $e', e, stack);
@@ -929,7 +998,10 @@ class TransactionService {
                   [baseQty, DateTime.now().toIso8601String(), productId],
                 );
 
-                final itemCostRate = await _resolveItemCostRate(txn, productId, null);
+                final double? customCostRate = (n['cost_rate'] as num?)?.toDouble();
+                final itemCostRate = (customCostRate != null && customCostRate > 0)
+                    ? customCostRate
+                    : await _resolveItemCostRate(txn, productId, null);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: transactionId,
@@ -950,7 +1022,10 @@ class TransactionService {
               } else {
                 // Released item: Do not increase reserved_qty or deduct stock. 
                 // Just insert it back identically with its batch_id.
-                final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
+                final double? customCostRate = (n['cost_rate'] as num?)?.toDouble();
+                final itemCostRate = (customCostRate != null && customCostRate > 0)
+                    ? customCostRate
+                    : await _resolveItemCostRate(txn, productId, batchId);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: transactionId,
@@ -990,7 +1065,10 @@ class TransactionService {
                   quantityBaseUnit: baseQty,
                 );
 
-                final itemCostRate = await _resolveItemCostRate(txn, productId, batchId);
+                final double? customCostRate = (n['cost_rate'] as num?)?.toDouble();
+                final itemCostRate = (customCostRate != null && customCostRate > 0)
+                    ? customCostRate
+                    : await _resolveItemCostRate(txn, productId, batchId);
                 await TransactionDao.addItem(
                   db: txn,
                   transactionId: transactionId,
@@ -1039,7 +1117,10 @@ class TransactionService {
                       : saleQty * ratio;
                   remainingSaleQtyToDeduct -= partSaleQty;
 
-                  final itemCostRate = await _resolveItemCostRate(txn, productId, bId);
+                  final double? customCostRate = (n['cost_rate'] as num?)?.toDouble();
+                  final itemCostRate = (customCostRate != null && customCostRate > 0)
+                      ? customCostRate
+                      : await _resolveItemCostRate(txn, productId, bId);
                   await TransactionDao.addItem(
                     db: txn,
                     transactionId: transactionId,
@@ -1440,6 +1521,13 @@ class TransactionService {
           sourceId: transactionId,
           lines: lines,
         );
+
+        if (oldPartyId != null) {
+          await PartyDao.reconcileBalance(oldPartyId, db: txn);
+        }
+        if (newPartyId != null && newPartyId != oldPartyId) {
+          await PartyDao.reconcileBalance(newPartyId, db: txn);
+        }
       });
     } catch (e, stack) {
       AppLogger.e('❌ updateTransaction ERROR: $e', e, stack);
@@ -1467,6 +1555,8 @@ class TransactionService {
         final saleMode = tx.first['sale_mode'] as String?;
         final saleStatus = tx.first['sale_status'] as String?;
         final isReturn = (tx.first['is_return'] as num?)?.toInt() == 1;
+
+        final finalBillNo = tx.first['bill_no'] as String?;
 
         // 2️⃣ Get transaction items
         final items = await txn.query(
@@ -1578,31 +1668,70 @@ class TransactionService {
           }
         }
 
-        // 4️⃣ Reverse party balance
-        if (partyId != null) {
-          final cashEntries = await txn.query(
-            'cash_entries',
-            where: 'transaction_id = ? AND is_deleted = 0',
-            whereArgs: [transactionId],
+        // 4️⃣ Revert related charges, expenses & linked advance/bank entries
+        final oldExpenses = await txn.query(
+          'expenses',
+          where: "note = ?",
+          whereArgs: ['tx_charge:$transactionId'],
+        );
+        for (final exp in oldExpenses) {
+          final expId = exp['id'];
+          await DatabaseHelper.instance.deleteSync(
+            'expenses',
+            where: 'id = ?',
+            whereArgs: [expId],
+            executor: txn,
           );
-          final paid = cashEntries.fold(
-            0.0,
-            (sum, row) => sum + (row['amount'] as num).toDouble(),
+          await DatabaseHelper.instance.deleteSync(
+            'cash_ledger',
+            where: 'source = ? AND ref_id = ?',
+            whereArgs: ['EXPENSE', expId],
+            executor: txn,
           );
-          final remaining = total - paid;
+        }
 
-          if (remaining.abs() > 0.0001) {
-            bool originalIncreased;
-            if (type == 'sale' || type == 'receive') {
-              originalIncreased = isReturn ? (remaining < 0) : (remaining > 0);
-            } else {
-              originalIncreased = isReturn ? (remaining > 0) : (remaining < 0);
-            }
+        // Delete old supplier charge adjustments from cash_ledger
+        await DatabaseHelper.instance.deleteSync(
+          'cash_ledger',
+          where: "source = 'SUPPLIER_PAYMENT' AND ref_id = ?",
+          whereArgs: [transactionId],
+          executor: txn,
+        );
 
+        // Delete any linked excess advance transaction created during bill overpayment
+        if (partyId != null && finalBillNo != null && finalBillNo.isNotEmpty) {
+          final linkedAdv = await txn.query(
+            'transactions',
+            columns: ['id'],
+            where: "party_id = ? AND type = 'cash' AND is_deleted = 0 AND note LIKE ?",
+            whereArgs: [partyId, '%Bill #$finalBillNo%'],
+          );
+          for (final a in linkedAdv) {
+            final aId = a['id'] as int;
+            await DatabaseHelper.instance.deleteSync('cash_entries', where: 'transaction_id = ?', whereArgs: [aId], executor: txn);
+            await DatabaseHelper.instance.deleteSync('payment_details', where: 'transaction_id = ?', whereArgs: [aId], executor: txn);
+            await DatabaseHelper.instance.deleteSync('transactions', where: 'id = ?', whereArgs: [aId], executor: txn);
+          }
+        }
+
+        // Revert bank transaction and bank balance if paid via bank
+        if (finalBillNo != null && finalBillNo.isNotEmpty) {
+          final bankTxs = await txn.query(
+            'bank_transactions',
+            where: "description LIKE ? AND is_deleted = 0",
+            whereArgs: ['%#$finalBillNo%'],
+          );
+          for (final bTx in bankTxs) {
+            final bTxId = bTx['id'] as int;
+            final accId = bTx['account_id'] as int;
+            final bAmount = (bTx['amount'] as num).toDouble();
+            final bType = bTx['type'] as String;
+            final balReversal = bType == 'DEPOSIT' ? -bAmount : bAmount;
             await txn.rawUpdate(
-              'UPDATE parties SET balance = ROUND(balance ${originalIncreased ? '-' : '+'} ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-              [remaining.abs(), DateTime.now().toIso8601String(), partyId],
+              'UPDATE bank_accounts SET balance = ROUND(balance + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [balReversal, DateTime.now().toIso8601String(), accId],
             );
+            await DatabaseHelper.instance.deleteSync('bank_transactions', where: 'id = ?', whereArgs: [bTxId], executor: txn);
           }
         }
 
@@ -1661,6 +1790,11 @@ class TransactionService {
           whereArgs: [transactionId],
           executor: txn,
         );
+
+        // 8️⃣ Reconcile party balance (Single source of truth: sales - purchases - cashIn + cashOut)
+        if (partyId != null) {
+          await PartyDao.reconcileBalance(partyId, db: txn);
+        }
       });
     } catch (e, stack) {
       AppLogger.e('❌ deleteTransaction ERROR: $e', e, stack);
@@ -1678,6 +1812,7 @@ class TransactionItemInput {
   final String saleUnit;
   final String baseUnit;
   final double price;
+  final double? customCostRate;
   final double unitLength;
   final double weightPerUnit;
   final int? investorId;
@@ -1691,6 +1826,7 @@ class TransactionItemInput {
     required this.saleUnit,
     required this.baseUnit,
     required this.price,
+    this.customCostRate,
     this.unitLength = 1.0,
     this.weightPerUnit = 1.0,
     this.supplierId,

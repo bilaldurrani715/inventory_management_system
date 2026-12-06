@@ -270,6 +270,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     final showSidebar = MediaQuery.of(context).size.width >= 900;
     final supplierName = _party?['name'] ?? 'Supplier';
 
@@ -298,8 +299,8 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
               children: [
                 if (showSidebar)
                   PageHeader(
-                    title: 'Supplier Batch Report',
-                    subtitle: 'Track batches, quantities & purchases from $supplierName',
+                    title: loc?.supplierBatchReport ?? 'Supplier Batch Report',
+                    subtitle: '${loc?.trackBatchesQuantitiesPurchases ?? "Track batches, quantities & purchases from"} $supplierName',
                     actions: _headerActions(context),
                   ),
                 Expanded(
@@ -334,6 +335,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
   }
 
   Widget _mobileHeader(String supplierName) {
+    final loc = AppLocalizations.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -349,8 +351,8 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                   color: Color(0xFF1E293B),
                 ),
               ),
-              const Text(
-                'Batch & Purchase Summary',
+              Text(
+                loc?.batchAndPurchaseSummary ?? 'Batch & Purchase Summary',
                 style: TextStyle(fontSize: 13, color: Colors.black54),
               ),
             ],
@@ -365,14 +367,15 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
   }
 
   List<Widget> _headerActions(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return [
       IconButton(
-        tooltip: 'Refresh',
+        tooltip: loc?.refresh ?? 'Refresh',
         icon: const Icon(Icons.refresh),
         onPressed: _loadReport,
       ),
       IconButton(
-        tooltip: 'Print PDF Report',
+        tooltip: loc?.printPdfReport ?? 'Print PDF Report',
         icon: const Icon(Icons.print, color: Color(0xFF1E293B)),
         onPressed: _rawReportData.isEmpty
             ? null
@@ -387,7 +390,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
               },
       ),
       IconButton(
-        tooltip: 'Share PDF Report',
+        tooltip: loc?.sharePdfReport ?? 'Share PDF Report',
         icon: const Icon(Icons.share, color: Color(0xFF1152D4)),
         onPressed: _rawReportData.isEmpty
             ? null
@@ -566,6 +569,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
   }
 
   Widget _buildSummaryKpiCards() {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 700;
@@ -580,29 +584,29 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
           childAspectRatio: isWide ? 2.2 : 1.7,
           children: [
             _kpiCard(
-              title: 'Total Batches / Containers',
-              value: '$_totalBatchesCount Batches',
+              title: loc?.totalBatchesContainers ?? 'Total Batches / Containers',
+              value: '$_totalBatchesCount ${loc?.batches ?? "Batches"}',
               icon: Icons.inventory_2_outlined,
               color: const Color(0xFF4F46E5),
               bgColor: const Color(0xFFEEF2FF),
             ),
             _kpiCard(
-              title: 'Total Quantity Bought',
+              title: loc?.totalQuantityBought ?? 'Total Quantity Bought',
               value: _totalQuantity.toStringAsFixed(2),
               icon: Icons.scale_outlined,
               color: const Color(0xFF0284C7),
               bgColor: const Color(0xFFE0F2FE),
             ),
             _kpiCard(
-              title: 'Total Purchase Amount',
+              title: loc?.totalPurchaseAmount ?? 'Total Purchase Amount',
               value: 'Rs ${CurrencyFormatter.format(_totalAmount)}',
               icon: Icons.payments_outlined,
               color: const Color(0xFF059669),
               bgColor: const Color(0xFFECFDF5),
             ),
             _kpiCard(
-              title: 'Unique Products',
-              value: '$_uniqueProductsCount Items',
+              title: loc?.uniqueProducts ?? 'Unique Products',
+              value: '$_uniqueProductsCount ${loc?.items ?? "Items"}',
               icon: Icons.category_outlined,
               color: const Color(0xFFD97706),
               bgColor: const Color(0xFFFFFBEB),
@@ -668,6 +672,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
   }
 
   Widget _buildSearchAndTableCard() {
+    final loc = AppLocalizations.of(context);
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -679,7 +684,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
                 child: TextField(
                   controller: _searchCtrl,
                   decoration: InputDecoration(
-                    hintText: 'Search by product name or batch/container...',
+                    hintText: loc?.searchByProductNameOrBatchContainer ?? 'Search by product name or batch/container...',
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
@@ -746,6 +751,7 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
   }
 
   Widget _buildDataTable() {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
@@ -758,15 +764,15 @@ class _SupplierBatchReportScreenState extends State<SupplierBatchReportScreen> {
               dataRowMaxHeight: 52,
               horizontalMargin: 12,
               columnSpacing: 20,
-              columns: const [
-                DataColumn(label: Text('S.#', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('DATE', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('SUPPLIER', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('CONTAINER / BATCH', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('PRODUCT NAME', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(numeric: true, label: Text('QTY', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(numeric: true, label: Text('UNIT PRICE', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(numeric: true, label: Text('TOTAL PRICE', style: TextStyle(fontWeight: FontWeight.bold))),
+              columns: [
+                const DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(loc?.dateCaps ?? 'DATE', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(loc?.supplierCaps ?? 'SUPPLIER', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(loc?.containerBatchCaps ?? 'CONTAINER / BATCH', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(loc?.productNameCaps ?? 'PRODUCT NAME', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(numeric: true, label: Text(loc?.qtyCaps ?? 'QTY', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(numeric: true, label: Text(loc?.unitPriceCaps ?? 'UNIT PRICE', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(numeric: true, label: Text(loc?.totalPriceCaps ?? 'TOTAL PRICE', style: const TextStyle(fontWeight: FontWeight.bold))),
               ],
               rows: [
                 ...List<DataRow>.generate(_filteredReportData.length, (index) {

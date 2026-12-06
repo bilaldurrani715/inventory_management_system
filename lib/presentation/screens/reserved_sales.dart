@@ -13,6 +13,7 @@ import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* =========================
  * BREAKPOINT
@@ -52,9 +53,10 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
 
   Future<void> _deleteSale(int txId) async {
+    final loc = AppLocalizations.of(context);
     final ok = await AppConfirmDialog.show(
       context: context,
-      title: 'Delete Reserved Sale',
+      title: loc?.deleteReservedSale ?? 'Delete Reserved Sale',
       message:
           'Are you sure you want to delete this reserved sale?\n\n'
           'This will restore reserved stock.',
@@ -73,7 +75,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reserved sale deleted successfully')),
+        SnackBar(content: Text(loc?.reservedSaleDeletedSuccessfully ?? 'Reserved sale deleted successfully')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -125,6 +127,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
    * ========================= */
 
   Future<void> _handleReleaseFlow(int txId) async {
+    final loc = AppLocalizations.of(context);
     AppLogger.i('📦 _handleReleaseFlow started for TX: $txId');
     final data = await TransactionDao.getTransactionWithItems(txId);
 
@@ -144,13 +147,13 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Release Reserved Items'),
+        title: Text(loc?.releaseReservedItems ?? 'Release Reserved Items'),
         content: SizedBox(
           width: 500,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Select a product to release from stock:'),
+              Text(loc?.selectProductToReleaseFromStock ?? 'Select a product to release from stock:'),
               const SizedBox(height: 16),
               Expanded(
                 child: ListView.builder(
@@ -183,7 +186,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(loc?.close ?? 'Close'),
           ),
         ],
       ),
@@ -196,6 +199,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
     int txId,
     Map<String, dynamic> item,
   ) async {
+    final loc = AppLocalizations.of(context);
     final isAlreadyBatched = item['batch_id'] != null;
     int? selectedSupplierId;
     int? selectedBatchId = item['batch_id'];
@@ -250,8 +254,8 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                   // Supplier Dropdown
                   DropdownButtonFormField<int>(
                     initialValue: selectedSupplierId,
-                    decoration: const InputDecoration(
-                      labelText: 'Source Supplier',
+                    decoration: InputDecoration(
+                      labelText: loc?.sourceSupplier ?? 'Source Supplier',
                     ),
                     items: suppliers
                         .map(
@@ -277,8 +281,8 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                   if (selectedSupplierId != null)
                     DropdownButtonFormField<int>(
                       initialValue: selectedBatchId,
-                      decoration: const InputDecoration(
-                        labelText: 'Batch / Container',
+                      decoration: InputDecoration(
+                        labelText: loc?.batchContainer ?? 'Batch / Container',
                       ),
                       items: batches
                           .map(
@@ -305,7 +309,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                 // Quantity Field
                 AppTextField(
                   controller: qtyCtrl,
-                  label: 'Release Quantity',
+                  label: loc?.releaseQuantity ?? 'Release Quantity',
                   keyboardType: TextInputType.number,
                   helperText:
                       'Max Reserved: ${item['quantity']} ${item['sale_unit']}',
@@ -316,7 +320,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: (selectedBatchId == null)
@@ -326,7 +330,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                       final maxReserved = (item['quantity'] as num).toDouble();
 
                       if (qty <= 0 || qty > maxReserved) {
-                        _msg('Invalid quantity');
+                        _msg(loc?.invalidQuantity ?? 'Invalid quantity');
                         return;
                       }
 
@@ -365,13 +369,13 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                           batchId: selectedBatchId!,
                         );
                         if (context.mounted) Navigator.pop(context);
-                        _msg('Stock released successfully');
+                        _msg(loc?.itemReleasedSuccessfully ?? 'Stock released successfully');
                       } catch (e, stack) {
                         AppLogger.e('❌ Release ERROR: $e', e, stack);
                         _msg(e.toString().replaceFirst('Exception: ', ''));
                       }
                     },
-              child: const Text('Confirm Release'),
+              child: Text(loc?.confirmRelease ?? 'Confirm Release'),
             ),
           ],
         ),
@@ -381,6 +385,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
   }
 
   Future<void> _showSaleDetails(int txId) async {
+    final loc = AppLocalizations.of(context);
     final data = await TransactionDao.getTransactionWithItems(txId);
 
     final items = List<Map<String, dynamic>>.from(data['items']);
@@ -439,7 +444,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: AppButton(
-                    text: 'Close',
+                    text: loc?.close ?? 'Close',
                     variant: AppButtonVariant.text,
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -458,6 +463,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= kTabletWidth;
@@ -512,7 +518,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                 );
                               },
                               icon: const Icon(Icons.check_circle_outline),
-                              label: const Text('Completed'),
+                              label: Text(loc?.completed ?? 'Completed'),
                             ),
                           ],
                         ),
@@ -532,7 +538,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                               );
                             },
                             icon: const Icon(Icons.check_circle_outline),
-                            label: const Text('View Completed'),
+                            label: Text(loc?.viewCompleted ?? 'View Completed'),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -605,7 +611,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                                                   .bodyMedium,
                                                         ),
                                                         Text(
-                                                          'Date: ${sale['created_at'].toString().split('T').first}',
+                                                          '${loc?.date ?? "Date"}: ${sale['created_at'].toString().split('T').first}',
                                                           style: Theme.of(
                                                             context,
                                                           ).textTheme.bodySmall,
@@ -621,7 +627,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
                                                 Column(
                                                   children: [
                                                     AppButton(
-                                                      text: 'Release',
+                                                      text: loc?.release ?? 'Release',
                                                       isLoading: releasing,
                                                       onPressed: releasing
                                                           ? null
@@ -635,7 +641,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
                                                     if (_userRole != 'SALESMAN') ...[
                                                       AppButton(
-                                                        text: 'Edit',
+                                                        text: loc?.edit ?? 'Edit',
                                                         variant: AppButtonVariant.outline,
                                                         onPressed: () async {
                                                           await Navigator.pushNamed(
@@ -651,7 +657,7 @@ class _ReservedSalesScreenState extends State<ReservedSalesScreen> {
 
                                                     if (_userRole != 'SALESMAN')
                                                       AppButton(
-                                                        text: 'Delete',
+                                                        text: loc?.delete ?? 'Delete',
                                                         variant:
                                                             AppButtonVariant.text,
                                                         onPressed: () =>

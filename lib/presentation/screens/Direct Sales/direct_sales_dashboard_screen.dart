@@ -12,6 +12,7 @@ import 'package:inventory_management_system/data/daos/direct_sales_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_paginated_table.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 /* ========================= CONSTANTS ========================= */
 
@@ -83,22 +84,23 @@ class _DirectSalesDashboardScreenState
   /* ========================= PIN CONFIRM ========================= */
 
   Future<bool> _confirmActionWithPin({required String actionLabel}) async {
+    final loc = AppLocalizations.of(context);
     final pinCtrl = TextEditingController();
 
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        title: Text('Confirm $actionLabel'),
+        title: Text('${loc?.confirm ?? "Confirm"} $actionLabel'),
         content: AppTextField(
           controller: pinCtrl,
-          label: 'Enter PIN',
+          label: loc?.enterPin ?? 'Enter PIN',
           obscureText: true,
           keyboardType: TextInputType.number,
         ),
         actions: [
           AppButton(
-            text: 'Cancel',
+            text: loc?.cancel ?? 'Cancel',
             variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(context, false),
           ),
@@ -125,6 +127,7 @@ class _DirectSalesDashboardScreenState
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final loc = AppLocalizations.of(context);
         final width = constraints.maxWidth;
         final showSidebar = width >= kTabletWidth;
 
@@ -132,9 +135,9 @@ class _DirectSalesDashboardScreenState
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text(
-                    'Direct Sales',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  title: Text(
+                    loc?.directSales ?? 'Direct Sales',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   centerTitle: true,
                   elevation: 0,
@@ -178,35 +181,39 @@ class _DirectSalesDashboardScreenState
     );
   }
 
-  Widget _header() => Align(
+  Widget _header() {
+    final loc = AppLocalizations.of(context);
+    return Align(
     alignment: Alignment.centerLeft,
     child: Text(
-      'Direct Sales',
+      loc?.directSales ?? 'Direct Sales',
       style: Theme.of(
         context,
       ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
+  }
 
   /* ========================= SUMMARY ========================= */
 
   Widget _summaryCards({required bool isMobile}) {
+    final loc = AppLocalizations.of(context);
     if (isMobile) {
       return Column(
         children: [
           Row(
             children: [
-              _card('Total Buy', summary['totalBuy']),
+              _card(loc?.totalBuy ?? 'Total Buy', summary['totalBuy']),
               const SizedBox(width: 8),
-              _card('Total Sale', summary['totalSale']),
+              _card(loc?.totalSale ?? 'Total Sale', summary['totalSale']),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              _card('Net Profit', summary['profit'], isProfit: true),
+              _card(loc?.netProfit ?? 'Net Profit', summary['profit'], isProfit: true),
               const SizedBox(width: 8),
-              _card('Count', summary['count'], isMoney: false),
+              _card(loc?.count ?? 'Count', summary['count'], isMoney: false),
             ],
           ),
         ],
@@ -214,13 +221,13 @@ class _DirectSalesDashboardScreenState
     }
     return Row(
       children: [
-        _card('Total Buy', summary['totalBuy']),
+        _card(loc?.totalBuy ?? 'Total Buy', summary['totalBuy']),
         const SizedBox(width: 8),
-        _card('Total Sale', summary['totalSale']),
+        _card(loc?.totalSale ?? 'Total Sale', summary['totalSale']),
         const SizedBox(width: 8),
-        _card('Net Profit', summary['profit'], isProfit: true),
+        _card(loc?.netProfit ?? 'Net Profit', summary['profit'], isProfit: true),
         const SizedBox(width: 8),
-        _card('Sales Count', summary['count'], isMoney: false),
+        _card(loc?.salesCount ?? 'Sales Count', summary['count'], isMoney: false),
       ],
     );
   }
@@ -269,12 +276,13 @@ class _DirectSalesDashboardScreenState
   /* ========================= FILTERS ========================= */
 
   Widget _filters({required bool isMobile}) {
+    final loc = AppLocalizations.of(context);
     if (isMobile) {
       return Column(
         children: [
           AppTextField(
             controller: _customerSearchCtrl,
-            label: 'Search Customer',
+            label: loc?.searchCustomer ?? 'Search Customer',
             prefixIcon: const Icon(Icons.search),
             onChanged: (v) async {
               customerSearch = v.trim().isEmpty ? null : v.trim();
@@ -287,7 +295,7 @@ class _DirectSalesDashboardScreenState
               Expanded(
                 child: AppButton(
                   text: from == null
-                      ? 'From'
+                      ? (loc?.from ?? 'From')
                       : from!.toIso8601String().split('T').first,
                   variant: AppButtonVariant.outline,
                   onPressed: () async {
@@ -305,7 +313,7 @@ class _DirectSalesDashboardScreenState
               Expanded(
                 child: AppButton(
                   text: to == null
-                      ? 'To'
+                      ? (loc?.to ?? 'To')
                       : to!.toIso8601String().split('T').first,
                   variant: AppButtonVariant.outline,
                   onPressed: () async {
@@ -342,7 +350,7 @@ class _DirectSalesDashboardScreenState
           width: 250,
           child: AppTextField(
             controller: _customerSearchCtrl,
-            label: 'Search Customer',
+            label: loc?.searchCustomer ?? 'Search Customer',
             prefixIcon: const Icon(Icons.search),
             onChanged: (v) async {
               customerSearch = v.trim().isEmpty ? null : v.trim();
@@ -352,7 +360,7 @@ class _DirectSalesDashboardScreenState
         ),
         AppButton(
           text: from == null
-              ? 'From Date'
+              ? (loc?.fromDate ?? 'From Date')
               : from!.toIso8601String().split('T').first,
           variant: AppButtonVariant.outline,
           onPressed: () async {
@@ -366,7 +374,7 @@ class _DirectSalesDashboardScreenState
           },
         ),
         AppButton(
-          text: to == null ? 'To Date' : to!.toIso8601String().split('T').first,
+          text: to == null ? (loc?.toDate ?? 'To Date') : to!.toIso8601String().split('T').first,
           variant: AppButtonVariant.outline,
           onPressed: () async {
             to = await showDatePicker(
@@ -379,7 +387,7 @@ class _DirectSalesDashboardScreenState
           },
         ),
         AppButton(
-          text: 'Clear',
+          text: loc?.clear ?? 'Clear',
           icon: Icons.clear,
           variant: AppButtonVariant.text,
           onPressed: () {
@@ -397,8 +405,9 @@ class _DirectSalesDashboardScreenState
   /* ========================= LIST OR TABLE ========================= */
 
   Widget _listOrTable({required bool isMobile}) {
+    final loc = AppLocalizations.of(context);
     if (rows.isEmpty) {
-      return const Center(child: Text('No direct sales found'));
+      return Center(child: Text(loc?.noDirectSalesFound ?? 'No direct sales found'));
     }
 
     if (isMobile) {
@@ -417,7 +426,7 @@ class _DirectSalesDashboardScreenState
                   children: [
                     Expanded(
                       child: Text(
-                        r['customer'] ?? 'Direct Customer',
+                        r['customer'] ?? (loc?.directCustomer ?? 'Direct Customer'),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -432,7 +441,7 @@ class _DirectSalesDashboardScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Product: ${r['product'] ?? '-'}',
+                  '${loc?.product ?? "Product"}: ${r['product'] ?? '-'}',
                   style: const TextStyle(fontSize: 14),
                 ),
                 const SizedBox(height: 4),
@@ -446,8 +455,8 @@ class _DirectSalesDashboardScreenState
                       ),
                       child: Text(
                         (r['payment_type']?.toString().toLowerCase() == 'bank')
-                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? 'Bank: ${r['bank_name']}' : 'BANK')
-                            : 'CASH',
+                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? '${loc?.bank ?? "Bank"}: ${r['bank_name']}' : (loc?.bank ?? 'BANK'))
+                            : (loc?.cash ?? 'CASH'),
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -476,14 +485,14 @@ class _DirectSalesDashboardScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Qty: ${r['quantity']}',
+                          '${loc?.qty ?? "Qty"}: ${r['quantity']}',
                           style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 12,
                           ),
                         ),
                         Text(
-                          'Profit: Rs ${r['profit']}',
+                          '${loc?.profit ?? "Profit"}: Rs ${r['profit']}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: (r['profit'] as num) >= 0
@@ -527,23 +536,23 @@ class _DirectSalesDashboardScreenState
       child: AppPaginatedTable<Map<String, dynamic>>(
         columnSpacing: 32,
         items: rows,
-        columns: const [
+        columns: [
           DataColumn(
             label: Text(
               '#',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
             ),
           ),
-          DataColumn(label: Text('Supplier')),
-          DataColumn(label: Text('Customer')),
-          DataColumn(label: Text('Product')),
-          DataColumn(label: Text('Qty')),
-          DataColumn(label: Text('Buy Price')),
-          DataColumn(label: Text('Sale Price')),
-          DataColumn(label: Text('Profit')),
-          DataColumn(label: Text('Mode')),
-          DataColumn(label: Text('Date')),
-          DataColumn(label: Text('Actions')),
+          DataColumn(label: Text(loc?.supplier ?? 'Supplier')),
+          DataColumn(label: Text(loc?.customer ?? 'Customer')),
+          DataColumn(label: Text(loc?.product ?? 'Product')),
+          DataColumn(label: Text(loc?.qty ?? 'Qty')),
+          DataColumn(label: Text(loc?.buyPrice ?? 'Buy Price')),
+          DataColumn(label: Text(loc?.salePrice ?? 'Sale Price')),
+          DataColumn(label: Text(loc?.profit ?? 'Profit')),
+          DataColumn(label: Text(loc?.mode ?? 'Mode')),
+          DataColumn(label: Text(loc?.date ?? 'Date')),
+          DataColumn(label: Text(loc?.actions ?? 'Actions')),
         ],
         buildIndexedRow: (index, r) {
           return DataRow(
@@ -595,8 +604,8 @@ class _DirectSalesDashboardScreenState
                       ),
                       child: Text(
                         (r['payment_type']?.toString().toLowerCase() == 'bank')
-                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? 'Bank: ${r['bank_name']}' : 'BANK')
-                            : 'CASH',
+                            ? (r['bank_name'] != null && r['bank_name'].toString().isNotEmpty ? '${loc?.bank ?? "Bank"}: ${r['bank_name']}' : (loc?.bank ?? 'BANK'))
+                            : (loc?.cash ?? 'CASH'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -637,7 +646,8 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _handleEdit(Map<String, dynamic> r) async {
-    final allowed = await _confirmActionWithPin(actionLabel: 'Update');
+    final loc = AppLocalizations.of(context);
+    final allowed = await _confirmActionWithPin(actionLabel: loc?.update ?? 'Update');
     if (!allowed) return;
 
     if (!mounted) return;
@@ -654,23 +664,24 @@ class _DirectSalesDashboardScreenState
   }
 
   Future<void> _handleDelete(Map<String, dynamic> r) async {
-    final allowed = await _confirmActionWithPin(actionLabel: 'Delete');
+    final loc = AppLocalizations.of(context);
+    final allowed = await _confirmActionWithPin(actionLabel: loc?.delete ?? 'Delete');
     if (!allowed) return;
 
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete Direct Sale'),
-        content: const Text('Are you sure you want to delete this record?'),
+        title: Text(loc?.deleteDirectSale ?? 'Delete Direct Sale'),
+        content: Text(loc?.deleteDirectSaleConfirm ?? 'Are you sure you want to delete this record?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(loc?.delete ?? 'Delete'),
           ),
         ],
       ),

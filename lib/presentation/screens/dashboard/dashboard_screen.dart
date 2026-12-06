@@ -22,6 +22,8 @@ import 'package:inventory_management_system/core/config/invoice_template_config.
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
+import '../../../data/daos/party_dao.dart';
+
 /* ========================= BREAKPOINTS ========================= */
 
 const double kTabletWidth = 900;
@@ -150,6 +152,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final businessId = await UserDao.getActiveBusinessId();
     await InvoiceTemplateConfig.initialize(businessId);
     _userRole = await UserDao.getUserRole();
+    await PartyDao.reconcileAllBalances(businessId);
 
     final b = await BusinessDao.getById(businessId);
     if (b != null && b['name'] != null) {
@@ -250,8 +253,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final shouldExit = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Exit Application'),
-            content: const Text('Are you sure you want to close the app?'),
+            title: Text(loc?.exitApp ?? 'Exit Application'),
+            content: Text(loc?.exitAppConfirm ?? 'Are you sure you want to close the app?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -259,7 +262,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Exit'),
+                child: Text(loc?.exit ?? 'Exit'),
               ),
             ],
           ),
@@ -366,7 +369,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           periodLabel: _selectedFilter == 'This Month' ? (loc?.thisMonth ?? 'This Month') :
                                        _selectedFilter == 'Today' ? (loc?.today ?? 'Today') :
                                        _selectedFilter == 'This Week' ? (loc?.thisWeek ?? 'This Week') :
-                                       _selectedFilter == 'This Year' ? 'This Year' :
+                                       _selectedFilter == 'This Year' ? (loc?.thisYear ?? 'This Year') :
                                        _selectedFilter == 'All Time' ? (loc?.allTime ?? 'All Time') :
                                        (loc?.custom ?? 'Custom'),
                           sales: periodSales,
@@ -532,7 +535,7 @@ class _Header extends StatelessWidget {
                     } else if (value == 'This Week') {
                       label = loc?.thisWeek ?? 'This Week';
                     } else if (value == 'This Year') {
-                      label = 'This Year';
+                      label = loc?.thisYear ?? 'This Year';
                     } else if (value == 'All Time') {
                       label = loc?.allTime ?? 'All Time';
                     } else {
@@ -767,6 +770,7 @@ class _StatsGridState extends State<_StatsGrid> {
     double value,
     Color accentColor,
   ) {
+    final loc = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final formattedAmount = _currency.format(value.abs());
     final displayValue = _showProfit
@@ -806,10 +810,11 @@ class _StatsGridState extends State<_StatsGrid> {
                   constraints: const BoxConstraints(),
                   onPressed: _toggleProfitVisibility,
                   tooltip: _showProfit
-                      ? 'Hide Profit'
+                      ? (loc?.hideProfit ?? 'Hide Profit')
                       : (InvoiceTemplateConfig.requirePasswordForProfit
-                          ? 'Show Profit (Secret Password required)'
-                          : 'Show Profit'),
+                          ? (loc?.showProfitSecretRequired ??
+                              'Show Profit (Secret Password required)')
+                          : (loc?.showProfit ?? 'Show Profit')),
                 ),
               ],
             ),
@@ -1160,9 +1165,9 @@ class _ExpandableTxList extends StatelessWidget {
                         color: Colors.deepOrange.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
-                        'RETURN',
-                        style: TextStyle(
+                      child: Text(
+                        loc?.returnText ?? 'RETURN',
+                        style: const TextStyle(
                           color: Colors.deepOrange,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -1170,11 +1175,11 @@ class _ExpandableTxList extends StatelessWidget {
                       ),
                     )
                   else if (head['sale_mode'] == 'RESERVED')
-                    _statusBadge(head['sale_mode'] as String?),
+                    _statusBadge(context, head['sale_mode'] as String?),
                 ],
               ),
               subtitle: Text(
-                '${isReturn ? 'Return Voucher' : (isSale ? 'Bill No' : 'Batch No')}: ${_s(head['bill_no'])}  •  Total: Rs ${_currency.format((head['total'] as num?) ?? 0)}\nDate: ${_fdt(head['display_date'] ?? head['created_at'])}',
+                '${isReturn ? (loc?.returnVoucher ?? 'Return Voucher') : (isSale ? (loc?.billNo ?? 'Bill No') : (loc?.batchNo ?? 'Batch No'))}: ${_s(head['bill_no'])}  •  ${loc?.total ?? 'Total'}: Rs ${_currency.format((head['total'] as num?) ?? 0)}\n${loc?.date ?? 'Date'}: ${_fdt(head['display_date'] ?? head['created_at'])}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.textLight,
                   fontWeight: FontWeight.w500,
@@ -1279,8 +1284,8 @@ class _ExpandableTxList extends StatelessWidget {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text(
-                            'Transaction deleted successfully',
+                          content: Text(
+                            loc?.transactionDeleted ?? 'Transaction deleted successfully',
                           ),
                           backgroundColor: AppColors.success,
                         ),
@@ -1305,21 +1310,21 @@ class _ExpandableTxList extends StatelessWidget {
 
                   return [
                     if (userRole != 'SALESMAN')
-                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'edit', child: Text(loc?.edit ?? 'Edit')),
                     if (isSale)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'share_pdf',
-                        child: Text('Share PDF'),
+                        child: Text(loc?.sharePdf ?? 'Share PDF'),
                       ),
                     if (isSale)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'share_wa',
-                        child: Text('WhatsApp Text'),
+                        child: Text(loc?.whatsAppText ?? 'WhatsApp Text'),
                       ),
                     if (userRole != 'SALESMAN')
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
-                        child: Text('Delete'),
+                        child: Text(loc?.delete ?? 'Delete'),
                       ),
                   ];
                 },
@@ -1365,9 +1370,9 @@ class _ExpandableTxList extends StatelessWidget {
                                         color: Colors.blue.shade200,
                                       ),
                                     ),
-                                    child: const Text(
-                                      'Converted',
-                                      style: TextStyle(
+                                    child: Text(
+                                      loc?.converted ?? 'Converted',
+                                      style: const TextStyle(
                                         fontSize: 9,
                                         color: Colors.blue,
                                         fontWeight: FontWeight.bold,
@@ -1386,9 +1391,11 @@ class _ExpandableTxList extends StatelessWidget {
                                   : (i['base_unit']?.toString().trim() ?? '');
                               final bUnit = i['base_unit']?.toString().trim() ?? '';
                               final hasConv = (sQty != null && bQty != null && sQty != bQty && sUnit != bUnit && sUnit.isNotEmpty && bUnit.isNotEmpty);
+                              final qtyLabel = loc?.qty ?? 'Qty';
+                              final rateLabel = loc?.rate ?? 'Rate';
                               final qtyText = hasConv
-                                  ? 'Qty: ${_s(sQty)} $sUnit (${_s(bQty)} $bUnit)  •  Rate: Rs ${_s(i['price'])}/$sUnit'
-                                  : 'Qty: ${_s(sQty ?? bQty)} ${sUnit.isNotEmpty ? sUnit : bUnit}  •  Rate: Rs ${_s(i['price'])}';
+                                  ? '$qtyLabel: ${_s(sQty)} $sUnit (${_s(bQty)} $bUnit)  •  $rateLabel: Rs ${_s(i['price'])}/$sUnit'
+                                  : '$qtyLabel: ${_s(sQty ?? bQty)} ${sUnit.isNotEmpty ? sUnit : bUnit}  •  $rateLabel: Rs ${_s(i['price'])}';
 
                               return Text(
                                 qtyText,
@@ -1400,7 +1407,7 @@ class _ExpandableTxList extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
-                                  'Container: ${_s(i['container_no'])}',
+                                  '${loc?.containerNo ?? "Container"}: ${_s(i['container_no'])}',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
                                         color: Colors.blueGrey,
@@ -1439,7 +1446,8 @@ String _s(dynamic v, [String fallback = '-']) {
   return v.toString();
 }
 
-Widget _statusBadge(String? status) {
+Widget _statusBadge(BuildContext context, String? status) {
+  final loc = AppLocalizations.of(context);
   final s = (status ?? '').toUpperCase();
 
   late Color bg;
@@ -1450,12 +1458,12 @@ Widget _statusBadge(String? status) {
     case 'RESERVED':
       bg = Colors.orange.shade100;
       fg = Colors.orange.shade800;
-      label = 'RESERVED';
+      label = loc?.reserved ?? 'RESERVED';
       break;
     case 'COMPLETED':
       bg = Colors.green.shade100;
       fg = Colors.green.shade800;
-      label = 'COMPLETED';
+      label = loc?.completed ?? 'COMPLETED';
       break;
     default:
       bg = Colors.grey.shade200;

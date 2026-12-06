@@ -18,6 +18,7 @@ class SalesmanListScreen extends StatefulWidget {
 }
 
 class _SalesmanListScreenState extends State<SalesmanListScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   bool loading = true;
   List<Map<String, dynamic>> salesmen = [];
 
@@ -36,7 +37,7 @@ class _SalesmanListScreenState extends State<SalesmanListScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    final title = loc?.salesman ?? 'Salesman Tracking';
+    final title = loc?.salesmanTracking ?? loc?.salesman ?? 'Salesman Tracking';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -91,19 +92,19 @@ class _SalesmanListScreenState extends State<SalesmanListScreen> {
           child: AppCard(
             padding: EdgeInsets.zero,
             child: AppPaginatedTable(
-              columns: const [
-                DataColumn(
+              columns: [
+                const DataColumn(
                   label: Text(
                     '#',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                   ),
                 ),
-                DataColumn(label: Text('Salesman Name')),
-                DataColumn(label: Text('Total Customers')),
-                DataColumn(label: Text('Total Sale')),
-                DataColumn(label: Text('Received')),
-                DataColumn(label: Text('Balance')),
-                DataColumn(label: Text('Action')),
+                DataColumn(label: Text(loc?.salesmanName ?? 'Salesman Name')),
+                DataColumn(label: Text(loc?.totalCustomers ?? 'Total Customers')),
+                DataColumn(label: Text(loc?.totalSale ?? 'Total Sale')),
+                DataColumn(label: Text(loc?.received ?? 'Received')),
+                DataColumn(label: Text(loc?.balance ?? 'Balance')),
+                DataColumn(label: Text(loc?.action ?? 'Action')),
               ],
               items: salesmen,
               buildIndexedRow: (index, item) {

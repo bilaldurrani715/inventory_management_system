@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -22,6 +23,7 @@ class QarzaDetailScreen extends StatefulWidget {
 }
 
 class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   bool _isLoading = true;
   int? _businessId;
   Map<String, dynamic>? _person;
@@ -114,7 +116,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     autofocus: true,
                     decoration: InputDecoration(
-                      labelText: 'Amount (Rs.) *',
+                      labelText: loc?.amountRsRequired ?? 'Amount (Rs.) *',
                       prefixIcon: const Icon(Icons.attach_money),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -142,7 +144,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text('Payment Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(loc?.paymentModeColon ?? 'Payment Mode:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -215,7 +217,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                       DropdownButtonFormField<int>(
                         value: selectedBankAccountId,
                         decoration: InputDecoration(
-                          labelText: 'Select Bank Account',
+                          labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                           prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -252,7 +254,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                           child: TextField(
                             controller: bankNameCtrl,
                             decoration: InputDecoration(
-                              labelText: 'Bank Name',
+                              labelText: loc?.bankName ?? 'Bank Name',
                               prefixIcon: const Icon(Icons.account_balance),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -263,7 +265,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                           child: TextField(
                             controller: accNoCtrl,
                             decoration: InputDecoration(
-                              labelText: 'Account No',
+                              labelText: loc?.accountNo ?? 'Account No',
                               prefixIcon: const Icon(Icons.tag),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -275,7 +277,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                     TextField(
                       controller: refCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Transaction Ref # / Cheque #',
+                        labelText: loc?.refChequeHash ?? 'Transaction Ref # / Cheque #',
                         prefixIcon: const Icon(Icons.receipt_outlined),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
@@ -285,7 +287,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                   TextField(
                     controller: noteCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Note / Remarks (Optional)',
+                      labelText: loc?.notesRemarksOptional ?? 'Note / Remarks (Optional)',
                       prefixIcon: const Icon(Icons.notes),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -297,7 +299,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -308,7 +310,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                 final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
                 if (amt <= 0) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter a valid amount')),
+                    SnackBar(content: Text(loc?.enterValidAmount ?? 'Please enter a valid amount')),
                   );
                   return;
                 }
@@ -331,7 +333,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               },
-              child: const Text('Save Entry'),
+              child: Text(loc?.saveEntry ?? 'Save Entry'),
             ),
           ],
         ),
@@ -353,7 +355,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Edit Person Details', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: Text(loc?.editPersonDetails ?? 'Edit Person Details', style: const TextStyle(fontWeight: FontWeight.bold)),
           content: SizedBox(
             width: 440,
             child: Column(
@@ -361,26 +363,26 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
               children: [
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Name *', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: loc?.personNameRequired ?? 'Person Name *', border: const OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: phoneCtrl,
-                  decoration: const InputDecoration(labelText: 'Phone', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: loc?.phone ?? 'Phone', border: const OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: addressCtrl,
-                  decoration: const InputDecoration(labelText: 'Address / CNIC', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: loc?.addressCnicOptional ?? 'Address / CNIC', border: const OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: selectedType,
-                  decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
-                  items: const [
-                    DropdownMenuItem(value: 'BOTH', child: Text('Both (دونوں)')),
-                    DropdownMenuItem(value: 'GIVEN', child: Text('Given (قرضہ دیا)')),
-                    DropdownMenuItem(value: 'TAKEN', child: Text('Taken (قرضہ لیا)')),
+                  decoration: InputDecoration(labelText: loc?.category ?? 'Category', border: const OutlineInputBorder()),
+                  items: [
+                    DropdownMenuItem(value: 'BOTH', child: Text(loc?.both ?? 'Both')),
+                    DropdownMenuItem(value: 'GIVEN', child: Text(loc?.given ?? 'Given')),
+                    DropdownMenuItem(value: 'TAKEN', child: Text(loc?.taken ?? 'Taken')),
                   ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => selectedType = v);
@@ -389,7 +391,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: noteCtrl,
-                  decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: loc?.noteOptional ?? 'Notes', border: const OutlineInputBorder()),
                 ),
               ],
             ),
@@ -397,7 +399,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -413,7 +415,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               },
-              child: const Text('Update'),
+              child: Text(loc?.update ?? 'Update'),
             ),
           ],
         ),
@@ -425,14 +427,14 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Person?'),
-        content: Text('Are you sure you want to delete "${widget.personName}" and all associated transaction records?'),
+        title: Text(loc?.deletePersonQuestion ?? 'Delete Person?'),
+        content: Text(loc?.deletePersonConfirmMsg ?? 'Are you sure you want to delete this person and all associated transaction records?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc?.cancel ?? 'Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(loc?.delete ?? 'Delete'),
           ),
         ],
       ),
@@ -448,14 +450,14 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Entry?'),
-        content: const Text('Are you sure you want to delete this transaction entry?'),
+        title: Text(loc?.deleteEntryQuestion ?? 'Delete Entry?'),
+        content: Text(loc?.deleteEntryConfirmMsg ?? 'Are you sure you want to delete this transaction entry?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc?.cancel ?? 'Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(loc?.delete ?? 'Delete'),
           ),
         ],
       ),
@@ -479,7 +481,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.picture_as_pdf, color: AppColors.primary),
-            tooltip: 'PDF Statement',
+            tooltip: loc?.pdfStatement ?? 'PDF Statement',
             onPressed: () {
               if (_person != null) {
                 QarzaPdfService.generateStatementPdf(
@@ -495,12 +497,12 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Edit Person',
+            tooltip: loc?.editPerson ?? 'Edit Person',
             onPressed: _showEditPersonDialog,
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.red),
-            tooltip: 'Delete Person',
+            tooltip: loc?.deletePersonTitle ?? 'Delete Person',
             onPressed: _confirmDeletePerson,
           ),
         ],
@@ -526,6 +528,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   }
 
   Widget _buildProfileCard() {
+    final loc = AppLocalizations.of(context);
     final phone = _person?['phone']?.toString() ?? '';
     final address = _person?['address']?.toString() ?? '';
     final notes = _person?['notes']?.toString() ?? '';
@@ -582,7 +585,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('RECEIVABLE (قرضہ دیا)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
+                          Text(loc?.receivableGivenUpper ?? 'RECEIVABLE (Given)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
                           const SizedBox(height: 4),
                           Text('PKR ${_currencyFmt.format(netGiven)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.green.shade800)),
                           const SizedBox(height: 4),
@@ -604,7 +607,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('PAYABLE (قرضہ لیا)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.red)),
+                          Text(loc?.payableTakenUpper ?? 'PAYABLE (Taken)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.red)),
                           const SizedBox(height: 4),
                           Text('PKR ${_currencyFmt.format(netTaken)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.red.shade800)),
                           const SizedBox(height: 4),
@@ -622,6 +625,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   }
 
   Widget _buildActionButtons() {
+    final loc = AppLocalizations.of(context);
     final type = _person?['type']?.toString().toUpperCase() ?? 'BOTH';
 
     return Wrap(
@@ -636,7 +640,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             icon: const Icon(Icons.arrow_upward, size: 16),
-            label: const Text('+ Give Loan (قرضہ دیا)'),
+            label: Text(loc?.giveLoanBtn ?? '+ Give Loan'),
             onPressed: () => _showAddTransactionDialog('GIVEN'),
           ),
           ElevatedButton.icon(
@@ -646,7 +650,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             icon: const Icon(Icons.input, size: 16),
-            label: const Text('📥 Return Received (واپسی وصول)'),
+            label: Text(loc?.returnReceivedBtn ?? '📥 Return Received'),
             onPressed: () => _showAddTransactionDialog('GIVEN_RETURN'),
           ),
         ],
@@ -658,7 +662,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             icon: const Icon(Icons.arrow_downward, size: 16),
-            label: const Text('+ Take Loan (قرضہ لیا)'),
+            label: Text(loc?.takeLoanBtn ?? '+ Take Loan'),
             onPressed: () => _showAddTransactionDialog('TAKEN'),
           ),
           ElevatedButton.icon(
@@ -668,7 +672,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             icon: const Icon(Icons.reply, size: 16),
-            label: const Text('↩ Repay / Return (واپسی دی)'),
+            label: Text(loc?.repayReturnBtn ?? '↩ Repay / Return'),
             onPressed: () => _showAddTransactionDialog('TAKEN_RETURN'),
           ),
         ],
@@ -677,6 +681,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   }
 
   Widget _buildDateFilter() {
+    final loc = AppLocalizations.of(context);
     return Card(
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -686,7 +691,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           children: [
             const Icon(Icons.filter_alt_outlined, size: 18, color: Colors.grey),
             const SizedBox(width: 8),
-            const Text('Date Filter:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            Text(loc?.dateFilterColon ?? 'Date Filter:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
             const Spacer(),
             if (_startDate != null || _endDate != null)
               TextButton(
@@ -697,7 +702,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                   });
                   _loadData();
                 },
-                child: const Text('Clear', style: TextStyle(fontSize: 12, color: Colors.red)),
+                child: Text(loc?.clear ?? 'Clear', style: const TextStyle(fontSize: 12, color: Colors.red)),
               ),
             OutlinedButton.icon(
               icon: const Icon(Icons.date_range, size: 14),
@@ -730,6 +735,7 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
   }
 
   Widget _buildLedgerSection() {
+    final loc = AppLocalizations.of(context);
     if (_transactions.isEmpty) {
       return Container(
         width: double.infinity,
@@ -739,13 +745,13 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.grey.shade200),
         ),
-        child: const Column(
+        child: Column(
           children: [
-            Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey),
-            SizedBox(height: 10),
-            Text('No Transactions Recorded', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            SizedBox(height: 4),
-            Text('Use the buttons above to record a loan or return entry.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey),
+            const SizedBox(height: 10),
+            Text(loc?.noTransactionsRecorded ?? 'No Transactions Recorded', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(loc?.useButtonsAboveToRecordEntry ?? 'Use the buttons above to record a loan or return entry.', style: const TextStyle(color: Colors.grey, fontSize: 12)),
           ],
         ),
       );
@@ -787,22 +793,22 @@ class _QarzaDetailScreenState extends State<QarzaDetailScreen> {
                 IconData badgeIcon = Icons.swap_horiz;
 
                 if (type == 'GIVEN') {
-                  label = 'Loan Given (قرضہ دیا)';
+                  label = loc?.loanGiven ?? 'Loan Given';
                   badgeColor = Colors.green;
                   badgeIcon = Icons.arrow_upward;
                   runningBalance += amount;
                 } else if (type == 'GIVEN_RETURN') {
-                  label = 'Return Received (واپسی آئی)';
+                  label = loc?.returnReceivedTag ?? 'Return Received';
                   badgeColor = Colors.teal;
                   badgeIcon = Icons.input;
                   runningBalance -= amount;
                 } else if (type == 'TAKEN') {
-                  label = 'Loan Taken (قرضہ لیا)';
+                  label = loc?.loanTaken ?? 'Loan Taken';
                   badgeColor = Colors.red;
                   badgeIcon = Icons.arrow_downward;
                   runningBalance += amount;
                 } else if (type == 'TAKEN_RETURN') {
-                  label = 'Return Paid (واپسی دی)';
+                  label = loc?.returnPaidTag ?? 'Return Paid';
                   badgeColor = Colors.orange;
                   badgeIcon = Icons.reply;
                   runningBalance -= amount;

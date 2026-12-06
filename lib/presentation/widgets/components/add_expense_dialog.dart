@@ -52,7 +52,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.expenseToEdit == null ? (AppLocalizations.of(context)?.addExpense ?? 'Add Expense') : 'Edit Expense'),
+      title: Text(widget.expenseToEdit == null ? (AppLocalizations.of(context)?.addExpense ?? 'Add Expense') : (AppLocalizations.of(context)?.editExpense ?? 'Edit Expense')),
       content: SizedBox(
         width: 420,
         child: Form(
@@ -121,9 +121,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                   }
                 },
                 child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Date',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.date ?? 'Date',
+                    border: const OutlineInputBorder(),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

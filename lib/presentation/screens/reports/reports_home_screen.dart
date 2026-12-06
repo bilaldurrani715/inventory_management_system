@@ -126,22 +126,22 @@ class ReportsHomeScreen extends StatelessWidget {
     _tile(
       context: context,
       icon: Icons.account_balance,
-      title: 'Bank Reports',
-      subtitle: 'Daily, Weekly, Monthly bank summaries',
+      title: AppLocalizations.of(context)?.bankReports ?? 'Bank Reports',
+      subtitle: AppLocalizations.of(context)?.bankReportsDesc ?? 'Daily, Weekly, Monthly bank summaries',
       route: AppRoutes.bankReports,
     ),
     _tile(
       context: context,
       icon: Icons.monetization_on_outlined,
-      title: 'Investor Reports',
-      subtitle: 'Investment, profit, payout & product performance',
+      title: AppLocalizations.of(context)?.investors ?? 'Investor Reports',
+      subtitle: AppLocalizations.of(context)?.investorReportsDesc ?? 'Investment, profit, payout & product performance',
       route: AppRoutes.investorReport,
     ),
     _tile(
       context: context,
       icon: Icons.local_shipping_outlined,
-      title: 'Supplier Batch Report',
-      subtitle: 'Batch-wise supplier purchases & stock',
+      title: AppLocalizations.of(context)?.supplierBatchReport ?? 'Supplier Batch Report',
+      subtitle: AppLocalizations.of(context)?.supplierBatchReportDesc ?? 'Batch-wise supplier purchases & stock',
       route: AppRoutes.supplierBatchReport,
     ),
   ];

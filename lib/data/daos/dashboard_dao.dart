@@ -192,7 +192,7 @@ class DashboardDao {
       double pending = totalAmt - settledAmt;
       if (totalAmt == 0 && settledAmt == 0) {
         final b = (s['balance'] as num?)?.toDouble() ?? 0.0;
-        pending = b.abs();
+        pending = b < -0.001 ? b.abs() : 0.0;
       }
       if (pending > 0.001) {
         total += pending;

@@ -6,6 +6,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
+import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:uuid/uuid.dart';
 
@@ -86,6 +87,7 @@ class UserDao {
   }
 
   // ---------------------------------------------------------
+  // ---------------------------------------------------------
   // PASSWORD / PIN LOGIC
   // ---------------------------------------------------------
 
@@ -93,87 +95,106 @@ class UserDao {
   /// CHECK IF PASSWORD EXISTS
   /// =========================
   static Future<bool> hasPassword() async {
-    // 1. Check SQLite FIRST
-    final db = await DatabaseHelper.instance.database;
-    final res = await db.query(
-      'app_settings',
-      columns: ['password'], // Only check password column
-      where: 'id = 1',
-      limit: 1,
-    );
-
-    if (res.isNotEmpty) {
-      final pass = res.first['password'] as String?;
-      if (pass != null) return true;
-    }
-
-    // 2. Fallback to Secure Storage
-    final pass = await _storage.read(key: _passwordKey);
-    if (pass != null) return true;
-
-    // 3. Fallback to old PIN key for migration
-    final oldPin = await _storage.read(key: _oldPinKey);
-    if (oldPin != null) {
-      await savePassword(oldPin);
-      return true;
-    }
-
-    return false;
+    final pass = await getPassword();
+    return pass != null && pass.isNotEmpty;
   }
 
   /// =========================
   /// GET CURRENT PASSWORD
   /// =========================
   static Future<String?> getPassword() async {
-    // Try Secure Storage first
-    var pass = await _storage.read(key: _passwordKey);
+    final db = await DatabaseHelper.instance.database;
 
-    if (pass != null) {
-      // FIX: Check if this is a "ghost" password restored by Android Auto Backup
-      // on a fresh install where the SQLite database was wiped but Secure Storage wasn't.
-      final db = await DatabaseHelper.instance.database;
+    // 1. Check SQLite app_settings first (primary authoritative source)
+    try {
       final res = await db.query(
         'app_settings',
-        columns: ['password'],
         where: 'id = 1',
         limit: 1,
       );
 
-      if (res.isNotEmpty && res.first['password'] == null) {
-        // Local DB is fresh, meaning the app was reinstalled.
-        // Clear the ghost password from Secure Storage and act as if it's not set.
-        await _storage.delete(key: _passwordKey);
-        pass = null;
-      } else {
+      if (res.isNotEmpty) {
+        final row = res.first;
+        final sqlitePass = (row['password'] ?? row['pin']) as String?;
+        if (sqlitePass != null && sqlitePass.isNotEmpty) {
+          // Keep Secure Storage synchronized with SQLite
+          await _storage.write(key: _passwordKey, value: sqlitePass);
+          return sqlitePass;
+        }
+      }
+    } catch (e) {
+      AppLogger.w('Error querying password from app_settings: $e');
+    }
+
+    // 2. Fallback to Secure Storage (check current and legacy keys)
+    var pass = await _storage.read(key: _passwordKey);
+    if (pass == null || pass.isEmpty) {
+      pass = await _storage.read(key: _oldPinKey);
+    }
+    if (pass == null || pass.isEmpty) {
+      pass = await _storage.read(key: 'user_password');
+    }
+    if (pass == null || pass.isEmpty) {
+      pass = await _storage.read(key: 'user_pin');
+    }
+
+    if (pass != null && pass.isNotEmpty) {
+      final hasBus = await DatabaseHelper.instance.hasBusiness();
+      if (hasBus) {
+        // 🚀 CRITICAL FIX: The app has business data, meaning this is an existing
+        // installation updated via APK. NEVER delete their PIN!
+        // Migrate it into SQLite app_settings so it is permanently preserved.
+        try {
+          final existing = await db.query('app_settings', where: 'id = 1', limit: 1);
+          if (existing.isEmpty) {
+            await db.insert('app_settings', {
+              'id': 1,
+              'password': pass,
+              'created_at': DateTime.now().toIso8601String(),
+              'updated_at': DateTime.now().toIso8601String(),
+            });
+          } else {
+            await db.update(
+              'app_settings',
+              {
+                'password': pass,
+                'updated_at': DateTime.now().toIso8601String(),
+              },
+              where: 'id = 1',
+            );
+          }
+          await _storage.write(key: _passwordKey, value: pass);
+        } catch (e) {
+          AppLogger.e('Failed to migrate existing PIN to app_settings: $e');
+        }
         return pass;
+      } else {
+        // Local DB has NO businesses. This is a clean install where SecureStorage
+        // may have retained a ghost PIN from Android Auto Backup / Keystore.
+        await clearAllPinData();
+        return null;
       }
     }
 
-    // Try old PIN key
-    final oldPin = await _storage.read(key: _oldPinKey);
-    if (oldPin != null) {
-      await savePassword(oldPin);
-      AppLogger.i('Old PIN found and saved: $oldPin');
-      return oldPin;
-    }
-
-    // Fallback to SQLite
-    final db = await DatabaseHelper.instance.database;
-    final res = await db.query(
-      'app_settings',
-      columns: ['password'],
-      where: 'id = 1',
-      limit: 1,
-    );
-    if (res.isEmpty) return null;
-
-    final sqlitePass = res.first['password'] as String?;
-    if (sqlitePass != null) {
-      await _storage.write(key: _passwordKey, value: sqlitePass);
-      return sqlitePass;
-    }
-
     return null;
+  }
+
+  /// =========================
+  /// CLEAR ALL PIN DATA
+  /// =========================
+  static Future<void> clearAllPinData() async {
+    await _storage.delete(key: _passwordKey);
+    await _storage.delete(key: _oldPinKey);
+    await _storage.delete(key: 'user_password');
+    await _storage.delete(key: 'user_pin');
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await db.update(
+        'app_settings',
+        {'password': null},
+        where: 'id = 1',
+      );
+    } catch (_) {}
   }
 
   /// =========================
@@ -653,25 +674,54 @@ class UserDao {
     required String phone,
     required String role,
   }) async {
+    final cleanEmail = email.trim().toLowerCase();
+
+    // 1. Try secure RPC function in Supabase (provisions auto-confirmed user directly in auth.users)
     try {
       final res = await Supabase.instance.client.rpc(
         'admin_create_staff_user',
         params: {
-          'p_email': email,
+          'p_email': cleanEmail,
           'p_password': password,
-          'p_name': name,
-          'p_phone': phone,
+          'p_name': name.trim(),
+          'p_phone': phone.trim(),
           'p_role': role,
         },
       );
       if (res != null && res.toString().isNotEmpty) {
+        AppLogger.i('Staff user created via RPC: $res');
         return res.toString();
       }
     } catch (e) {
-      AppLogger.e('Failed to create staff auth user via RPC: $e');
+      AppLogger.w('RPC admin_create_staff_user failed: $e. Trying fallback isolated auth.signUp...');
+    }
+
+    // 2. Fallback: Isolated SupabaseClient auth.signUp directly against Supabase Auth service
+    try {
+      final tempClient = SupabaseClient(
+        SupabaseConfig.url,
+        SupabaseConfig.anonKey,
+        authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
+      );
+      final res = await tempClient.auth.signUp(
+        email: cleanEmail,
+        password: password,
+        data: {
+          'name': name.trim(),
+          'phone': phone.trim(),
+          'role': role,
+        },
+      );
+      if (res.user != null) {
+        AppLogger.i('Staff user created via fallback auth.signUp: ${res.user!.id}');
+        return res.user!.id;
+      }
+    } catch (signupErr) {
+      AppLogger.e('Fallback isolated signUp also failed: $signupErr');
       rethrow;
     }
-    return const Uuid().v4();
+
+    throw Exception('Failed to provision user in Supabase Auth');
   }
 
   static Future<bool> updateStaffPassword(String userUuid, String newPassword) async {
@@ -704,8 +754,7 @@ class UserDao {
   }
 
   static Future<void> logout() async {
-    await _storage.delete(key: _passwordKey);
-    await _storage.delete(key: _oldPinKey);
+    await clearAllPinData();
     await _storage.delete(key: _activeBusinessKey);
 
     final db = await DatabaseHelper.instance.database;

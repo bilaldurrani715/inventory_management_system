@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
@@ -91,6 +92,7 @@ class TransactionReturnTab extends StatefulWidget {
 }
 
 class _TransactionReturnTabState extends State<TransactionReturnTab> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   int businessId = 1;
   bool loading = true;
   bool saving = false;
@@ -229,11 +231,11 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
 
             return AlertDialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.person_search, color: AppColors.primary),
-                  SizedBox(width: 8),
-                  Text('Search Customer / Supplier'),
+                  const Icon(Icons.person_search, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Text(loc?.searchCustomerSupplier ?? 'Search Customer / Supplier'),
                 ],
               ),
               content: SizedBox(
@@ -246,7 +248,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                       autofocus: true,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
-                        hintText: 'Type party name, phone, or type...',
+                        hintText: loc?.typePartyNamePhoneOrType ?? 'Type party name, phone, or type...',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -304,7 +306,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(loc?.cancel ?? 'Cancel'),
                 ),
               ],
             );
@@ -340,11 +342,11 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
 
             return AlertDialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.inventory_2_outlined, color: AppColors.primary),
-                  SizedBox(width: 8),
-                  Text('Search Product'),
+                  const Icon(Icons.inventory_2_outlined, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Text(loc?.searchProduct ?? 'Search Product'),
                 ],
               ),
               content: SizedBox(
@@ -357,7 +359,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                       autofocus: true,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
-                        hintText: 'Type product name...',
+                        hintText: loc?.typeProductName ?? 'Type product name...',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -403,7 +405,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(loc?.cancel ?? 'Cancel'),
                 ),
               ],
             );
@@ -606,10 +608,10 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                             TextField(
                               controller: oldBalanceCtrl,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Old Balance (Rs)',
-                                hintText: 'e.g. 5000',
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: loc?.oldBalanceRs ?? 'Old Balance (Rs)',
+                                hintText: loc?.amountExample5000 ?? 'e.g. 5000',
+                                border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
                               onChanged: (_) => setDialogState(() {}),
@@ -628,14 +630,14 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text('Old Balance:', style: TextStyle(fontSize: 12)),
+                                        Text(loc?.oldBalanceColon ?? 'Old Balance:', style: const TextStyle(fontSize: 12)),
                                         Text('Rs ${CurrencyFormatter.format(enteredOldBalance)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                                       ],
                                     ),
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text('Less Return:', style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                                        Text(loc?.lessReturnColon ?? 'Less Return:', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
                                         Text('- Rs ${CurrencyFormatter.format(returnTotal)}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange, fontWeight: FontWeight.bold)),
                                       ],
                                     ),
@@ -730,7 +732,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(loc?.cancel ?? 'Cancel'),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -743,7 +745,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                     final double entered = double.tryParse(oldBalanceCtrl.text.trim()) ?? 0.0;
                     if (entered <= 0) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please enter a valid old balance amount or select Option 2')),
+                        SnackBar(content: Text(loc?.enterValidOldBalanceOrSelectOption2 ?? 'Please enter a valid old balance amount or select Option 2')),
                       );
                       return;
                     }
@@ -757,7 +759,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                   }
                   Navigator.pop(ctx, true);
                 },
-                child: const Text('Confirm & Save Return'),
+                child: Text(loc?.confirmAndSaveReturn ?? 'Confirm & Save Return'),
               ),
             ],
           );
@@ -857,7 +859,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('$typeStr saved successfully! (Bill: $billNo)'),
+              content: Text('$typeStr ${loc?.savedSuccessfully ?? 'saved successfully!'} (${loc?.billNo ?? 'Bill'}: $billNo)'),
               backgroundColor: Colors.green,
             ),
           );
@@ -930,7 +932,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('$typeStr saved successfully!'),
+            content: Text('$typeStr ${loc?.savedSuccessfully ?? 'saved successfully!'}'),
             backgroundColor: Colors.green,
           ),
         );
@@ -991,8 +993,8 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                   borderRadius: BorderRadius.circular(8),
                   child: InputDecorator(
                     decoration: InputDecoration(
-                      labelText: 'Search Customer / Party *',
-                      hintText: 'Click to search customer or supplier...',
+                      labelText: loc?.searchCustomerParty ?? 'Search Customer / Party *',
+                      hintText: loc?.clickToSearchCustomerSupplier ?? 'Click to search customer or supplier...',
                       prefixIcon: const Icon(Icons.person_search_outlined, color: AppColors.primary),
                       suffixIcon: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1001,7 +1003,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                             IconButton(
                               icon: const Icon(Icons.clear, size: 18),
                               onPressed: () => _onPartySelected(null),
-                              tooltip: 'Clear Selection',
+                              tooltip: loc?.clearSelection ?? 'Clear Selection',
                             ),
                           const Icon(Icons.arrow_drop_down),
                           const SizedBox(width: 8),
@@ -1096,7 +1098,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                       ),
                       TextButton.icon(
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add Product'),
+                        label: Text(loc?.addProduct ?? 'Add Product'),
                         onPressed: () {
                           setState(() {
                             directItems.add(DirectReturnItemRow());
@@ -1147,15 +1149,15 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                                   },
                                   borderRadius: BorderRadius.circular(8),
                                   child: InputDecorator(
-                                    decoration: const InputDecoration(
-                                      labelText: 'Product',
+                                    decoration: InputDecoration(
+                                      labelText: loc?.product ?? 'Product',
                                       isDense: true,
-                                      contentPadding: EdgeInsets.symmetric(
+                                      contentPadding: const EdgeInsets.symmetric(
                                         horizontal: 10,
                                         vertical: 10,
                                       ),
-                                      border: OutlineInputBorder(),
-                                      suffixIcon: Icon(Icons.search, size: 18),
+                                      border: const OutlineInputBorder(),
+                                      suffixIcon: const Icon(Icons.search, size: 18),
                                     ),
                                     child: Text(
                                       row.selectedProduct?['name'] ?? 'Select Product (Search)',
@@ -1315,7 +1317,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                           ),
                           Expanded(
                             flex: 2,
-                            child: Text('Available: ${item.maxQty}'),
+                            child: Text('${loc?.availableColon ?? 'Available:'} ${item.maxQty}'),
                           ),
                           Expanded(
                             flex: 2,
@@ -1375,7 +1377,7 @@ class _TransactionReturnTabState extends State<TransactionReturnTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   CheckboxListTile(
-                    title: const Text('Refund Cash?'),
+                    title: Text(loc?.refundCashQuestion ?? 'Refund Cash?'),
                     subtitle: const Text(
                       'Check this if you are giving/receiving cash back immediately.',
                     ),

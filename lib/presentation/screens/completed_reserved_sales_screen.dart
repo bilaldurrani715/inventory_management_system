@@ -7,6 +7,7 @@ import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 const double kTabletWidth = 900;
 
@@ -85,6 +86,7 @@ class _CompletedReservedSalesScreenState
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     final Map<int, List<Map<String, dynamic>>> grouped = {};
 
     for (final row in sales) {
@@ -207,7 +209,7 @@ class _CompletedReservedSalesScreenState
                                                           ),
                                                     ),
                                                     Text(
-                                                      'Qty: ${i['quantity']} ${i['sale_unit']}',
+                                                      '${loc?.qty ?? "Qty"}: ${i['quantity']} ${i['sale_unit']}',
                                                     ),
                                                     Text('Price: Rs ${i['price']}'),
                                                   ],
@@ -217,7 +219,7 @@ class _CompletedReservedSalesScreenState
                                                 onPressed: () async {
                                                   final ok = await AppConfirmDialog.show(
                                                     context: context,
-                                                    title: 'Undo Release',
+                                                    title: loc?.undoRelease ?? 'Undo Release',
                                                     message: 'Are you sure you want to undo this release? Stock will be reserved again and physical stock restored to the batch.',
                                                     confirmText: 'Undo',
                                                     icon: Icons.undo,
@@ -231,20 +233,20 @@ class _CompletedReservedSalesScreenState
                                                       _loadSales();
                                                       if (context.mounted) {
                                                         ScaffoldMessenger.of(context).showSnackBar(
-                                                          const SnackBar(content: Text('Release undone successfully')),
+                                                          SnackBar(content: Text(loc?.releaseUndoneSuccessfully ?? 'Release undone successfully')),
                                                         );
                                                       }
                                                     } catch (e) {
                                                       if (context.mounted) {
                                                         ScaffoldMessenger.of(context).showSnackBar(
-                                                          SnackBar(content: Text('Error: $e')),
+                                                          SnackBar(content: Text('${loc?.error ?? "Error"}: $e')),
                                                         );
                                                       }
                                                     }
                                                   }
                                                 },
                                                 icon: const Icon(Icons.undo, color: Colors.orange),
-                                                label: const Text('Undo', style: TextStyle(color: Colors.orange)),
+                                                label: Text(loc?.undo ?? 'Undo', style: const TextStyle(color: Colors.orange)),
                                               ),
                                             ],
                                           ),

@@ -37,6 +37,8 @@ import 'package:inventory_management_system/services/pdf_service.dart';
 
 import 'package:inventory_management_system/services/transaction_service.dart';
 
+import '../../../l10n/app_localizations.dart';
+
 class RetailPosScreen extends StatefulWidget {
 
   const RetailPosScreen({super.key});
@@ -119,6 +121,7 @@ class _PosCartItem {
 }
 
 class _RetailPosScreenState extends State<RetailPosScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
 
   int currentBusinessId = 1;
 
@@ -404,7 +407,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         SnackBar(
 
-          content: Text('No product found for barcode: "$scanned"'),
+          content: Text('${loc?.noProductFoundForBarcode ?? 'No product found for barcode:'} "$scanned"'),
 
           duration: const Duration(seconds: 2),
 
@@ -617,10 +620,10 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
-          children: const [
-            Icon(Icons.dashboard_customize_outlined, color: Color(0xFF0D9488)),
-            SizedBox(width: 8),
-            Text('Product Sale Attributes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          children: [
+            const Icon(Icons.dashboard_customize_outlined, color: Color(0xFF0D9488)),
+            const SizedBox(width: 8),
+            Text(loc?.productSaleAttributes ?? 'Product Sale Attributes', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: SingleChildScrollView(
@@ -633,9 +636,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'These attributes are recorded on this sale invoice only without altering catalog inventory.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+              Text(
+                loc?.productSaleAttributesDesc ?? 'These attributes are recorded on this sale invoice only without altering catalog inventory.',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 14),
               ...saleCustomFields.map((f) {
@@ -666,7 +669,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
               });
               Navigator.pop(ctx);
             },
-            child: const Text('Clear', style: TextStyle(color: Colors.red)),
+            child: Text(loc?.clearBtn ?? 'Clear', style: const TextStyle(color: Colors.red)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -674,7 +677,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => saveCustomValues(ctx),
-            child: const Text('Save Details'),
+            child: Text(loc?.saveDetails ?? 'Save Details'),
           ),
         ],
       ),
@@ -702,7 +705,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
             title: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Customer Allocation', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                Text(loc?.customerAllocation ?? 'Customer Allocation', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
@@ -710,7 +713,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   ),
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('New Client', style: TextStyle(fontSize: 12)),
+                  label: Text(loc?.newClient ?? 'New Client', style: const TextStyle(fontSize: 12)),
                   onPressed: () async {
                     await showDialog(
                       context: context,
@@ -737,7 +740,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                   TextField(
                     controller: searchCtrl,
                     decoration: InputDecoration(
-                      hintText: 'Search by name, phone or CNIC...',
+                      hintText: loc?.searchCustomerHint ?? 'Search by name, phone or CNIC...',
                       prefixIcon: const Icon(Icons.search, size: 20),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -760,11 +763,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                       backgroundColor: Color(0xFFEEF2FF),
                       child: Icon(Icons.store, color: Color(0xFF4338CA), size: 20),
                     ),
-                    title: const Text('Walk-in Customer (Cash)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    title: Text(loc?.walkInCustomerCash ?? 'Walk-in Customer (Cash)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     subtitle: Text(
                       walkInDetails != null && walkInDetails!['name']?.isNotEmpty == true
-                          ? 'Bill to: ${walkInDetails!['name']} (One-Time Details Added)'
-                          : 'Default cash counter checkout',
+                          ? '${walkInDetails!['name']} (${loc?.oneTimeDetailsAdded ?? 'One-Time Details Added'})'
+                          : (loc?.defaultCashCounterCheckout ?? 'Default cash counter checkout'),
                       style: TextStyle(
                         fontSize: 11,
                         color: walkInDetails != null ? const Color(0xFF0D9488) : Colors.grey,
@@ -781,7 +784,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                           ),
                           icon: const Icon(Icons.badge_outlined, size: 15, color: Color(0xFF0D9488)),
                           label: Text(
-                            walkInDetails != null ? 'Edit Bill Info' : '+ Add Bill Info',
+                            walkInDetails != null
+                                ? (loc?.editBillInfo ?? 'Edit Bill Info')
+                                : (loc?.addBillInfo ?? '+ Add Bill Info'),
                             style: const TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
                           ),
                           onPressed: () async {
@@ -807,7 +812,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                   const Divider(height: 1),
                   Expanded(
                     child: filteredList.isEmpty
-                        ? const Center(child: Text('No customers found', style: TextStyle(color: Colors.grey)))
+                        ? Center(child: Text(loc?.noCustomersFound ?? 'No customers found', style: const TextStyle(color: Colors.grey)))
                         : ListView.separated(
                             itemCount: filteredList.length,
                             separatorBuilder: (_, __) => const Divider(height: 1),
@@ -841,7 +846,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
+                child: Text(loc?.close ?? 'Close'),
               ),
             ],
           );
@@ -882,7 +887,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               child: Text(
 
-                'Enter Quantity: $productName',
+                '${loc?.enterQuantityColon ?? 'Enter Quantity:'} $productName',
 
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
 
@@ -906,7 +911,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             Text(
 
-              'Enter quantity in $unit (decimals allowed, e.g. 0.5, 2.5, 3.5):',
+              '${loc?.enterQuantityInUnitDesc ?? 'Enter quantity in'} $unit:',
 
               style: const TextStyle(fontSize: 13, color: Colors.black54),
 
@@ -930,7 +935,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               decoration: InputDecoration(
 
-                labelText: 'Quantity ($unit)',
+                labelText: '${loc?.quantityToAdd ?? 'Quantity'} ($unit)',
 
                 suffixText: unit,
 
@@ -962,11 +967,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             const SizedBox(height: 14),
 
-            const Text(
+            Text(
 
-              'Quick Presets:',
+              loc?.quickPresetsColon ?? 'Quick Presets:',
 
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54),
 
             ),
 
@@ -1020,7 +1025,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             onPressed: () => Navigator.pop(ctx),
 
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
 
           ),
 
@@ -1048,7 +1053,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             },
 
-            child: const Text('Apply'),
+            child: Text(loc?.apply ?? 'Apply'),
 
           ),
 
@@ -1094,9 +1099,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
               child: const Icon(Icons.price_change_outlined, color: Color(0xFF0D9488), size: 20),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Edit Unit Price',
+                loc?.editUnitPrice ?? 'Edit Unit Price',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
@@ -1116,7 +1121,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Catalog Price: Rs ${CurrencyFormatter.formatRaw(defaultPrice)} per $unit',
+                '${loc?.catalogPriceColon ?? 'Catalog Price:'} Rs ${CurrencyFormatter.formatRaw(defaultPrice)} / $unit',
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),
               const SizedBox(height: 14),
@@ -1128,9 +1133,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                   FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
                 ],
                 decoration: InputDecoration(
-                  labelText: 'Unit Price ($unit)',
+                  labelText: '${loc?.unitPrice ?? 'Unit Price'} ($unit)',
                   prefixText: 'Rs ',
-                  suffixText: 'per $unit',
+                  suffixText: '/ $unit',
                   border: const OutlineInputBorder(),
                   focusedBorder: const OutlineInputBorder(
                     borderSide: BorderSide(color: Color(0xFF0D9488), width: 2),
@@ -1165,7 +1170,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                     ),
                     icon: const Icon(Icons.refresh, size: 13, color: Color(0xFF0D9488)),
                     label: Text(
-                      'Reset to Catalog Price (Rs ${CurrencyFormatter.formatRaw(defaultPrice)})',
+                      '${loc?.resetToCatalogPrice ?? 'Reset to Catalog Price'} (Rs ${CurrencyFormatter.formatRaw(defaultPrice)})',
                       style: const TextStyle(fontSize: 11, color: Color(0xFF0D9488)),
                     ),
                     onPressed: () {
@@ -1182,11 +1187,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton.icon(
             icon: const Icon(Icons.check, size: 16),
-            label: const Text('Apply Price'),
+            label: Text(loc?.applyPrice ?? 'Apply Price'),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0D9488),
               foregroundColor: Colors.white,
@@ -1237,7 +1242,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               child: Text(
 
-                'Add to Cart: $productName',
+                '${loc?.addToCartColon ?? 'Add to Cart:'} $productName',
 
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
 
@@ -1261,7 +1266,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             Text(
 
-              'Enter quantity in $unit (e.g. 0.5, 1.5, 3.5):',
+              '${loc?.enterQuantityInUnitDesc ?? 'Enter quantity in'} $unit:',
 
               style: const TextStyle(fontSize: 13, color: Colors.black54),
 
@@ -1285,7 +1290,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               decoration: InputDecoration(
 
-                labelText: 'Quantity ($unit)',
+                labelText: '${loc?.quantityToAdd ?? 'Quantity'} ($unit)',
 
                 suffixText: unit.toString(),
 
@@ -1317,11 +1322,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             const SizedBox(height: 14),
 
-            const Text(
+            Text(
 
-              'Quick Presets:',
+              loc?.quickPresetsColon ?? 'Quick Presets:',
 
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54),
 
             ),
 
@@ -1375,7 +1380,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             onPressed: () => Navigator.pop(ctx),
 
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
 
           ),
 
@@ -1403,7 +1408,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             },
 
-            child: const Text('Add to Cart'),
+            child: Text(loc?.addToCart ?? 'Add to Cart'),
 
           ),
 
@@ -1429,9 +1434,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
       builder: (_) => AlertDialog(
 
-        title: const Text('Clear Cart?'),
+        title: Text(loc?.clearCartQuestion ?? 'Clear Cart?'),
 
-        content: const Text('Are you sure you want to discard all items in the current cart?'),
+        content: Text(loc?.clearCartConfirm ?? 'Are you sure you want to discard all items in the current cart?'),
 
         actions: [
 
@@ -1439,7 +1444,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             onPressed: () => Navigator.pop(context),
 
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
 
           ),
 
@@ -1472,7 +1477,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             },
 
-            child: const Text('Clear All', style: TextStyle(color: Colors.white)),
+            child: Text(loc?.clearAll ?? 'Clear All', style: const TextStyle(color: Colors.white)),
 
           ),
 
@@ -1534,7 +1539,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
 
-        const SnackBar(content: Text('Cart is empty. Add products before checking out.')),
+        SnackBar(content: Text(loc?.cartIsEmpty ?? 'Cart is empty. Add products before checking out.')),
 
       );
 
@@ -1552,7 +1557,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
 
-          const SnackBar(content: Text('Invoice/Bill number is required.')),
+          SnackBar(content: Text(loc?.invoiceBillRequired ?? 'Invoice/Bill number is required.')),
 
         );
 
@@ -1667,7 +1672,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           SnackBar(
 
-            content: Text('Sale Bill #$billNo completed successfully! (PKR ${CurrencyFormatter.formatRaw(grandTotal)})'),
+            content: Text('${loc?.saleBillCompletedSuccess ?? 'Sale bill completed successfully!'} #$billNo (PKR ${CurrencyFormatter.formatRaw(grandTotal)})'),
 
             backgroundColor: const Color(0xFF059669),
 
@@ -1711,7 +1716,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
 
-          SnackBar(content: Text('Failed to complete sale: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('${loc?.failedToCompleteSale ?? 'Failed to complete sale:'} $e'), backgroundColor: Colors.red),
 
         );
 
@@ -1735,15 +1740,15 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
       builder: (_) => AlertDialog(
 
-        title: const Row(
+        title: Row(
 
           children: [
 
-            Icon(Icons.query_stats, color: Color(0xFF0D9488)),
+            const Icon(Icons.query_stats, color: Color(0xFF0D9488)),
 
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
 
-            Text("Today's Retail Register"),
+            Text(loc?.todaysRetailRegister ?? "Today's Retail Register"),
 
           ],
 
@@ -1765,7 +1770,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               ),
 
-              title: const Text('Total Invoices Completed'),
+              title: Text(loc?.totalInvoicesCompleted ?? 'Total Invoices Completed'),
 
               trailing: Text(
 
@@ -1789,7 +1794,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               ),
 
-              title: const Text('Total Cash Counter Revenue'),
+              title: Text(loc?.totalCashCounterRevenue ?? 'Total Cash Counter Revenue'),
 
               trailing: Text(
 
@@ -1811,7 +1816,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             onPressed: () => Navigator.pop(context),
 
-            child: const Text('Close'),
+            child: Text(loc?.close ?? 'Close'),
 
           ),
 
@@ -1915,7 +1920,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                         tabs: [
 
-                                          const Tab(icon: Icon(Icons.grid_view), text: 'Products'),
+                                          Tab(icon: const Icon(Icons.grid_view), text: loc?.products ?? 'Products'),
 
                                           Tab(
 
@@ -1929,7 +1934,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                             ),
 
-                                            text: 'Cart (${CurrencyFormatter.formatRaw(grandTotal)})',
+                                            text: '${loc?.cartWithCount ?? 'Cart'} (${CurrencyFormatter.formatRaw(grandTotal)})',
 
                                           ),
 
@@ -2011,21 +2016,21 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             ),
 
-            child: const Row(
+            child: Row(
 
               mainAxisSize: MainAxisSize.min,
 
               children: [
 
-                Icon(Icons.point_of_sale, size: 18, color: Color(0xFF0D9488)),
+                const Icon(Icons.point_of_sale, size: 18, color: Color(0xFF0D9488)),
 
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
 
                 Text(
 
-                  'RETAIL POS',
+                  loc?.retailPos ?? 'RETAIL POS',
 
-                  style: TextStyle(
+                  style: const TextStyle(
 
                     fontSize: 13,
 
@@ -2049,7 +2054,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           Text(
 
-            'Bill #${billNoCtrl.text}',
+            '${loc?.billNo ?? 'Bill'} #${billNoCtrl.text}',
 
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87),
 
@@ -2059,7 +2064,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           IconButton(
 
-            tooltip: "Today's Counter Summary",
+            tooltip: loc?.todaysCounterSummary ?? "Today's Counter Summary",
 
             icon: const Icon(Icons.analytics_outlined, color: Color(0xFF0D9488)),
 
@@ -2069,7 +2074,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           IconButton(
 
-            tooltip: 'Refresh Products',
+            tooltip: loc?.refreshProducts ?? 'Refresh Products',
 
             icon: const Icon(Icons.refresh, color: Colors.black54),
 
@@ -2115,19 +2120,19 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             ),
 
-            child: const Row(
+            child: Row(
 
               children: [
 
-                Icon(Icons.point_of_sale, size: 18, color: Color(0xFF0D9488)),
+                const Icon(Icons.point_of_sale, size: 18, color: Color(0xFF0D9488)),
 
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
 
                 Text(
 
-                  'RETAIL POS',
+                  loc?.retailPos ?? 'RETAIL POS',
 
-                  style: TextStyle(
+                  style: const TextStyle(
 
                     fontSize: 13,
 
@@ -2151,7 +2156,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           Text(
 
-            'Bill #${billNoCtrl.text}',
+            '${loc?.billNo ?? 'Bill'} #${billNoCtrl.text}',
 
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87),
 
@@ -2165,7 +2170,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         IconButton(
 
-          tooltip: "Today's Counter Summary",
+          tooltip: loc?.todaysCounterSummary ?? "Today's Counter Summary",
 
           icon: const Icon(Icons.analytics_outlined, color: Color(0xFF0D9488)),
 
@@ -2175,7 +2180,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         IconButton(
 
-          tooltip: 'Refresh Products',
+          tooltip: loc?.refreshProducts ?? 'Refresh Products',
 
           icon: const Icon(Icons.refresh, color: Colors.black54),
 
@@ -2245,7 +2250,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                     decoration: InputDecoration(
 
-                      hintText: 'Scan Barcode or Search Product Name...',
+                      hintText: loc?.scanBarcodeOrSearchProduct ?? 'Scan Barcode or Search Product Name...',
 
                       prefixIcon: const Icon(Icons.qr_code_scanner, color: Color(0xFF0D9488)),
 
@@ -2295,7 +2300,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             child: filteredProducts.isEmpty
 
-                ? const Center(
+                ? Center(
 
                     child: Column(
 
@@ -2303,11 +2308,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                       children: [
 
-                        Icon(Icons.search_off, size: 48, color: Colors.grey),
+                        const Icon(Icons.search_off, size: 48, color: Colors.grey),
 
-                        SizedBox(height: 8),
+                        const SizedBox(height: 8),
 
-                        Text('No products found matching your search.'),
+                        Text(loc?.noProductsMatchingSearch ?? 'No products found matching your search.'),
 
                       ],
 
@@ -2561,7 +2566,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                     Text(
 
-                      'Cart Items (${cart.length})',
+                      '${loc?.cartItems ?? 'Cart Items'} (${cart.length})',
 
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
 
@@ -2579,7 +2584,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                     icon: const Icon(Icons.delete_sweep, size: 16, color: Colors.red),
 
-                    label: const Text('Clear', style: TextStyle(color: Colors.red, fontSize: 12)),
+                    label: Text(loc?.clearBtn ?? 'Clear', style: const TextStyle(color: Colors.red, fontSize: 12)),
 
                   ),
 
@@ -2629,7 +2634,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                               selectedCustomer != null
                                   ? '${selectedCustomer!['name']}'
                                   : (walkInDetails != null && walkInDetails!['name']?.isNotEmpty == true
-                                      ? '${walkInDetails!['name']} (Walk-in Bill)'
+                                      ? '${walkInDetails!['name']} (${loc?.walkInBill ?? 'Walk-in Bill'})'
                                       : 'Walk-in Customer (Cash)'),
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                               overflow: TextOverflow.ellipsis,
@@ -2686,7 +2691,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                         ),
                       ] else ...[
                         Text(
-                          selectedCustomer == null ? 'Change' : 'Edit',
+                          selectedCustomer == null ? (loc?.changeCustomer ?? 'Change') : (loc?.edit ?? 'Edit'),
                           style: const TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -2708,12 +2713,12 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                     },
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.badge_outlined, size: 13, color: Color(0xFF0D9488)),
-                        SizedBox(width: 4),
+                      children: [
+                        const Icon(Icons.badge_outlined, size: 13, color: Color(0xFF0D9488)),
+                        const SizedBox(width: 4),
                         Text(
-                          '+ Add Walk-in Details (CNIC, S/O for Bill)',
-                          style: TextStyle(fontSize: 10, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
+                          loc?.addWalkInDetailsForBill ?? '+ Add Walk-in Details (CNIC, S/O for Bill)',
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
@@ -2728,7 +2733,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             child: cart.isEmpty
 
-                ? const Center(
+                ? Center(
 
                     child: Column(
 
@@ -2736,11 +2741,11 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                       children: [
 
-                        Icon(Icons.add_shopping_cart, size: 48, color: Colors.grey),
+                        const Icon(Icons.add_shopping_cart, size: 48, color: Colors.grey),
 
-                        SizedBox(height: 8),
+                        const SizedBox(height: 8),
 
-                        Text('Scan barcode or tap a product to add to cart'),
+                        Text(loc?.scanBarcodeOrTapProductDesc ?? 'Scan barcode or tap a product to add to cart'),
 
                       ],
 
@@ -2810,7 +2815,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                       child: Text(
 
-                                        'Unit: ${item.activeUnit} (Tap to toggle)',
+                                        '${loc?.unitTapToToggle ?? 'Unit: (Tap to toggle)'} ${item.activeUnit}',
 
                                         style: const TextStyle(fontSize: 10, color: Color(0xFF4338CA)),
 
@@ -2824,7 +2829,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                   Text(
 
-                                    'Unit: ${item.baseUnit}',
+                                    '${loc?.unit ?? 'Unit'}: ${item.baseUnit}',
 
                                     style: const TextStyle(fontSize: 11, color: Colors.grey),
 
@@ -2841,7 +2846,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          'Rs ${CurrencyFormatter.formatRaw(item.price)} each',
+                                          'Rs ${CurrencyFormatter.formatRaw(item.price)} ${loc?.eachItem ?? 'each'}',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Color(0xFF0D9488),
@@ -2903,7 +2908,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                                                   ? item.serialNo!
                                                   : (saleCustomFields.length == 1
                                                       ? '+ Add ${saleCustomFields.first['name']}'
-                                                      : '+ Add Details'),
+                                                      : (loc?.addDetails ?? '+ Add Details')),
                                               overflow: TextOverflow.ellipsis,
                                               maxLines: 1,
                                               style: TextStyle(
@@ -2972,13 +2977,13 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                 constraints: const BoxConstraints(),
 
-                                tooltip: 'Decrease (removes if <= 1)',
+                                tooltip: loc?.decreaseQtyTooltip ?? 'Decrease (removes if <= 1)',
 
                               ),
 
                               Tooltip(
 
-                                message: 'Type quantity manually or click edit for presets',
+                                message: loc?.typeQuantityTooltip ?? 'Type quantity manually or click edit for presets',
 
                                 child: Container(
 
@@ -3106,7 +3111,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                 constraints: const BoxConstraints(),
 
-                                tooltip: 'Increase quantity by 1',
+                                tooltip: loc?.increaseQtyTooltip ?? 'Increase quantity by 1',
 
                               ),
 
@@ -3122,7 +3127,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                                 constraints: const BoxConstraints(),
 
-                                tooltip: 'Enter custom quantity & presets',
+                                tooltip: loc?.customQtyPresetsTooltip ?? 'Enter custom quantity & presets',
 
                               ),
                               IconButton(
@@ -3131,7 +3136,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                                 color: const Color(0xFF0D9488),
                                 padding: const EdgeInsets.only(left: 2),
                                 constraints: const BoxConstraints(),
-                                tooltip: 'Edit unit price',
+                                tooltip: loc?.editUnitPriceTooltip ?? 'Edit unit price',
                               ),
 
                             ],
@@ -3234,7 +3239,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             children: [
 
-              const Text('Subtotal:', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              Text(loc?.subtotalColon ?? 'Subtotal:', style: const TextStyle(color: Colors.grey, fontSize: 13)),
 
               Text('Rs ${CurrencyFormatter.formatRaw(subtotal)}', style: const TextStyle(fontWeight: FontWeight.bold)),
 
@@ -3248,7 +3253,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             children: [
 
-              const Text('Discount:', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              Text(loc?.discountColon ?? 'Discount:', style: const TextStyle(color: Colors.grey, fontSize: 13)),
 
               const Spacer(),
 
@@ -3332,7 +3337,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             children: [
 
-              const Text('TOTAL PAYABLE:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              Text(loc?.totalPayableColon ?? 'TOTAL PAYABLE:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
 
               Text(
 
@@ -3366,15 +3371,15 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                     keyboardType: TextInputType.number,
 
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
 
-                      labelText: 'Cash Received',
+                      labelText: loc?.cashReceived ?? 'Cash Received',
 
                       prefixText: 'Rs ',
 
                       isDense: true,
 
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
 
                     ),
 
@@ -3390,7 +3395,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
               // Quick tender buttons
 
-              _quickCashButton('Exact', grandTotal),
+              _quickCashButton(loc?.exactCash ?? 'Exact', grandTotal),
 
               const SizedBox(width: 4),
 
@@ -3432,7 +3437,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                 children: [
 
-                  const Text('Change Return to Customer:', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold, fontSize: 12)),
+                  Text(loc?.changeReturnToCustomer ?? 'Change Return to Customer:', style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold, fontSize: 12)),
 
                   Text(
 
@@ -3482,7 +3487,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                       : const Icon(Icons.check_circle_outline, size: 18),
 
-                  label: const Text('Save Sale', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: Text(loc?.saveSale ?? 'Save Sale', style: const TextStyle(fontWeight: FontWeight.bold)),
 
                   onPressed: isSaving ? null : () => _completeCheckout(printThermal: false),
 
@@ -3520,7 +3525,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
                       : const Icon(Icons.print, size: 18),
 
-                  label: const Text('Print Receipt (Thermal)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  label: Text(loc?.printThermalReceipt ?? 'Print Receipt (Thermal)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
 
                   onPressed: isSaving ? null : () => _completeCheckout(printThermal: true),
 

@@ -32,6 +32,7 @@ class CashBookScreen extends StatefulWidget {
 }
 
 class _CashBookScreenState extends State<CashBookScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   double cashIn = 0;
   double cashOut = 0;
   double balance = 0;
@@ -230,7 +231,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF4444)),
-                      tooltip: 'Statement Preview',
+                      tooltip: loc?.statementPreview ?? 'Statement Preview',
                       onPressed: () => _generateStatement(),
                     ),
                   ],
@@ -285,8 +286,8 @@ class _CashBookScreenState extends State<CashBookScreen> {
                             ),
                             onPressed: () => AccountTransferDialog.show(context, onSaved: _load),
                             icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                            label: const Text(
-                              'Transfer',
+                            label: Text(
+                              loc?.transfer ?? 'Transfer',
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ),
@@ -366,8 +367,8 @@ class _CashBookScreenState extends State<CashBookScreen> {
                                           ),
                                           onPressed: () => _generateStatement(),
                                           icon: const Icon(Icons.picture_as_pdf_rounded, size: 18, color: Color(0xFFEF4444)),
-                                          label: const Text(
-                                            'Statement / Report',
+                                          label: Text(
+                                            loc?.statementReport ?? 'Statement / Report',
                                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                           ),
                                         ),
@@ -382,8 +383,8 @@ class _CashBookScreenState extends State<CashBookScreen> {
                                           ),
                                           onPressed: () => AccountTransferDialog.show(context, onSaved: _load),
                                           icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                                          label: const Text(
-                                            'Transfer',
+                                          label: Text(
+                                            loc?.transfer ?? 'Transfer',
                                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                           ),
                                         ),
@@ -527,7 +528,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
             onPressed: _pickDateRange,
             icon: const Icon(Icons.date_range_rounded, size: 16),
             label: Text(
-              range != null ? dateLabel : 'Select Range',
+              range != null ? dateLabel : (loc?.selectRange ?? 'Select Range'),
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
@@ -556,7 +557,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
             ),
             onPressed: () => _generateStatement(),
             icon: const Icon(Icons.picture_as_pdf_rounded, size: 16, color: Color(0xFFEF4444)),
-            label: const Text('Statement', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            label: Text(AppLocalizations.of(context)?.statement ?? 'Statement', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -689,7 +690,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                         if (e['note'] != null && e['note'].toString().trim().isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Text(
-                            'Note: ${e['note']}',
+                            '${loc?.noteOptional ?? "Note"}: ${e['note']}',
                             style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black87),
                           ),
                         ],
@@ -705,9 +706,9 @@ class _CashBookScreenState extends State<CashBookScreen> {
                   const SizedBox(height: 8),
 
                   if (settlementItems.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('No individual bill breakdown available.', style: TextStyle(color: Colors.grey)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(AppLocalizations.of(context)?.noIndividualBillBreakdownAvailable ?? 'No individual bill breakdown available.', style: const TextStyle(color: Colors.grey)),
                     )
                   else
                     ...settlementItems.map((item) {
@@ -756,7 +757,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                const Text('Paid Amount', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text(AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount', style: const TextStyle(fontSize: 10, color: Colors.grey)),
                                 Text(
                                   'Rs ${_currency.format(paidAmt)}',
                                   style: const TextStyle(
@@ -783,7 +784,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
-              child: const Text('Close'),
+              child: Text(loc?.close ?? 'Close'),
             ),
           ],
         );
@@ -859,32 +860,32 @@ class _CashBookScreenState extends State<CashBookScreen> {
 
               if (isLumpSum) {
                 final count = (e['settlement_items'] as List?)?.length ?? 1;
-                titleText = party.isNotEmpty ? party : 'Lump Sum Settlement';
-                subtitleText = 'Lump Sum Payment • $count Bills';
-                badgeTag = 'Lump Sum';
+                titleText = party.isNotEmpty ? party : (loc?.lumpSumSettlement ?? 'Lump Sum Settlement');
+                subtitleText = '${loc?.lumpSum ?? "Lump Sum Payment"} • $count ${loc?.items ?? "Bills"}';
+                badgeTag = loc?.lumpSum ?? 'Lump Sum';
                 badgeColor = const Color(0xFF2563EB);
               } else if (source == 'expense' || txType == 'expense') {
-                titleText = billNo.isNotEmpty ? billNo : (ref.isNotEmpty ? ref : 'Expense');
-                subtitleText = 'Expense Entry';
-                badgeTag = 'Expense';
+                titleText = billNo.isNotEmpty ? billNo : (ref.isNotEmpty ? ref : (loc?.expense ?? 'Expense'));
+                subtitleText = loc?.expenseEntry ?? 'Expense Entry';
+                badgeTag = loc?.expense ?? 'Expense';
                 badgeColor = const Color(0xFFD97706);
               } else if (source == 'investor' || txType.startsWith('investor')) {
-                titleText = party.isNotEmpty ? party : (billNo.isNotEmpty ? billNo : 'Investor');
-                subtitleText = isIn ? 'Investment Deposit' : 'Investor Return / Payout';
-                badgeTag = 'Investor';
+                titleText = party.isNotEmpty ? party : (billNo.isNotEmpty ? billNo : (loc?.investor ?? 'Investor'));
+                subtitleText = isIn ? (loc?.investmentDeposit ?? 'Investment Deposit') : (loc?.investorReturnPayout ?? 'Investor Return / Payout');
+                badgeTag = loc?.investor ?? 'Investor';
                 badgeColor = const Color(0xFF7C3AED);
               } else if (party.isNotEmpty) {
                 titleText = party;
                 subtitleText = billNo.isNotEmpty && billNo != 'Opening Balance' ? 'Bill #$billNo' : null;
-                badgeTag = isIn ? 'Customer' : 'Supplier';
+                badgeTag = isIn ? (loc?.customer ?? 'Customer') : (loc?.supplier ?? 'Supplier');
                 badgeColor = isIn ? const Color(0xFF059669) : const Color(0xFFEA580C);
               } else if (source == 'direct' || txType == 'cash_in' || txType == 'cash_out') {
-                titleText = billNo.isNotEmpty ? billNo : (isIn ? 'Direct Cash Inflow' : 'Direct Cash Outflow');
+                titleText = billNo.isNotEmpty ? billNo : (isIn ? (loc?.directCashInflow ?? 'Direct Cash Inflow') : (loc?.directCashOutflow ?? 'Direct Cash Outflow'));
                 subtitleText = ref.isNotEmpty ? ref : null;
-                badgeTag = 'Direct';
+                badgeTag = loc?.direct ?? 'Direct';
                 badgeColor = const Color(0xFF0D9488);
               } else {
-                titleText = billNo.isNotEmpty ? billNo : (txType.isNotEmpty ? txType : (isIn ? 'Cash In' : 'Cash Out'));
+                titleText = billNo.isNotEmpty ? billNo : (txType.isNotEmpty ? txType : (isIn ? (loc?.cashIn ?? 'Cash In') : (loc?.cashOut ?? 'Cash Out')));
                 subtitleText = ref.isNotEmpty ? ref : null;
               }
 
@@ -1059,6 +1060,7 @@ class _SummaryCards extends StatelessWidget {
   });
 
   void _showBankBreakdown(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) {
@@ -1088,10 +1090,10 @@ class _SummaryCards extends StatelessWidget {
           content: SizedBox(
             width: 420,
             child: bankAccounts.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: Text('No bank accounts found', style: TextStyle(color: Colors.grey)),
+                      child: Text(AppLocalizations.of(context)?.noBankAccountsFound ?? 'No bank accounts found', style: const TextStyle(color: Colors.grey)),
                     ),
                   )
                 : Column(
@@ -1167,7 +1169,7 @@ class _SummaryCards extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
+              child: Text(loc?.close ?? 'Close'),
             ),
           ],
         );
@@ -1189,7 +1191,7 @@ class _SummaryCards extends StatelessWidget {
                 child: _card(
                   context,
                   label: loc?.cashInHand ?? 'Cash In Hand',
-                  subtitle: 'Physical Cash',
+                  subtitle: loc?.physicalCash ?? 'Physical Cash',
                   value: cashInHand,
                   icon: Icons.payments_rounded,
                   accentColor: const Color(0xFF0D9488),
@@ -1202,7 +1204,7 @@ class _SummaryCards extends StatelessWidget {
                 child: _card(
                   context,
                   label: loc?.bank ?? 'Bank Balance',
-                  subtitle: '${bankAccounts.length} Accs',
+                  subtitle: '${bankAccounts.length} ${loc?.accs ?? "Accs"}',
                   value: bankBalance,
                   icon: Icons.account_balance_rounded,
                   accentColor: const Color(0xFF4F46E5),
@@ -1267,7 +1269,7 @@ class _SummaryCards extends StatelessWidget {
               child: _card(
                 context,
                 label: loc?.cashInHand ?? 'Cash In Hand',
-                subtitle: 'Current physical cash balance',
+                subtitle: loc?.currentPhysicalCashBalance ?? 'Current physical cash balance',
                 value: cashInHand,
                 icon: Icons.payments_rounded,
                 accentColor: const Color(0xFF0D9488),
@@ -1319,7 +1321,7 @@ class _SummaryCards extends StatelessWidget {
               child: _card(
                 context,
                 label: loc?.cashIn ?? 'Total Cash In',
-                subtitle: 'Period receipts',
+                subtitle: loc?.periodReceipts ?? 'Period receipts',
                 value: cashIn,
                 icon: Icons.south_west_rounded,
                 accentColor: const Color(0xFF10B981),
@@ -1331,7 +1333,7 @@ class _SummaryCards extends StatelessWidget {
               child: _card(
                 context,
                 label: loc?.cashOut ?? 'Total Cash Out',
-                subtitle: 'Period payments',
+                subtitle: loc?.periodPayments ?? 'Period payments',
                 value: cashOut,
                 icon: Icons.north_east_rounded,
                 accentColor: const Color(0xFFEF4444),
@@ -1343,7 +1345,7 @@ class _SummaryCards extends StatelessWidget {
               child: _card(
                 context,
                 label: loc?.balance ?? 'Net Cash Flow',
-                subtitle: 'Period net (In - Out)',
+                subtitle: loc?.periodNetInOut ?? 'Period net (In - Out)',
                 value: balance,
                 icon: Icons.swap_vert_rounded,
                 accentColor: balance >= 0 ? const Color(0xFF059669) : const Color(0xFFDC2626),

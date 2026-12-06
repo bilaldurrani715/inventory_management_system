@@ -10,6 +10,7 @@ import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/services/app_control_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:uuid/uuid.dart';
 
 enum AuthMode {
@@ -269,8 +270,8 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Password updated successfully!'),
+            SnackBar(
+              content: Text(AppLocalizations.of(context)?.passwordUpdatedSuccessfully ?? 'Password updated successfully!'),
               backgroundColor: Colors.green,
             ),
           );
@@ -367,25 +368,21 @@ class _LoginScreenState extends State<LoginScreen> {
           AppLogger.w('Cloud business register note: $e');
         }
 
-        final hasPin = await UserDao.hasPassword();
-        if (!hasPin) {
-          if (mounted) {
-            setState(() {
-              mode = AuthMode.createPin;
-              isSyncing = false;
-              loading = false;
-              passCtrl.clear();
-              confirmCtrl.clear();
-            });
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _pinFocusNode.requestFocus();
-            });
-          }
-          return;
+        // Clear any old/ghost PIN data and always require setting a PIN on this device
+        await UserDao.clearAllPinData();
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.createPin;
+            isSyncing = false;
+            loading = false;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _pinFocusNode.requestFocus();
+          });
         }
-
-        if (!mounted) return;
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
+        return;
       } else if (mode == AuthMode.restore) {
         setState(() {
           isSyncing = true;
@@ -556,25 +553,22 @@ class _LoginScreenState extends State<LoginScreen> {
           _syncStatus = 'Restore Complete!';
         });
 
-        final hasPin = await UserDao.hasPassword();
-        if (!hasPin) {
-          if (mounted) {
-            setState(() {
-              mode = AuthMode.createPin;
-              isSyncing = false;
-              loading = false;
-              passCtrl.clear();
-              confirmCtrl.clear();
-            });
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _pinFocusNode.requestFocus();
-            });
-          }
-          return;
+        // 🚀 CRITICAL FIX: On a database restore, ALWAYS require setting up a local PIN
+        // for this device so the user is never bypassed into the dashboard without knowing their PIN.
+        await UserDao.clearAllPinData();
+        if (mounted) {
+          setState(() {
+            mode = AuthMode.createPin;
+            isSyncing = false;
+            loading = false;
+            passCtrl.clear();
+            confirmCtrl.clear();
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _pinFocusNode.requestFocus();
+          });
         }
-
-        if (!mounted) return;
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
+        return;
       }
     } on AuthException catch (e) {
       if (mounted) {
@@ -616,8 +610,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Password reset link sent to your email.'),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)?.passwordResetLinkSent ?? 'Password reset link sent to your email.'),
             backgroundColor: Colors.green,
           ),
         );
@@ -636,63 +630,66 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String _getTitle() {
+    final loc = AppLocalizations.of(context);
     switch (mode) {
       case AuthMode.emailLogin:
-        return 'Cloud Login';
+        return loc?.cloudLogin ?? 'Cloud Login';
       case AuthMode.emailSignup:
-        return 'Create Account';
+        return loc?.createAccount ?? 'Create Account';
       case AuthMode.createPin:
-        return 'Setup Local PIN';
+        return loc?.setupLocalPin ?? 'Setup Local PIN';
       case AuthMode.localLogin:
-        return 'Enter Local PIN';
+        return loc?.enterLocalPin ?? 'Enter Local PIN';
       case AuthMode.selecting:
-        return 'Welcome';
+        return loc?.welcome ?? 'Welcome';
       case AuthMode.createNew:
-        return 'Create Business';
+        return loc?.createBusiness ?? 'Create Business';
       case AuthMode.restore:
-        return 'Restore Database';
+        return loc?.restoreDatabase ?? 'Restore Database';
       case AuthMode.updatePassword:
-        return 'Update Password';
+        return loc?.updatePassword ?? 'Update Password';
     }
   }
 
   String _getSubtitle() {
+    final loc = AppLocalizations.of(context);
     switch (mode) {
       case AuthMode.emailLogin:
-        return 'Login with your cloud account to sync data';
+        return loc?.loginWithCloudSubtitle ?? 'Login with your cloud account to sync data';
       case AuthMode.emailSignup:
-        return 'Create a new cloud account to backup your data';
+        return loc?.createCloudAccountSubtitle ?? 'Create a new cloud account to backup your data';
       case AuthMode.createPin:
-        return 'Create a local PIN for offline access to this device';
+        return loc?.setupLocalPinSubtitle ?? 'Create a local PIN for offline access to this device';
       case AuthMode.localLogin:
-        return 'Enter your offline PIN to access the app';
+        return loc?.enterLocalPinSubtitle ?? 'Enter your offline PIN to access the app';
       case AuthMode.selecting:
-        return 'Would you like to restore an existing database or create a new one?';
+        return loc?.restoreOrCreateSubtitle ?? 'Would you like to restore an existing database or create a new one?';
       case AuthMode.createNew:
-        return 'Initialize a new business in the cloud';
+        return loc?.initBusinessSubtitle ?? 'Initialize a new business in the cloud';
       case AuthMode.restore:
-        return 'Download your business data from the cloud';
+        return loc?.restoreDatabaseSubtitle ?? 'Download your business data from the cloud';
       case AuthMode.updatePassword:
-        return 'Enter your new password below';
+        return loc?.enterNewPasswordSubtitle ?? 'Enter your new password below';
     }
   }
 
   String _getButtonText() {
+    final loc = AppLocalizations.of(context);
     switch (mode) {
       case AuthMode.emailLogin:
-        return 'Login';
+        return loc?.login ?? 'Login';
       case AuthMode.emailSignup:
-        return 'Sign Up';
+        return loc?.signUp ?? 'Sign Up';
       case AuthMode.createPin:
-        return 'Set PIN';
+        return loc?.setPin ?? 'Set PIN';
       case AuthMode.localLogin:
-        return 'Unlock App';
+        return loc?.unlockApp ?? 'Unlock App';
       case AuthMode.createNew:
-        return 'Confirm & Create';
+        return loc?.confirmAndCreate ?? 'Confirm & Create';
       case AuthMode.restore:
-        return 'Start Restore';
+        return loc?.startRestore ?? 'Start Restore';
       case AuthMode.updatePassword:
-        return 'Update Password';
+        return loc?.updatePassword ?? 'Update Password';
       default:
         return '';
     }
@@ -837,9 +834,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: emailCtrl,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email),
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)?.email ?? 'Email',
+                        prefixIcon: const Icon(Icons.email),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -896,7 +893,27 @@ class _LoginScreenState extends State<LoginScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _resetPassword,
-                        child: const Text('Forgot Password?'),
+                        child: Text(AppLocalizations.of(context)?.forgotPassword ?? 'Forgot Password?'),
+                      ),
+                    ),
+
+                  if (mode == AuthMode.localLogin)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () async {
+                          // Allow user to reset their local PIN using cloud authentication
+                          await UserDao.clearAllPinData();
+                          if (mounted) {
+                            setState(() {
+                              mode = AuthMode.emailLogin;
+                              error = null;
+                              passCtrl.clear();
+                              confirmCtrl.clear();
+                            });
+                          }
+                        },
+                        child: Text(AppLocalizations.of(context)?.forgotPinSignInCloud ?? 'Forgot PIN? Sign in with Cloud Account'),
                       ),
                     ),
 
@@ -1130,6 +1147,27 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
+                  if (mode == AuthMode.localLogin) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: isSyncing
+                            ? null
+                            : () async {
+                                await UserDao.clearAllPinData();
+                                if (mounted) {
+                                  setState(() {
+                                    mode = AuthMode.emailLogin;
+                                    error = null;
+                                    passCtrl.clear();
+                                    confirmCtrl.clear();
+                                  });
+                                }
+                              },
+                        child: Text(AppLocalizations.of(context)?.signInAnotherAccount ?? 'Sign in with another account'),
+                      ),
+                    ),
+                  ],
                   if (mode == AuthMode.emailLogin && !_hasCloudSuperAdmin) ...[
                     const SizedBox(height: 16),
                     Center(
@@ -1140,7 +1178,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             mode = AuthMode.emailSignup;
                           });
                         },
-                        child: const Text('First Time Setup? Create Super Admin Account'),
+                        child: Text(AppLocalizations.of(context)?.firstTimeSetupSuperAdmin ?? 'First Time Setup? Create Super Admin Account'),
                       ),
                     ),
                   ],
@@ -1154,7 +1192,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             mode = AuthMode.emailLogin;
                           });
                         },
-                        child: const Text('Already have an account? Login'),
+                        child: Text(AppLocalizations.of(context)?.alreadyHaveAccountLogin ?? 'Already have an account? Login'),
                       ),
                     ),
                   ],
@@ -1171,7 +1209,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   mode = AuthMode.selecting;
                                 });
                               },
-                        child: const Text('Back'),
+                        child: Text(AppLocalizations.of(context)?.back ?? 'Back'),
                       ),
                     ),
                   ],

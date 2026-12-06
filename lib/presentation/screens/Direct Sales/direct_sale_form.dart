@@ -10,6 +10,7 @@ import 'package:inventory_management_system/core/config/invoice_template_config.
 import 'package:inventory_management_system/core/utils/contact_helper.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 class DirectSaleProductItem {
   int? productId;
@@ -185,6 +186,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   /* ========================= ADD PARTY ========================= */
 
   Future<void> _showAddPartyDialog(String type) async {
+    final loc = AppLocalizations.of(context);
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
@@ -194,7 +196,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text(type == 'supplier' ? 'Add Supplier' : 'Add Customer'),
+        title: Text(type == 'supplier' ? (loc?.addSupplier ?? 'Add Supplier') : (loc?.addCustomer ?? 'Add Customer')),
         content: Form(
           key: formKey,
           child: Column(
@@ -203,10 +205,10 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               TextFormField(
                 controller: nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Name',
+                  labelText: '${loc?.name ?? "Name"} *',
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.contacts),
-                    tooltip: 'Import from Contacts',
+                    tooltip: loc?.importFromContacts ?? 'Import from Contacts',
                     onPressed: () async {
                       final contact = await ContactHelper.pickContact();
                       if (contact != null) {
@@ -219,30 +221,30 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   ),
                 ),
                 validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
+                decoration: InputDecoration(
+                  labelText: loc?.phoneOptional ?? 'Phone (optional)',
                 ),
                 keyboardType: TextInputType.phone,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: addressCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Address (optional)',
-                  hintText: 'Enter business or shipping address',
+                decoration: InputDecoration(
+                  labelText: loc?.addressOptional ?? 'Address (optional)',
+                  hintText: loc?.enterBusinessOrShippingAddress ?? 'Enter business or shipping address',
                 ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: balanceCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Previous Balance (optional)',
-                  hintText: 'Enter opening balance if any',
+                decoration: InputDecoration(
+                  labelText: loc?.previousBalanceOptional ?? 'Previous Balance (optional)',
+                  hintText: loc?.enterOpeningBalanceIfAny ?? 'Enter opening balance if any',
                 ),
                 keyboardType: TextInputType.number,
               ),
@@ -252,10 +254,10 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Save'),
+            child: Text(loc?.save ?? 'Save'),
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
@@ -266,7 +268,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               );
 
               if (exists) {
-                _msg('$type already exists');
+                _msg(type == 'supplier' ? (loc?.supplierAlreadyExists ?? 'Supplier already exists') : (loc?.customerAlreadyExists ?? 'Customer already exists'));
                 return;
               }
 
@@ -298,6 +300,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   /* ========================= ADD PRODUCT ========================= */
 
   Future<void> _showAddProductDialog({int? itemIndex}) async {
+    final loc = AppLocalizations.of(context);
     final nameCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
     String unit = 'PCS';
@@ -307,7 +310,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
-          title: const Text('Add Product'),
+          title: Text(loc?.addProduct ?? 'Add Product'),
           content: Form(
             key: formKey,
             child: Column(
@@ -315,31 +318,31 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               children: [
                 TextFormField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Product Name'),
+                  decoration: InputDecoration(labelText: '${loc?.productName ?? "Product Name"} *'),
                   validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
+                      v == null || v.trim().isEmpty ? (loc?.required ?? 'Required') : null,
                 ),
                 if (InvoiceTemplateConfig.showProductUnit) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: unit,
-                    items: const [
-                      DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                      DropdownMenuItem(value: 'KG', child: Text('KG')),
-                      DropdownMenuItem(value: 'M', child: Text('Meter')),
-                      DropdownMenuItem(value: 'SET', child: Text('Set')),
-                      DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                      DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
-                      DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                    items: [
+                      DropdownMenuItem(value: 'PCS', child: Text(loc?.piece ?? 'Piece')),
+                      DropdownMenuItem(value: 'KG', child: Text(loc?.kg ?? 'KG')),
+                      DropdownMenuItem(value: 'M', child: Text(loc?.meter ?? 'Meter')),
+                      DropdownMenuItem(value: 'SET', child: Text(loc?.set ?? 'Set')),
+                      DropdownMenuItem(value: 'CTN', child: Text(loc?.carton ?? 'Carton')),
+                      DropdownMenuItem(value: 'DOZ', child: Text(loc?.dozen ?? 'Dozzen(12)')),
+                      DropdownMenuItem(value: 'NONE', child: Text(loc?.none ?? 'NONE')),
                     ],
                     onChanged: (v) => setDialog(() => unit = v!),
-                    decoration: const InputDecoration(labelText: 'Unit'),
+                    decoration: InputDecoration(labelText: loc?.unit ?? 'Unit'),
                   ),
                 ],
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: priceCtrl,
-                  decoration: const InputDecoration(labelText: 'Sale Price'),
+                  decoration: InputDecoration(labelText: '${loc?.salePrice ?? "Sale Price"} *'),
                   keyboardType: TextInputType.number,
                 ),
               ],
@@ -348,10 +351,10 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
-              child: const Text('Save'),
+              child: Text(loc?.save ?? 'Save'),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
@@ -391,6 +394,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     required String label,
     required List<Map<String, dynamic>> items,
   }) async {
+    final loc = AppLocalizations.of(context);
     final controller = TextEditingController();
     List<Map<String, dynamic>> filtered = List.from(items);
 
@@ -412,7 +416,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             }
 
             return AlertDialog(
-              title: Text('Search $label'),
+              title: Text('${loc?.search ?? "Search"} $label'),
               content: SizedBox(
                 width: MediaQuery.of(context).size.width * 0.85,
                 height: 450,
@@ -421,9 +425,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                     TextField(
                       controller: controller,
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
-                        hintText: 'Type to search...',
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: loc?.typeToSearch ?? 'Type to search...',
                       ),
                       onChanged: filter,
                     ),
@@ -475,36 +479,37 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   /* ========================= SAVE ========================= */
 
   Future<void> _save() async {
+    final loc = AppLocalizations.of(context);
     if (selectedSupplierId == null) {
-      _msg('Please select a Supplier');
+      _msg(loc?.pleaseSelectSupplier ?? 'Please select a Supplier');
       return;
     }
     if (selectedCustomerId == null) {
-      _msg('Please select a Customer');
+      _msg(loc?.pleaseSelectCustomer ?? 'Please select a Customer');
       return;
     }
 
     if (items.isEmpty) {
-      _msg('Please add at least one product');
+      _msg(loc?.pleaseAddAtLeastOneProduct ?? 'Please add at least one product');
       return;
     }
 
     for (int i = 0; i < items.length; i++) {
       final it = items[i];
       if (it.productId == null) {
-        _msg('Please select a product for Item #${i + 1}');
+        _msg('${loc?.item ?? "Item"} #${i + 1}: ${loc?.selectProduct ?? "Please select a product"}');
         return;
       }
       if (it.quantity <= 0) {
-        _msg('Please enter a valid quantity (> 0) for Item #${i + 1}');
+        _msg('${loc?.item ?? "Item"} #${i + 1}: ${loc?.enterValidQuantity ?? "Please enter a valid quantity (> 0)"}');
         return;
       }
       if (it.buyCtrl.text.trim().isEmpty || it.buyPrice < 0) {
-        _msg('Please enter a valid buy price for Item #${i + 1}');
+        _msg('${loc?.item ?? "Item"} #${i + 1}: ${loc?.enterValidPrice ?? "Please enter a valid buy price"}');
         return;
       }
       if (it.saleCtrl.text.trim().isEmpty || it.salePrice < 0) {
-        _msg('Please enter a valid sale price for Item #${i + 1}');
+        _msg('${loc?.item ?? "Item"} #${i + 1}: ${loc?.enterValidPrice ?? "Please enter a valid sale price"}');
         return;
       }
     }
@@ -556,6 +561,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     if (_loading) {
       return const SizedBox(
         height: 200,
@@ -595,7 +601,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
           // Parties Row
           _row(
-            label: 'Supplier',
+            label: loc?.supplier ?? 'Supplier',
             items: suppliers,
             value: selectedSupplierId,
             onChanged: (v) => setState(() => selectedSupplierId = v),
@@ -604,7 +610,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
           const SizedBox(height: 12),
 
           _row(
-            label: 'Customer',
+            label: loc?.customer ?? 'Customer',
             items: customers,
             value: selectedCustomerId,
             onChanged: (v) => setState(() => selectedCustomerId = v),
@@ -633,7 +639,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Add Another Product'),
+                  label: Text(loc?.addAnotherProduct ?? 'Add Another Product'),
                   onPressed: () {
                     setState(() {
                       _addItem();
@@ -652,7 +658,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             Center(
               child: TextButton.icon(
                 icon: const Icon(Icons.add_circle_outline, size: 18),
-                label: const Text('+ Add More Products'),
+                label: Text(loc?.addMoreProducts ?? '+ Add More Products'),
                 onPressed: () {
                   setState(() {
                     _addItem();
@@ -678,7 +684,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Items & Quantity:', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                    Text(loc?.totalItemsAndQuantityColon ?? 'Total Items & Quantity:', style: const TextStyle(fontSize: 13, color: Colors.grey)),
                     Text(
                       '${items.length} Items ($totalQty Qty)',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
@@ -689,7 +695,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Buy Amount:', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                    Text(loc?.totalBuyAmountColon ?? 'Total Buy Amount:', style: const TextStyle(fontSize: 13, color: Colors.grey)),
                     Text(
                       'Rs ${CurrencyFormatter.format(totalBuy)}',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -700,7 +706,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Sale Amount:', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                    Text(loc?.totalSaleAmountColon ?? 'Total Sale Amount:', style: const TextStyle(fontSize: 13, color: Colors.grey)),
                     Text(
                       'Rs ${CurrencyFormatter.format(totalSale)}',
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
@@ -711,7 +717,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Net Profit:', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                    Text(loc?.netProfitColon ?? 'Net Profit:', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                     Text(
                       'Rs ${CurrencyFormatter.format(totalProfit)}',
                       style: TextStyle(
@@ -729,7 +735,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
           const SizedBox(height: 20),
 
           // Payment Mode Selector
-          const Text('Payment Mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey)),
+          Text(loc?.paymentMode ?? 'Payment Mode', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 6),
           ToggleButtons(
             isSelected: [paymentType == 'cash', paymentType == 'bank'],
@@ -741,14 +747,14 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             borderRadius: BorderRadius.circular(8),
             selectedColor: Colors.white,
             fillColor: Theme.of(context).primaryColor,
-            children: const [
+            children: [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 child: Row(
                   children: [
                     Icon(Icons.money, size: 16),
                     SizedBox(width: 6),
-                    Text('Cash'),
+                    Text(loc?.cash ?? 'Cash'),
                   ],
                 ),
               ),
@@ -758,7 +764,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   children: [
                     Icon(Icons.account_balance, size: 16),
                     SizedBox(width: 6),
-                    Text('Bank'),
+                    Text(loc?.bank ?? 'Bank'),
                   ],
                 ),
               ),
@@ -771,7 +777,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               DropdownButtonFormField<int>(
                 initialValue: selectedBankAccountId,
                 decoration: InputDecoration(
-                  labelText: 'Select Bank Account',
+                  labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -803,14 +809,14 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 Expanded(
                   child: TextField(
                     controller: bankCtrl,
-                    decoration: const InputDecoration(labelText: 'Bank Name'),
+                    decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: accCtrl,
-                    decoration: const InputDecoration(labelText: 'Account #'),
+                    decoration: InputDecoration(labelText: loc?.accountHash ?? 'Account #'),
                   ),
                 ),
               ],
@@ -818,9 +824,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
             const SizedBox(height: 10),
             TextField(
               controller: refCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Transaction Ref / Cheque # (Optional)',
-                prefixIcon: Icon(Icons.receipt_outlined),
+              decoration: InputDecoration(
+                labelText: loc?.transactionRefChequeOptional ?? 'Transaction Ref / Cheque # (Optional)',
+                prefixIcon: const Icon(Icons.receipt_outlined),
               ),
             ),
           ],
@@ -829,9 +835,9 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
           TextField(
             controller: noteCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Note / Description (Optional)',
-              prefixIcon: Icon(Icons.note_alt_outlined),
+            decoration: InputDecoration(
+              labelText: loc?.noteDescriptionOptional ?? 'Note / Description (Optional)',
+              prefixIcon: const Icon(Icons.note_alt_outlined),
             ),
           ),
 
@@ -862,7 +868,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               icon: const Icon(Icons.save),
-              label: Text(widget.sale == null ? 'Save All (${items.length} Products)' : 'Save Changes'),
+              label: Text(widget.sale == null ? '${loc?.saveAll ?? "Save All"} (${items.length} ${loc?.products ?? "Products"})' : (loc?.saveChanges ?? 'Save Changes')),
               onPressed: _save,
             ),
           ),
@@ -872,6 +878,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
   }
 
   Widget _buildProductItemCard(int index) {
+    final loc = AppLocalizations.of(context);
     final item = items[index];
 
     return Container(
@@ -897,7 +904,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'Item #${index + 1}',
+                      '${loc?.item ?? "Item"} #${index + 1}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -910,7 +917,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
               if (items.length > 1 && widget.sale == null)
                 IconButton(
                   icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
-                  tooltip: 'Remove product',
+                  tooltip: loc?.removeProduct ?? 'Remove product',
                   visualDensity: VisualDensity.compact,
                   onPressed: () => _removeItem(index),
                 ),
@@ -920,7 +927,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
 
           // Product Selector
           _row(
-            label: 'Product',
+            label: loc?.product ?? 'Product',
             items: products,
             value: item.productId,
             onChanged: (v) {
@@ -954,19 +961,19 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   children: [
                     TextField(
                       controller: item.qtyCtrl,
-                      decoration: const InputDecoration(labelText: 'Quantity', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: loc?.quantity ?? 'Quantity', border: const OutlineInputBorder()),
                       keyboardType: TextInputType.number,
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: item.buyCtrl,
-                      decoration: const InputDecoration(labelText: 'Buy Price', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: loc?.buyPrice ?? 'Buy Price', border: const OutlineInputBorder()),
                       keyboardType: TextInputType.number,
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: item.saleCtrl,
-                      decoration: const InputDecoration(labelText: 'Sale Price', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: loc?.salePrice ?? 'Sale Price', border: const OutlineInputBorder()),
                       keyboardType: TextInputType.number,
                     ),
                   ],
@@ -977,8 +984,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   Expanded(
                     child: TextField(
                       controller: item.qtyCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Quantity',
+                      decoration: InputDecoration(
+                        labelText: loc?.quantity ?? 'Quantity',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       ),
@@ -989,8 +996,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   Expanded(
                     child: TextField(
                       controller: item.buyCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Buy Price',
+                      decoration: InputDecoration(
+                        labelText: loc?.buyPrice ?? 'Buy Price',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       ),
@@ -1001,8 +1008,8 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                   Expanded(
                     child: TextField(
                       controller: item.saleCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Sale Price',
+                      decoration: InputDecoration(
+                        labelText: loc?.salePrice ?? 'Sale Price',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       ),
@@ -1027,15 +1034,15 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Buy: Rs ${CurrencyFormatter.format(item.totalBuy)}',
+                    '${loc?.buyColon ?? "Buy:"} Rs ${CurrencyFormatter.format(item.totalBuy)}',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
                   ),
                   Text(
-                    'Sale: Rs ${CurrencyFormatter.format(item.totalSale)}',
+                    '${loc?.saleColon ?? "Sale:"} Rs ${CurrencyFormatter.format(item.totalSale)}',
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    'Profit: Rs ${CurrencyFormatter.format(item.profit)}',
+                    '${loc?.profitColon ?? "Profit:"} Rs ${CurrencyFormatter.format(item.profit)}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -1058,6 +1065,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
     required ValueChanged<int?> onChanged,
     required VoidCallback onAdd,
   }) {
+    final loc = AppLocalizations.of(context);
     final selectedItem = items.firstWhere((e) => e['id'] == value, orElse: () => {});
     final rawName = selectedItem['name'] ?? '';
     
@@ -1094,7 +1102,7 @@ class _DirectSalesFormState extends State<DirectSalesForm> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
               child: Text(
-                value == null ? 'Select $label' : selectedName,
+                value == null ? '${loc?.select ?? "Select"} $label' : selectedName,
                 style: TextStyle(
                   color: value == null
                       ? Colors.grey

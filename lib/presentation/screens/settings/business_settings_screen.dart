@@ -39,6 +39,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
   bool _askCustomerCnic = false;
   bool _enableImeiSerial = false;
   bool _printImeiOnInvoice = true;
+  AppLocalizations? get loc => AppLocalizations.of(context);
 
   // Custom Fields
   List<Map<String, dynamic>> _customFields = [];
@@ -137,25 +138,25 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.warning, color: Colors.red),
-                SizedBox(width: 8),
-                Text('Warning!'),
+                const Icon(Icons.warning, color: Colors.red),
+                const SizedBox(width: 8),
+                Text(loc?.warning ?? 'Warning!'),
               ],
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Are you sure you want to delete this business? All data related to this business will be hidden. This action cannot be undone.',
+                Text(
+                  loc?.deleteBusinessConfirmMsg ?? 'Are you sure you want to delete this business? All data related to this business will be hidden. This action cannot be undone.',
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: passwordCtrl,
                   obscureText: obscureDialogPass,
                   decoration: InputDecoration(
-                    labelText: 'Enter Secret Password to Confirm',
+                    labelText: loc?.enterSecretPasswordToConfirm ?? 'Enter Secret Password to Confirm',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -174,15 +175,15 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(loc?.cancel ?? 'Cancel'),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                 onPressed: () {
                   if (passwordCtrl.text != _secretPasswordCtrl.text) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(
-                        content: Text('Incorrect secret password!'),
+                      SnackBar(
+                        content: Text(loc?.incorrectSecretPassword ?? 'Incorrect secret password!'),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -190,8 +191,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                   }
                   Navigator.pop(ctx, true);
                 },
-                child: const Text(
-                  'Yes, Delete',
+                child: Text(
+                  loc?.yesDelete ?? 'Yes, Delete',
                   style: TextStyle(color: Colors.white),
                 ),
               ),
@@ -211,8 +212,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Business deleted successfully!'),
+          SnackBar(
+            content: Text(loc?.businessDeletedSuccessfully ?? 'Business deleted successfully!'),
             backgroundColor: Colors.red,
             duration: Duration(seconds: 3),
           ),
@@ -245,7 +246,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                   TextField(
                     controller: nameCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Field Name (e.g. Brand)',
+                      labelText: loc?.fieldNameBrand ?? 'Field Name (e.g. Brand)',
                     ),
                   ),
                   SizedBox(height: 16),
@@ -272,7 +273,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                       ),
                     ],
                     onChanged: (val) => setDialogState(() => type = val!),
-                    decoration: const InputDecoration(labelText: 'Field Type'),
+                    decoration: InputDecoration(labelText: loc?.fieldType ?? 'Field Type'),
                   ),
                   const SizedBox(height: 16),
                   CheckboxListTile(
@@ -341,8 +342,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                   AppLocalizations.of(context)?.productCustomFields ??
                   'Product Custom Fields',
             ),
-            const Tab(
-              text: 'Sale Invoice Attributes',
+            Tab(
+              text: loc?.saleInvoiceAttributes ?? 'Sale Invoice Attributes',
             ),
           ],
         ),
@@ -371,17 +372,17 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         const SizedBox(height: 16),
         TextFormField(
           controller: _phoneCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Contact Number',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.contactNumber ?? 'Contact Number',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
         TextFormField(
           controller: _addressCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Business Address',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.businessAddress ?? 'Business Address',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 32),
@@ -394,8 +395,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           controller: _secretPasswordCtrl,
           obscureText: _obscureSecretPassword,
           decoration: InputDecoration(
-            labelText: 'Business Default Secret Code (Fallback)',
-            helperText: 'Fallback code if a Super Admin or user has not set their personal code',
+            labelText: loc?.businessDefaultSecretCodeFallback ?? 'Business Default Secret Code (Fallback)',
+            helperText: loc?.fallbackCodeIfSuperAdminNotSet ?? 'Fallback code if a Super Admin or user has not set their personal code',
             border: const OutlineInputBorder(),
             suffixIcon: IconButton(
               icon: Icon(
@@ -417,16 +418,16 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         const SizedBox(height: 16),
         TextField(
           controller: _prefixCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Invoice Prefix (e.g. INV-)',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.invoicePrefixEg ?? 'Invoice Prefix (e.g. INV-)',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
         TextField(
           controller: _footerCtrl,
           decoration: InputDecoration(
-            labelText: 'Invoice Footer Message',
+            labelText: loc?.invoiceFooterMessage ?? 'Invoice Footer Message',
             border: OutlineInputBorder(),
           ),
         ),
@@ -434,9 +435,9 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           const SizedBox(height: 16),
           TextField(
             controller: _salesmenListCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Salesmen / Order Bookers (Comma Separated, e.g. Ali Khan, Faheem K, Usman)',
-              helperText: 'Enter names of salesmen separated by commas. These will be selectable when creating new transactions.',
+            decoration: InputDecoration(
+              labelText: loc?.salesmenOrderBookersCommaSeparated ?? 'Salesmen / Order Bookers (Comma Separated, e.g. Ali Khan, Faheem K, Usman)',
+              helperText: loc?.enterNamesOfSalesmenSeparatedByCommas ?? 'Enter names of salesmen separated by commas. These will be selectable when creating new transactions.',
               border: OutlineInputBorder(),
             ),
           ),
@@ -480,38 +481,43 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             if (InvoiceTemplateConfig.showNajidTemplate)
               DropdownMenuItem(
                 value: 'Najid Fancy Showroom',
-                child: Text('Najid Fancy Showroom'),
+                child: Text(loc?.najidFancyShowroom ?? 'Najid Fancy Showroom'),
               ),
             if (InvoiceTemplateConfig.showKhanbazTemplate)
               DropdownMenuItem(
                 value: 'Khanbaz',
-                child: Text('Khanbaz Traders (Classic Grid)'),
+                child: Text(loc?.khanbazTradersClassicGrid ?? 'Khanbaz Traders (Classic Grid)'),
               ),
             if (InvoiceTemplateConfig.showHassanTemplate)
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'Hassan Enterprises',
-                child: Text('Hassan Enterprises (Pharma Distributor)'),
+                child: Text(loc?.hassanEnterprisesPharma ?? 'Hassan Enterprises (Pharma Distributor)'),
               ),
             if (InvoiceTemplateConfig.showMasterAutoTemplate)
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'Master Auto',
-                child: Text('Master Auto (Sale Invoice)'),
+                child: Text(loc?.masterAutoSaleInvoice ?? 'Master Auto (Sale Invoice)'),
               ),
             if (InvoiceTemplateConfig.showSufyanTemplate)
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'Sufyan and Brothers',
-                child: Text('Sufyan and Brothers'),
+                child: Text(loc?.sufyanAndBrothers ?? 'Sufyan and Brothers'),
               ),
             if (InvoiceTemplateConfig.showSalmanMobileTemplate)
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'Salman Mobile',
-                child: Text('Salman Mobile (Bannu Sale & Purchase)'),
+                child: Text(loc?.salmanMobileBannu ?? 'Salman Mobile (Bannu Sale & Purchase)'),
+              ),
+            if (InvoiceTemplateConfig.showRazaTemplate)
+              DropdownMenuItem(
+                value: 'Raza and Ahmad',
+                child: Text(loc?.razaAndAhmadTraders ?? 'Raza and Ahmad Traders'),
               ),
           ],
           onChanged: (val) => setState(() => _template = val!),
-          decoration: const InputDecoration(
-            labelText: 'Invoice Template',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.invoiceTemplate ?? 'Invoice Template',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
@@ -643,7 +649,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: Text('Preview Najid Fancy Showroom Template'),
+              label: Text(loc?.previewNajidFancyShowroomTemplate ?? 'Preview Najid Fancy Showroom Template'),
               onPressed: () {
                 PdfService.generateNajidInvoicePdf(
                   party: {
@@ -718,7 +724,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: Text('Preview Khanbaz Traders Template'),
+              label: Text(loc?.previewKhanbazTradersTemplate ?? 'Preview Khanbaz Traders Template'),
               onPressed: () {
                 PdfService.generateKhanbazInvoicePdf(
                   party: {
@@ -761,7 +767,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Hassan Enterprises (Pharma) Template'),
+              label: Text(loc?.previewHassanEnterprisesTemplate ?? 'Preview Hassan Enterprises (Pharma) Template'),
               onPressed: () {
                 PdfService.generateHassanInvoicePdf(
                   party: {
@@ -868,7 +874,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Master Auto Template'),
+              label: Text(loc?.previewMasterAutoTemplate ?? 'Preview Master Auto Template'),
               onPressed: () {
                 PdfService.generateMasterAutoInvoicePdf(
                   party: {
@@ -936,7 +942,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Sufyan and Brothers Template'),
+              label: Text(loc?.previewSufyanAndBrothersTemplate ?? 'Preview Sufyan and Brothers Template'),
               onPressed: () {
                 PdfService.generateSufyanInvoicePdf(
                   party: {
@@ -984,7 +990,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Preview Salman Mobile Template'),
+              label: Text(loc?.previewSalmanMobileTemplate ?? 'Preview Salman Mobile Template'),
               onPressed: () {
                 PdfService.generateSalmanMobileInvoicePdf(
                   party: {
@@ -1021,6 +1027,59 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               },
             ),
           ),
+        if (_template == 'Raza and Ahmad' && InvoiceTemplateConfig.showRazaTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: Text(loc?.previewRazaTemplate ?? 'Preview Raza and Ahmad Template'),
+              onPressed: () {
+                PdfService.generateRazaInvoicePdf(
+                  party: {
+                    'name': 'Haji Muhammad Khan',
+                    'phone': '0333-1234567',
+                    'address': 'Main Bazar Bannu City',
+                  },
+                  invoice: {
+                    'bill_no': '011068',
+                    'created_at': DateTime.now().toIso8601String(),
+                    'total': 48500.0,
+                    'paid_amount': 40000.0,
+                    'received': 40000.0,
+                  },
+                  items: [
+                    {
+                      'product_name': 'چائے سپریم (Supreme Tea 1kg)',
+                      'quantity': 5,
+                      'price': 1450.0,
+                      'base_unit': 'Pcs',
+                    },
+                    {
+                      'product_name': 'حبیب کوکنگ آئل (Habib Oil 5L)',
+                      'quantity': 2,
+                      'price': 2850.0,
+                      'base_unit': 'Tin',
+                    },
+                    {
+                      'product_name': 'چینی (Sugar 50kg Bag)',
+                      'quantity': 10,
+                      'price': 3550.0,
+                      'base_unit': 'Bag',
+                    },
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                  },
+                  context: context,
+                );
+              },
+            ),
+          ),
           
         const SizedBox(height: 32),
         Text(
@@ -1030,9 +1089,9 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         const SizedBox(height: 16),
         TextField(
           controller: _currencyCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Currency Symbol',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.currencySymbol ?? 'Currency Symbol',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
@@ -1075,34 +1134,34 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         ),
 
         const SizedBox(height: 24),
-        const Text(
-          'Business Nature & Client/Sale Fields',
+        Text(
+          loc?.businessNatureClientSaleFields ?? 'Business Nature & Client/Sale Fields',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
         Text(
-          'Configure extra client details (like Father Name, CNIC) or IMEI / Serial number tracking based on your business nature.',
+          loc?.configureExtraClientDetailsDesc ?? 'Configure extra client details (like Father Name, CNIC) or IMEI / Serial number tracking based on your business nature.',
           style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           value: _businessType,
-          decoration: const InputDecoration(
-            labelText: 'Business Type Preset',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.businessTypePreset ?? 'Business Type Preset',
+            border: const OutlineInputBorder(),
           ),
-          items: const [
+          items: [
             DropdownMenuItem(
               value: 'GENERAL',
-              child: Text('General Retail / Grocery (Standard Checkout)'),
+              child: Text(loc?.generalRetailGroceryStandard ?? 'General Retail / Grocery (Standard Checkout)'),
             ),
             DropdownMenuItem(
               value: 'MOBILE_ELECTRONICS',
-              child: Text('Mobile & Electronics (IMEI + CNIC + Father Name)'),
+              child: Text(loc?.mobileElectronicsImeiCnic ?? 'Mobile & Electronics (IMEI + CNIC + Father Name)'),
             ),
             DropdownMenuItem(
               value: 'CUSTOM',
-              child: Text('Custom Configuration'),
+              child: Text(loc?.customConfiguration ?? 'Custom Configuration'),
             ),
           ],
           onChanged: (val) {
@@ -1124,8 +1183,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         ),
         const SizedBox(height: 12),
         SwitchListTile(
-          title: const Text('Ask Customer Father Name'),
-          subtitle: const Text('Required for mobile sales, hire purchase / installments, and legal verification'),
+          title: Text(loc?.askCustomerFatherName ?? 'Ask Customer Father Name'),
+          subtitle: Text(loc?.requiredForMobileSalesDesc ?? 'Required for mobile sales, hire purchase / installments, and legal verification'),
           value: _askCustomerFatherName,
           onChanged: (val) => setState(() {
             _askCustomerFatherName = val;
@@ -1133,8 +1192,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           }),
         ),
         SwitchListTile(
-          title: const Text('Ask Customer CNIC / National ID'),
-          subtitle: const Text('Record National ID of buyer (anti-theft & police verification)'),
+          title: Text(loc?.askCustomerCnicNationalId ?? 'Ask Customer CNIC / National ID'),
+          subtitle: Text(loc?.recordNationalIdBuyerDesc ?? 'Record National ID of buyer (anti-theft & police verification)'),
           value: _askCustomerCnic,
           onChanged: (val) => setState(() {
             _askCustomerCnic = val;
@@ -1142,8 +1201,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           }),
         ),
         SwitchListTile(
-          title: const Text('Enable IMEI / Serial Number Tracking on Sales'),
-          subtitle: const Text('Allows entering or scanning IMEI/Serial number for each phone/device sold'),
+          title: Text(loc?.enableImeiSerialTrackingOnSales ?? 'Enable IMEI / Serial Number Tracking on Sales'),
+          subtitle: Text(loc?.allowsEnteringScanningImeiDesc ?? 'Allows entering or scanning IMEI/Serial number for each phone/device sold'),
           value: _enableImeiSerial,
           onChanged: (val) => setState(() {
             _enableImeiSerial = val;
@@ -1151,8 +1210,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
           }),
         ),
         SwitchListTile(
-          title: const Text('Print IMEI & Customer Details on Receipt'),
-          subtitle: const Text('Display IMEI number, CNIC, and Father Name on thermal & PDF invoices'),
+          title: Text(loc?.printImeiCustomerDetailsOnReceipt ?? 'Print IMEI & Customer Details on Receipt'),
+          subtitle: Text(loc?.displayImeiCnicFatherNameDesc ?? 'Display IMEI number, CNIC, and Father Name on thermal & PDF invoices'),
           value: _printImeiOnInvoice,
           onChanged: (val) => setState(() => _printImeiOnInvoice = val),
         ),
@@ -1176,7 +1235,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
             elevation: 0,
             side: const BorderSide(color: Colors.red, width: 1),
           ),
-          child: const Text('Delete Business'),
+          child: Text(loc?.deleteBusiness ?? 'Delete Business'),
         ),
       ],
     );
@@ -1194,14 +1253,14 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Add Sale Invoice Attribute'),
+              title: Text(loc?.addSaleInvoiceAttribute ?? 'Add Sale Invoice Attribute'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'This field will be captured during sale and saved only on the sale invoice (e.g. IMEI, Model, Engine No).',
+                    Text(
+                      loc?.saleAttributeCaptureNotice ?? 'This field will be captured during sale and saved only on the sale invoice (e.g. IMEI, Model, Engine No).',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     const SizedBox(height: 12),
@@ -1229,27 +1288,27 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                     const SizedBox(height: 12),
                     TextField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Attribute Name *',
-                        hintText: 'e.g. IMEI 1, Battery Health',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: loc?.attributeNameRequired ?? 'Attribute Name *',
+                        hintText: loc?.attributeNameHint ?? 'e.g. IMEI 1, Battery Health',
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       value: type,
-                      items: const [
-                        DropdownMenuItem(value: 'text', child: Text('Text')),
-                        DropdownMenuItem(value: 'number', child: Text('Number')),
-                        DropdownMenuItem(value: 'date', child: Text('Date')),
+                      items: [
+                        DropdownMenuItem(value: 'text', child: Text(loc?.text ?? 'Text')),
+                        DropdownMenuItem(value: 'number', child: Text(loc?.number ?? 'Number')),
+                        DropdownMenuItem(value: 'date', child: Text(loc?.date ?? 'Date')),
                       ],
                       onChanged: (val) => setDialogState(() => type = val!),
-                      decoration: const InputDecoration(labelText: 'Field Type', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: loc?.fieldType ?? 'Field Type', border: const OutlineInputBorder()),
                     ),
                     const SizedBox(height: 8),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Required on Checkout?'),
+                      title: Text(loc?.requiredOnCheckout ?? 'Required on Checkout?'),
                       value: isRequired,
                       onChanged: (val) => setDialogState(() => isRequired = val!),
                     ),
@@ -1259,7 +1318,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(loc?.cancel ?? 'Cancel'),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -1281,7 +1340,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                     Navigator.pop(context);
                     _loadData();
                   },
-                  child: const Text('Add Attribute'),
+                  child: Text(loc?.addAttribute ?? 'Add Attribute'),
                 ),
               ],
             );
@@ -1327,7 +1386,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                 ),
                 onPressed: () => _showAddSaleFieldDialog(),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Attribute'),
+                label: Text(loc?.addAttribute ?? 'Add Attribute'),
               ),
             ],
           ),
@@ -1343,13 +1402,13 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                       children: [
                         Icon(Icons.dashboard_customize_outlined, size: 48, color: Colors.grey.shade400),
                         const SizedBox(height: 12),
-                        const Text(
-                          'No Sale Invoice Attributes Defined',
+                        Text(
+                          loc?.noSaleInvoiceAttributesDefined ?? 'No Sale Invoice Attributes Defined',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Add fields like IMEI, Phone Model, Warranty, Chassis No, or Color to capture them whenever an item is sold.',
+                        Text(
+                          loc?.addFieldsLikeImeiDesc ?? 'Add fields like IMEI, Phone Model, Warranty, Chassis No, or Color to capture them whenever an item is sold.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.grey, fontSize: 13),
                         ),
@@ -1361,17 +1420,17 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                           children: [
                             ActionChip(
                               avatar: const Icon(Icons.add, size: 14),
-                              label: const Text('+ IMEI Number'),
+                              label: Text(loc?.plusImeiNumber ?? '+ IMEI Number'),
                               onPressed: () => _showAddSaleFieldDialog(initialName: 'IMEI Number'),
                             ),
                             ActionChip(
                               avatar: const Icon(Icons.add, size: 14),
-                              label: const Text('+ Phone Model'),
+                              label: Text(loc?.plusPhoneModel ?? '+ Phone Model'),
                               onPressed: () => _showAddSaleFieldDialog(initialName: 'Phone Model'),
                             ),
                             ActionChip(
                               avatar: const Icon(Icons.add, size: 14),
-                              label: const Text('+ Warranty Period'),
+                              label: Text(loc?.plusWarrantyPeriod ?? '+ Warranty Period'),
                               onPressed: () => _showAddSaleFieldDialog(initialName: 'Warranty Period'),
                             ),
                           ],
@@ -1392,13 +1451,13 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                       ),
                       title: Text(field['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                        'Type: ${field['type']} | Required on sale: ${field['is_required'] == 1 ? 'Yes' : 'No'}',
+                        '${loc?.typeColon ?? "Type:"} ${field['type']} | ${loc?.requiredOnSaleColon ?? "Required on sale:"} ${field['is_required'] == 1 ? (loc?.yes ?? "Yes") : (loc?.no ?? "No")}',
                         style: const TextStyle(fontSize: 12),
                       ),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline, color: Colors.red),
                         onPressed: () => _deleteSaleField(field['id']),
-                        tooltip: 'Delete field',
+                        tooltip: loc?.deleteFieldTooltip ?? 'Delete field',
                       ),
                     );
                   },
@@ -1438,7 +1497,7 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               return ListTile(
                 title: Text(field['name']),
                 subtitle: Text(
-                  'Type: ${field['type']} | Required: ${field['is_required'] == 1 ? 'Yes' : 'No'}',
+                  '${loc?.typeColon ?? "Type:"} ${field['type']} | ${loc?.requiredColon ?? "Required:"} ${field['is_required'] == 1 ? (loc?.yes ?? "Yes") : (loc?.no ?? "No")}',
                 ),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete, color: Colors.red),

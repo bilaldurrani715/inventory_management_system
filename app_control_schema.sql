@@ -1,7 +1,7 @@
 -- =======================================================================================
 -- APP CONTROL / REMOTE KILL SWITCH (BLOCK APP FOR CLIENT)
 -- Run this in your Supabase SQL Editor:
--- https://supabase.com/dashboard/project/hhmjgeckkcsqqmyudryq/sql
+-- https://supabase.com/dashboard/project/mjcgynxflwesvqnadgwq/sql
 -- =======================================================================================
 
 -- 1. Create app_control table

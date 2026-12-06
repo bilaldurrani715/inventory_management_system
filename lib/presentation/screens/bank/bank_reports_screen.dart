@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/bank_transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -15,6 +16,7 @@ class BankReportsScreen extends StatefulWidget {
 }
 
 class _BankReportsScreenState extends State<BankReportsScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   String _selectedPeriod = 'DAILY';
   bool _isLoading = true;
   double _totalDeposits = 0.0;
@@ -57,7 +59,7 @@ class _BankReportsScreenState extends State<BankReportsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Bank Reports', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(loc?.bankReports ?? 'Bank Reports', style: const TextStyle(fontWeight: FontWeight.bold)),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -85,11 +87,11 @@ class _BankReportsScreenState extends State<BankReportsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 16.0),
                         child: SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'DAILY', label: Text('Daily')),
-                            ButtonSegment(value: 'WEEKLY', label: Text('Weekly')),
-                            ButtonSegment(value: 'MONTHLY', label: Text('Monthly')),
-                            ButtonSegment(value: 'YEARLY', label: Text('Yearly')),
+                          segments: [
+                            ButtonSegment(value: 'DAILY', label: Text(AppLocalizations.of(context)?.daily ?? 'Daily')),
+                            ButtonSegment(value: 'WEEKLY', label: Text(AppLocalizations.of(context)?.weekly ?? 'Weekly')),
+                            ButtonSegment(value: 'MONTHLY', label: Text(AppLocalizations.of(context)?.monthly ?? 'Monthly')),
+                            ButtonSegment(value: 'YEARLY', label: Text(AppLocalizations.of(context)?.yearly ?? 'Yearly')),
                           ],
                           selected: {_selectedPeriod},
                           onSelectionChanged: (Set<String> newSelection) {
@@ -107,21 +109,21 @@ class _BankReportsScreenState extends State<BankReportsScreen> {
                             : ListView(
                                 children: [
                                   _buildSummaryCard(
-                                    title: 'Total Deposits',
+                                    title: AppLocalizations.of(context)?.totalDeposits ?? 'Total Deposits',
                                     amount: _totalDeposits,
                                     color: Colors.green,
                                     icon: Icons.arrow_downward,
                                   ),
                                   const SizedBox(height: 16),
                                   _buildSummaryCard(
-                                    title: 'Total Withdrawals',
+                                    title: AppLocalizations.of(context)?.totalWithdrawals ?? 'Total Withdrawals',
                                     amount: _totalWithdrawals,
                                     color: Colors.red,
                                     icon: Icons.arrow_upward,
                                   ),
                                   const SizedBox(height: 16),
                                   _buildSummaryCard(
-                                    title: 'Net Flow',
+                                    title: AppLocalizations.of(context)?.netFlow ?? 'Net Flow',
                                     amount: _totalDeposits - _totalWithdrawals,
                                     color: (_totalDeposits - _totalWithdrawals) >= 0 ? Colors.blue : Colors.orange,
                                     icon: Icons.account_balance_wallet,

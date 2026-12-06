@@ -46,6 +46,9 @@ class EditItemRow {
   late TextEditingController qtyCtrl;
   late TextEditingController priceCtrl;
   late TextEditingController discountCtrl;
+  late TextEditingController costRateCtrl;
+  double? customCostRate;
+  bool useCustomCostRate;
 
   bool isReleased;
 
@@ -56,6 +59,8 @@ class EditItemRow {
     required double saleQty,
     required double baseQty,
     required double price,
+    this.customCostRate,
+    this.useCustomCostRate = false,
     required this.saleUnit,
     required this.baseUnit,
     this.useConversion = false,
@@ -71,8 +76,16 @@ class EditItemRow {
     Map<String, String>? initialCustomFields,
     this.serialNo,
   }) {
+    if (customCostRate != null && customCostRate! > 0) {
+      useCustomCostRate = true;
+    }
     qtyCtrl = TextEditingController(text: saleQty.toString());
     priceCtrl = TextEditingController(text: price.toString());
+    costRateCtrl = TextEditingController(
+      text: (customCostRate != null && customCostRate! > 0)
+          ? customCostRate.toString()
+          : '',
+    );
     discountCtrl = TextEditingController(text: discountValue > 0 ? discountValue.toString() : '');
     if (initialCustomFields != null && initialCustomFields.isNotEmpty) {
       customFieldValues = Map<String, String>.from(initialCustomFields);
@@ -97,6 +110,7 @@ class EditItemRow {
   void dispose() {
     qtyCtrl.dispose();
     priceCtrl.dispose();
+    costRateCtrl.dispose();
     discountCtrl.dispose();
     for (final c in customFieldControllers.values) {
       c.dispose();

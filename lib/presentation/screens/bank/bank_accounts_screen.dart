@@ -10,6 +10,8 @@ import 'package:inventory_management_system/presentation/screens/Cash Book/widge
 
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 
+import '../../../l10n/app_localizations.dart';
+
 const double kTabletWidth = 900;
 
 class BankAccountsScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class BankAccountsScreen extends StatefulWidget {
 }
 
 class _BankAccountsScreenState extends State<BankAccountsScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   List<Map<String, dynamic>> _accounts = [];
   bool _isLoading = true;
   int _businessId = 1;
@@ -60,7 +63,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text('Confirm $actionLabel'),
+        title: Text('${loc?.confirm ?? "Confirm"} $actionLabel'),
         content: AppTextField(
           controller: pinCtrl,
           label: 'Enter PIN',
@@ -70,7 +73,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -80,8 +83,8 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                 Navigator.pop(ctx, true);
               } else {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(
-                    content: Text('Invalid PIN. Please try again.'),
+                  SnackBar(
+                    content: Text(loc?.invalidPinTryAgain ?? 'Invalid PIN. Please try again.'),
                     backgroundColor: Colors.red,
                   ),
                 );
@@ -106,11 +109,11 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange),
-              SizedBox(width: 8),
-              Text('Cannot Delete Account'),
+              const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+              const SizedBox(width: 8),
+              Text(loc?.cannotDeleteAccount ?? 'Cannot Delete Account'),
             ],
           ),
           content: Text(
@@ -120,7 +123,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
@@ -128,7 +131,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-              label: const Text('Transfer Funds'),
+              label: Text(loc?.transferFunds ?? 'Transfer Funds'),
               onPressed: () {
                 Navigator.pop(ctx);
                 AccountTransferDialog.show(context, onSaved: _loadAccounts);
@@ -144,14 +147,14 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Bank Account'),
+        title: Text(loc?.deleteBankAccount ?? 'Delete Bank Account'),
         content: Text(
-          'Do you want to delete the account "${acc['bank_name']} - ${acc['account_title']}"?',
+          '${loc?.deleteBankAccountConfirm ?? "Do you want to delete the account"} "${acc['bank_name']} - ${acc['account_title']}"?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('No'),
+            child: Text(loc?.no ?? 'No'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -159,7 +162,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Yes, Delete'),
+            child: Text(loc?.yesDelete ?? 'Yes, Delete'),
           ),
         ],
       ),
@@ -207,30 +210,30 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                 children: [
                   TextFormField(
                     controller: _bankNameController,
-                    decoration: const InputDecoration(labelText: 'Bank Name'),
+                    decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name'),
                     validator: (v) => v!.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _accountTitleController,
-                    decoration: const InputDecoration(labelText: 'Account Title'),
+                    decoration: InputDecoration(labelText: loc?.accountTitle ?? 'Account Title'),
                     validator: (v) => v!.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _accountNumberController,
-                    decoration: const InputDecoration(labelText: 'Account Number'),
+                    decoration: InputDecoration(labelText: loc?.accountNumber ?? 'Account Number'),
                     validator: (v) => v!.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 10),
                   if (accountToEdit == null) // Only allow initial balance on creation
                     TextFormField(
                       controller: _balanceController,
-                      decoration: const InputDecoration(labelText: 'Initial Balance'),
+                      decoration: InputDecoration(labelText: loc?.initialBalance ?? 'Initial Balance'),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       validator: (v) {
                         if (v!.isEmpty) return 'Required';
-                        if (double.tryParse(v) == null) return 'Invalid number';
+                        if (double.tryParse(v) == null) return loc?.invalidAmount ?? 'Invalid number';
                         return null;
                       },
                     ),
@@ -243,7 +246,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: Colors.red),
                 icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Delete'),
+                label: Text(loc?.delete ?? 'Delete'),
                 onPressed: () {
                   Navigator.pop(context);
                   _handleDeleteAccount(accountToEdit);
@@ -251,7 +254,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
               ),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -276,7 +279,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                   _loadAccounts();
                 }
               },
-              child: const Text('Save'),
+              child: Text(loc?.save ?? 'Save'),
             ),
           ],
         );
@@ -295,7 +298,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Bank Accounts', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(loc?.bankAccounts ?? 'Bank Accounts', style: const TextStyle(fontWeight: FontWeight.bold)),
                   centerTitle: true,
                   elevation: 0,
                   backgroundColor: Colors.white,
@@ -318,7 +321,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Bank Accounts',
+                              loc?.bankAccounts ?? 'Bank Accounts',
                               style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
                             ),
                             Row(
@@ -332,7 +335,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                                   ),
                                   onPressed: () => AccountTransferDialog.show(context, onSaved: _loadAccounts),
                                   icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                                  label: const Text('Transfer Funds', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  label: Text(loc?.transferFunds ?? 'Transfer Funds', style: const TextStyle(fontWeight: FontWeight.bold)),
                                 ),
                                 const SizedBox(width: 10),
                                 ElevatedButton.icon(
@@ -344,7 +347,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                                   ),
                                   onPressed: () => _showAddAccountDialog(),
                                   icon: const Icon(Icons.add_rounded, size: 18),
-                                  label: const Text('Add Account', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  label: Text(loc?.addAccount ?? 'Add Account', style: const TextStyle(fontWeight: FontWeight.bold)),
                                 ),
                               ],
                             ),
@@ -356,7 +359,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
                         child: _isLoading
                             ? const Center(child: CircularProgressIndicator())
                             : _accounts.isEmpty
-                                ? const Center(child: Text('No bank accounts found.'))
+                                ? Center(child: Text(loc?.noBankAccountsFound ?? 'No bank accounts found.'))
                                 : ListView.builder(
                                     itemCount: _accounts.length,
                                     itemBuilder: (context, index) {
@@ -416,7 +419,7 @@ class _BankAccountsScreenState extends State<BankAccountsScreen> {
           ),
           floatingActionButton: FloatingActionButton(
             onPressed: () => _showAddAccountDialog(),
-            tooltip: 'Add Bank Account',
+            tooltip: loc?.addBankAccount ?? 'Add Bank Account',
             child: const Icon(Icons.add),
           ),
         );

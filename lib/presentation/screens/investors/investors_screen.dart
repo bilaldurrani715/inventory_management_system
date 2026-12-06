@@ -8,6 +8,8 @@ import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 
+import '../../../l10n/app_localizations.dart';
+
 class InvestorsScreen extends StatefulWidget {
   const InvestorsScreen({super.key});
 
@@ -16,6 +18,7 @@ class InvestorsScreen extends StatefulWidget {
 }
 
 class _InvestorsScreenState extends State<InvestorsScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   List<Map<String, dynamic>> _investors = [];
   Map<String, dynamic> _summary = {
     'total_investors': 0,
@@ -76,11 +79,11 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.person_add_rounded, color: Color(0xFF1152D4)),
-            SizedBox(width: 10),
-            Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Icon(Icons.person_add_rounded, color: Color(0xFF1152D4)),
+            const SizedBox(width: 10),
+            Text(loc?.addInvestor ?? 'Add Investor', style: const TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         content: SingleChildScrollView(
@@ -90,11 +93,11 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               TextField(
                 controller: nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Investor Name *',
+                  labelText: '${loc?.investorName ?? "Investor Name"} *',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.contacts),
-                    tooltip: 'Import from Contacts',
+                    tooltip: loc?.importFromContacts ?? 'Import from Contacts',
                     onPressed: () async {
                       final contact = await ContactHelper.pickContact();
                       if (contact != null) {
@@ -111,7 +114,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               TextField(
                 controller: phoneCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Phone Number (Optional)',
+                  labelText: loc?.phoneNumberOptional ?? 'Phone Number (Optional)',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   prefixIcon: const Icon(Icons.phone_outlined, size: 20),
                 ),
@@ -121,7 +124,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               TextField(
                 controller: balanceCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Opening Capital Balance (Optional)',
+                  labelText: loc?.openingCapitalBalanceOptional ?? 'Opening Capital Balance (Optional)',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   prefixIcon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
                 ),
@@ -133,7 +136,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -153,7 +156,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
               if (ctx.mounted) Navigator.pop(ctx);
               _loadInvestors();
             },
-            child: const Text('Save Investor'),
+            child: Text(loc?.saveInvestor ?? 'Save Investor'),
           ),
         ],
       ),
@@ -173,7 +176,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Investors', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(loc?.investors ?? 'Investors', style: const TextStyle(fontWeight: FontWeight.bold)),
                   centerTitle: true,
                   backgroundColor: Colors.white,
                   foregroundColor: const Color(0xFF0F172A),
@@ -181,7 +184,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4)),
-                      tooltip: 'Investor Reports',
+                      tooltip: loc?.investorReports ?? 'Investor Reports',
                       onPressed: () {
                         Navigator.pushNamed(context, AppRoutes.investorReport);
                       },
@@ -194,7 +197,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
             foregroundColor: Colors.white,
             onPressed: _addInvestor,
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: Text(loc?.addInvestor ?? 'Add Investor', style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
           body: Row(
             children: [
@@ -216,9 +219,9 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
-                                        'Investors',
-                                        style: TextStyle(
+                                      Text(
+                                        loc?.investors ?? 'Investors',
+                                        style: const TextStyle(
                                           fontSize: 26,
                                           fontWeight: FontWeight.bold,
                                           color: Color(0xFF0F172A),
@@ -227,7 +230,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        'Track investor accounts, capital investments & profit distributions',
+                                        loc?.trackInvestorsSubtitle ?? 'Track investor accounts, capital investments & profit distributions',
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: Colors.grey.shade600,
@@ -248,7 +251,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                           Navigator.pushNamed(context, AppRoutes.investorReport);
                                         },
                                         icon: const Icon(Icons.assessment_outlined, size: 18),
-                                        label: const Text('Investor Reports', style: TextStyle(fontWeight: FontWeight.w600)),
+                                        label: Text(loc?.investorReports ?? 'Investor Reports', style: const TextStyle(fontWeight: FontWeight.w600)),
                                       ),
                                       const SizedBox(width: 12),
                                       ElevatedButton.icon(
@@ -261,7 +264,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                         ),
                                         onPressed: _addInvestor,
                                         icon: const Icon(Icons.add_rounded, size: 20),
-                                        label: const Text('Add Investor', style: TextStyle(fontWeight: FontWeight.bold)),
+                                        label: Text(loc?.addInvestor ?? 'Add Investor', style: const TextStyle(fontWeight: FontWeight.bold)),
                                       ),
                                     ],
                                   ),
@@ -295,7 +298,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                 onChanged: (v) => setState(() => _searchQuery = v),
                                 decoration: InputDecoration(
                                   icon: const Icon(Icons.search, color: Colors.grey),
-                                  hintText: 'Search investors by name or phone...',
+                                  hintText: loc?.searchInvestorsHint ?? 'Search investors by name or phone...',
                                   hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
                                   border: InputBorder.none,
                                   suffixIcon: _searchQuery.isNotEmpty
@@ -328,12 +331,14 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                     Icon(Icons.people_outline_rounded, size: 48, color: Colors.grey.shade400),
                                     const SizedBox(height: 12),
                                     Text(
-                                      _searchQuery.isNotEmpty ? 'No investors matching "$_searchQuery"' : 'No Investors Registered',
+                                      _searchQuery.isNotEmpty
+                                          ? '${loc?.noInvestorsMatching ?? "No investors matching"} "$_searchQuery"'
+                                          : (loc?.noInvestorsRegistered ?? 'No Investors Registered'),
                                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade700),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Add your investment partners to manage profit shares & balances.',
+                                      loc?.addInvestmentPartnersSubtitle ?? 'Add your investment partners to manage profit shares & balances.',
                                       style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
                                     ),
                                     const SizedBox(height: 16),
@@ -345,7 +350,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                                       ),
                                       onPressed: _addInvestor,
                                       icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('Add First Investor'),
+                                      label: Text(loc?.addFirstInvestor ?? 'Add First Investor'),
                                     ),
                                   ],
                                 ),
@@ -372,25 +377,25 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
 
     final cards = [
       _metricCard(
-        label: 'Total Investors',
-        valueText: '$totalInvestors ${totalInvestors == 1 ? 'Investor' : 'Investors'}',
-        subtitle: 'Registered partners',
+        label: loc?.totalInvestors ?? 'Total Investors',
+        valueText: '$totalInvestors ${totalInvestors == 1 ? (loc?.investor ?? 'Investor') : (loc?.investors ?? 'Investors')}',
+        subtitle: loc?.registeredPartners ?? 'Registered partners',
         icon: Icons.groups_rounded,
         accentColor: const Color(0xFF4F46E5),
         bgColor: const Color(0xFFEEF2FF),
       ),
       _metricCard(
-        label: 'Total Investor Amount',
+        label: loc?.totalInvestorAmount ?? 'Total Investor Amount',
         valueText: 'Rs ${CurrencyFormatter.format(totalAmount)}',
-        subtitle: 'Current capital balance',
+        subtitle: loc?.currentCapitalBalance ?? 'Current capital balance',
         icon: Icons.account_balance_wallet_rounded,
         accentColor: const Color(0xFF059669),
         bgColor: const Color(0xFFECFDF5),
       ),
       _metricCard(
-        label: 'Total Investor Profit',
+        label: loc?.totalInvestorProfit ?? 'Total Investor Profit',
         valueText: 'Rs ${CurrencyFormatter.format(totalProfit)}',
-        subtitle: 'Cumulative profit distributed',
+        subtitle: loc?.cumulativeProfitDistributed ?? 'Cumulative profit distributed',
         icon: Icons.trending_up_rounded,
         accentColor: const Color(0xFF7C3AED),
         bgColor: const Color(0xFFF5F3FF),
@@ -569,7 +574,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                           Icon(Icons.phone_outlined, size: 13, color: Colors.grey.shade500),
                           const SizedBox(width: 4),
                           Text(
-                            hasPhone ? phone : 'No phone provided',
+                            hasPhone ? phone : (loc?.noPhoneProvided ?? 'No phone provided'),
                             style: TextStyle(
                               color: Colors.grey.shade600,
                               fontSize: 13,
@@ -588,9 +593,9 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        const Text(
-                          'Balance',
-                          style: TextStyle(
+                        Text(
+                          loc?.balance ?? 'Balance',
+                          style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
@@ -610,7 +615,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                     const SizedBox(width: 10),
                     IconButton(
                       icon: const Icon(Icons.assessment_outlined, color: Color(0xFF1152D4), size: 22),
-                      tooltip: 'View Partner Statement / Report',
+                      tooltip: loc?.viewPartnerStatement ?? 'View Partner Statement / Report',
                       onPressed: () {
                         Navigator.pushNamed(
                           context,
@@ -642,6 +647,7 @@ class InvestorLedgerScreen extends StatefulWidget {
 }
 
 class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   List<Map<String, dynamic>> _ledger = [];
   bool _isLoading = true;
 
@@ -667,23 +673,23 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Add $type'),
+        title: Text('${loc?.add ?? "Add"} ${type == "DEPOSIT" ? (loc?.deposit ?? "Deposit") : (loc?.withdrawal ?? "Withdrawal")}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: amtCtrl,
-              decoration: const InputDecoration(labelText: 'Amount'),
+              decoration: InputDecoration(labelText: loc?.amount ?? 'Amount'),
               keyboardType: TextInputType.number,
             ),
             TextField(
               controller: noteCtrl,
-              decoration: const InputDecoration(labelText: 'Note (Optional)'),
+              decoration: InputDecoration(labelText: loc?.noteOptional ?? 'Note (Optional)'),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(loc?.cancel ?? 'Cancel')),
           ElevatedButton(
             onPressed: () async {
               final amt = double.tryParse(amtCtrl.text) ?? 0;
@@ -697,7 +703,7 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
               if (ctx.mounted) Navigator.pop(ctx);
               _loadLedger();
             },
-            child: const Text('Save'),
+            child: Text(loc?.save ?? 'Save'),
           ),
         ],
       ),
@@ -708,14 +714,14 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.investorName} Ledger'),
+        title: Text('${widget.investorName} ${loc?.ledger ?? "Ledger"}'),
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
         elevation: 0,
         actions: [
           IconButton(
             icon: const Icon(Icons.assessment_outlined),
-            tooltip: 'Investor Report',
+            tooltip: loc?.investorReport ?? 'Investor Report',
             onPressed: () {
               Navigator.pushNamed(
                 context,
@@ -736,7 +742,7 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                     onPressed: () => _addTransaction('DEPOSIT'),
-                    child: const Text('Deposit', style: TextStyle(color: Colors.white)),
+                    child: Text(loc?.deposit ?? 'Deposit', style: const TextStyle(color: Colors.white)),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -744,7 +750,7 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                     onPressed: () => _addTransaction('WITHDRAWAL'),
-                    child: const Text('Withdrawal', style: TextStyle(color: Colors.white)),
+                    child: Text(loc?.withdrawal ?? 'Withdrawal', style: const TextStyle(color: Colors.white)),
                   ),
                 ),
               ],
@@ -754,7 +760,7 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _ledger.isEmpty
-                    ? const Center(child: Text('No Transactions Found'))
+                    ? Center(child: Text(loc?.noTransactionsFound ?? 'No Transactions Found'))
                     : ListView.builder(
                         itemCount: _ledger.length,
                         itemBuilder: (context, i) {
@@ -773,7 +779,14 @@ class _InvestorLedgerScreenState extends State<InvestorLedgerScreen> {
                                 color: isPositive ? Colors.green : Colors.red,
                               ),
                             ),
-                            title: Text(type, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            title: Text(
+                              type == 'DEPOSIT'
+                                  ? (loc?.depositUpper ?? loc?.deposit ?? 'DEPOSIT')
+                                  : (type == 'WITHDRAWAL'
+                                      ? (loc?.withdrawalUpper ?? loc?.withdrawal ?? 'WITHDRAWAL')
+                                      : (type == 'PROFIT' ? (loc?.profitUpper ?? 'PROFIT') : type)),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                             subtitle: Text('$date${tx['note'] != null && tx['note'].isNotEmpty ? ' - ${tx['note']}' : ''}'),
                             trailing: Text(
                               '${isPositive ? '+' : '-'} Rs. ${amt.toStringAsFixed(2)}',

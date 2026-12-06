@@ -50,6 +50,7 @@ class TransactionScreen extends StatefulWidget {
 }
 
 class _TransactionScreenState extends State<TransactionScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   int currentBusinessId = 1;
   bool simpleSalesMode = false;
   bool isReturnTab = false;
@@ -72,6 +73,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final discountCtrl = TextEditingController();
 
   List<Map<String, dynamic>> parties = [];
+  double availableAdvance = 0.0;
   List<Map<String, dynamic>> products = [];
   List<Map<String, dynamic>> saleCustomFields = [];
   List<Map<String, dynamic>> globalInvestors = [];
@@ -217,7 +219,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             }
 
             return AlertDialog(
-              title: Text('Search $label'),
+              title: Text('${loc?.search ?? 'Search'} $label'),
               content: SizedBox(
                 width: 420,
                 height: 450,
@@ -226,9 +228,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     TextField(
                       controller: controller,
                       autofocus: true,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         prefixIcon: Icon(Icons.search),
-                        hintText: 'Type to search...',
+                  hintText: loc?.typeToSearch ?? 'Type to search...',
                       ),
                       onChanged: filter,
                     ),
@@ -311,7 +313,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               TextFormField(
                 controller: nameCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Name',
+                  labelText: loc?.name ?? 'Name',
                   hintText:
                       (AppLocalizations.of(
                         context,
@@ -319,7 +321,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       'Enter customer / supplier name'),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.contacts),
-                    tooltip: 'Import from Contacts',
+                    tooltip: loc?.importFromContacts ?? 'Import from Contacts',
                     onPressed: () async {
                       final contact = await ContactHelper.pickContact();
                       if (contact != null) {
@@ -333,7 +335,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 ),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
-                    return 'Required';
+                    return loc?.requiredField ?? 'Required';
                   }
                   return null; // async check happens on Save
                 },
@@ -342,9 +344,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
-                  hintText: 'e.g. 03000000000',
+                decoration: InputDecoration(
+                  labelText: loc?.phoneOptional ?? 'Phone (optional)',
+                  hintText: loc?.phoneHint ?? 'e.g. 03000000000',
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (v) {
@@ -358,7 +360,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   final phoneRegex = RegExp(r'^\+?\d{10,15}$');
 
                   if (!phoneRegex.hasMatch(value)) {
-                    return 'Enter a valid phone number';
+                    return loc?.enterValidPhoneNumber ??
+                        'Enter a valid phone number';
                   }
 
                   return null;
@@ -368,19 +371,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: fatherNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: "Father's Name (optional)",
-                    hintText: 'e.g. Abdul Rehman',
-                    prefixIcon: Icon(Icons.person_outline, size: 20),
+                  decoration: InputDecoration(
+                    labelText: loc?.fatherNameOptional ?? "Father's Name (optional)",
+                    hintText: loc?.nameExampleHint ?? 'e.g. Abdul Rehman',
+                    prefixIcon: const Icon(Icons.person_outline, size: 20),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: cnicCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'CNIC / National ID (optional)',
-                    hintText: 'e.g. 35202-1234567-1',
-                    prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                  decoration: InputDecoration(
+                    labelText: loc?.cnicOptional ?? 'CNIC / National ID (optional)',
+                    hintText: loc?.cnicExampleHint ?? 'e.g. 35202-1234567-1',
+                    prefixIcon: const Icon(Icons.badge_outlined, size: 20),
                   ),
                 ),
               ],
@@ -388,7 +391,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               TextFormField(
                 controller: addressCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Address (optional)',
+                  labelText: loc?.addressOptional ?? 'Address (optional)',
                   hintText:
                       (AppLocalizations.of(
                         context,
@@ -399,9 +402,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: balanceCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Previous Balance (optional)',
-                  hintText: 'Enter opening balance if any',
+                decoration: InputDecoration(
+                  labelText: loc?.previousBalanceOptional ??
+                      'Previous Balance (optional)',
+                  hintText:
+                      loc?.enterOpeningBalanceIfAny ??
+                      'Enter opening balance if any',
                 ),
                 keyboardType: TextInputType.number,
               ),
@@ -411,10 +417,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Save'),
+            child: Text(loc?.save ?? 'Save'),
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
@@ -513,32 +519,32 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         decoration: InputDecoration(
                           labelText: loc?.unit ?? 'Unit',
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 'KG', child: Text('KG')),
-                          DropdownMenuItem(value: 'PCS', child: Text('Piece')),
-                          DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                          DropdownMenuItem(value: 'M', child: Text('Meter')),
-                          DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                          DropdownMenuItem(value: 'SET', child: Text('Set')),
-                          DropdownMenuItem(value: 'CTN', child: Text('Carton')),
+                        items: [
+                          const DropdownMenuItem(value: 'KG', child: Text('KG')),
+                          DropdownMenuItem(value: 'PCS', child: Text(loc?.piece ?? 'Piece')),
+                          DropdownMenuItem(value: 'FT', child: Text(loc?.feet ?? 'Feet')),
+                          DropdownMenuItem(value: 'M', child: Text(loc?.meter ?? 'Meter')),
+                          DropdownMenuItem(value: 'TON', child: Text(loc?.ton ?? 'Ton')),
+                          DropdownMenuItem(value: 'SET', child: Text(loc?.set ?? 'Set')),
+                          DropdownMenuItem(value: 'CTN', child: Text(loc?.carton ?? 'Carton')),
                           DropdownMenuItem(
                             value: 'DOZ',
-                            child: Text('Dozzen(12)'),
+                            child: Text(loc?.dozen12 ?? 'Dozzen(12)'),
                           ),
-                          DropdownMenuItem(value: 'Box', child: Text('Box')),
-                          DropdownMenuItem(value: 'Pack', child: Text('Pack')),
-                          DropdownMenuItem(value: 'Gram', child: Text('Gram')),
+                          DropdownMenuItem(value: 'Box', child: Text(loc?.boxUnit ?? 'Box')),
+                          DropdownMenuItem(value: 'Pack', child: Text(loc?.packUnit ?? 'Pack')),
+                          DropdownMenuItem(value: 'Gram', child: Text(loc?.gramUnit ?? 'Gram')),
                           DropdownMenuItem(
                             value: 'Bottle',
-                            child: Text('Bottle'),
+                            child: Text(loc?.bottleUnit ?? 'Bottle'),
                           ),
-                          DropdownMenuItem(value: 'ML', child: Text('ML')),
+                          const DropdownMenuItem(value: 'ML', child: Text('ML')),
                           DropdownMenuItem(
                             value: 'Liter',
-                            child: Text('Liter'),
+                            child: Text(loc?.literUnit ?? 'Liter'),
                           ),
-                          DropdownMenuItem(value: 'Inch', child: Text('Inch')),
-                          DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                          DropdownMenuItem(value: 'Inch', child: Text(loc?.inchUnit ?? 'Inch')),
+                          DropdownMenuItem(value: 'NONE', child: Text(loc?.noneOption ?? 'NONE')),
                         ],
                         onChanged: (v) => setStateDialog(() => unit = v!),
                       ),
@@ -578,9 +584,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ),
                     const SizedBox(height: 12),
                     CheckboxListTile(
-                      title: const Text('Self-Manufactured (In-House)'),
-                      subtitle: const Text(
-                        'Enable to define raw materials & in-house production',
+                      title: Text(
+                        loc?.selfManufactured ?? 'Self-Manufactured (In-House)',
+                      ),
+                      subtitle: Text(
+                        loc?.selfManufacturedDesc ??
+                            'Enable to define raw materials & in-house production',
                       ),
                       value: isManufactured,
                       onChanged: (v) =>
@@ -592,8 +601,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       TextFormField(
                         controller: openingStockCtrl,
                         decoration: InputDecoration(
-                          labelText: 'Opening Stock / Initial Qty ($unit)',
-                          hintText: 'Initial manufactured qty in stock',
+                          labelText:
+                              '${loc?.openingStockInitialQty ?? 'Opening Stock / Initial Qty'} ($unit)',
+                          hintText:
+                              loc?.initialManufacturedQtyInStock ??
+                              'Initial manufactured qty in stock',
                           border: const OutlineInputBorder(),
                           prefixIcon: const Icon(Icons.inventory_2),
                         ),
@@ -621,16 +633,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
-                                    Icon(
+                                    const Icon(
                                       Icons.precision_manufacturing,
                                       size: 18,
                                       color: Color(0xFF15803D),
                                     ),
                                     SizedBox(width: 6),
                                     Text(
-                                      'Raw Materials / Recipe (BOM)',
+                                      loc?.rawMaterialsRecipe ??
+                                          'Raw Materials / Recipe (BOM)',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
@@ -664,8 +677,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                     size: 16,
                                     color: Color(0xFF15803D),
                                   ),
-                                  label: const Text(
-                                    'Add Material',
+                                  label: Text(
+                                    loc?.addMaterial ?? 'Add Material',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Color(0xFF15803D),
@@ -675,10 +688,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                               ],
                             ),
                             if (materialsList.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 6),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
                                 child: Text(
-                                  'No raw materials configured. Click "+ Add Material" to select consumed products.',
+                                  loc?.noRawMaterialsConfigured ??
+                                      'No raw materials configured. Click "+ Add Material" to select consumed products.',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Color(0xFF4B5563),
@@ -698,8 +712,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                       flex: 3,
                                       child: DropdownButtonFormField<int>(
                                         value: m['material_product_id'],
-                                        decoration: const InputDecoration(
-                                          labelText: 'Raw Material',
+                                        decoration: InputDecoration(
+                  labelText: loc?.rawMaterial ??
+                                              'Raw Material',
                                           isDense: true,
                                           border: OutlineInputBorder(),
                                           contentPadding: EdgeInsets.symmetric(
@@ -735,7 +750,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                         controller:
                                             m['ctrl'] as TextEditingController,
                                         decoration: InputDecoration(
-                                          labelText: 'Qty / 1 $unit',
+                                          labelText:
+                                              '${loc?.quantity ?? 'Qty'} / 1 $unit',
                                           isDense: true,
                                           border: const OutlineInputBorder(),
                                           contentPadding:
@@ -778,8 +794,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     ],
                     const SizedBox(height: 12),
                     CheckboxListTile(
-                      title: const Text(
-                        'Enable Sub-Unit (e.g. Retail Box/Bottle)',
+                      title: Text(
+                        loc?.enableSubUnitDesc ??
+                            'Enable Sub-Unit (e.g. Retail Box/Bottle)',
                       ),
                       value: isSubUnitEnabled,
                       onChanged: (v) =>
@@ -811,70 +828,70 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   ].contains(subUnitCtrl.text)
                                   ? subUnitCtrl.text
                                   : 'Bottle',
-                              decoration: const InputDecoration(
-                                labelText: 'Sub Unit',
+                              decoration: InputDecoration(
+                  labelText: loc?.subUnit ?? 'Sub Unit',
                                 border: OutlineInputBorder(),
                               ),
-                              items: const [
-                                DropdownMenuItem(
+                              items: [
+                                const DropdownMenuItem(
                                   value: 'KG',
                                   child: Text('KG'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'PCS',
-                                  child: Text('Piece'),
+                                  child: Text(loc?.piece ?? 'Piece'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'FT',
-                                  child: Text('Feet'),
+                                  child: Text(loc?.feet ?? 'Feet'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'M',
-                                  child: Text('Meter'),
+                                  child: Text(loc?.meter ?? 'Meter'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'TON',
-                                  child: Text('Ton'),
+                                  child: Text(loc?.ton ?? 'Ton'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'SET',
-                                  child: Text('Set'),
+                                  child: Text(loc?.set ?? 'Set'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'CTN',
-                                  child: Text('Carton'),
+                                  child: Text(loc?.carton ?? 'Carton'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'DOZ',
-                                  child: Text('Dozzen(12)'),
+                                  child: Text(loc?.dozen12 ?? 'Dozzen(12)'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Box',
-                                  child: Text('Box'),
+                                  child: Text(loc?.boxUnit ?? 'Box'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Pack',
-                                  child: Text('Pack'),
+                                  child: Text(loc?.packUnit ?? 'Pack'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Gram',
-                                  child: Text('Gram'),
+                                  child: Text(loc?.gramUnit ?? 'Gram'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Bottle',
-                                  child: Text('Bottle'),
+                                  child: Text(loc?.bottleUnit ?? 'Bottle'),
                                 ),
-                                DropdownMenuItem(
+                                const DropdownMenuItem(
                                   value: 'ML',
                                   child: Text('ML'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Liter',
-                                  child: Text('Liter'),
+                                  child: Text(loc?.literUnit ?? 'Liter'),
                                 ),
                                 DropdownMenuItem(
                                   value: 'Inch',
-                                  child: Text('Inch'),
+                                  child: Text(loc?.inchUnit ?? 'Inch'),
                                 ),
                               ],
                               onChanged: (v) {
@@ -889,9 +906,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           Expanded(
                             child: TextFormField(
                               controller: convRateCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Conversion Rate',
-                                hintText: 'How many in 1 Base Unit?',
+                              decoration: InputDecoration(
+                  labelText: loc?.conversionRate ?? 'Conversion Rate',
+                                hintText:
+                                    loc?.howManyInOneBaseUnit ??
+                                    'How many in 1 Base Unit?',
                                 border: const OutlineInputBorder(),
                               ),
                               keyboardType: TextInputType.number,
@@ -1017,6 +1036,23 @@ class _TransactionScreenState extends State<TransactionScreen> {
     if (selectedPartyId != null &&
         !parties.any((p) => p['id'] == selectedPartyId)) {
       selectedPartyId = null;
+      availableAdvance = 0.0;
+    } else if (selectedPartyId != null) {
+      _loadPartyAdvance(selectedPartyId);
+    }
+  }
+
+  Future<void> _loadPartyAdvance(int? partyId) async {
+    if (partyId == null) {
+      if (mounted) setState(() => availableAdvance = 0.0);
+      return;
+    }
+    final adv = await PartyDao.getAvailableAdvance(
+      partyId,
+      flow == CashFlow.cashIn,
+    );
+    if (mounted) {
+      setState(() => availableAdvance = adv);
     }
   }
 
@@ -1063,7 +1099,23 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   double get grandTotal => totalAmount - calculatedDiscount;
 
-  double get remaining => grandTotal - paidAmount - supplierAdjustedCharges;
+  double get advanceToAdjust {
+    if (availableAdvance <= 0.0001) return 0.0;
+    final billPending = (grandTotal - paidAmount - supplierAdjustedCharges)
+        .clamp(0.0, double.infinity);
+    return availableAdvance >= billPending ? billPending : availableAdvance;
+  }
+
+  double get remaining {
+    final net =
+        grandTotal - paidAmount - supplierAdjustedCharges - advanceToAdjust;
+    return net > 0 ? net : 0.0;
+  }
+
+  double get overAmount {
+    final net = paidAmount - (grandTotal - supplierAdjustedCharges);
+    return net > 0 ? net : 0.0;
+  }
 
   /* ========================= SAVE ========================= */
 
@@ -1279,6 +1331,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
               .join(' | ');
         }
 
+        double? finalCustomCost;
+        if (i.useCustomCostRate) {
+          final double? enteredCost = double.tryParse(i.costRateController.text.trim()) ?? i.customCostRate;
+          if (enteredCost != null && enteredCost > 0) {
+            finalCustomCost = enteredCost;
+          }
+        }
+
         inputs.add(
           TransactionItemInput(
             productId: i.productId!,
@@ -1287,6 +1347,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
             saleUnit: sUnit,
             baseUnit: bUnit,
             price: dbPrice,
+            customCostRate: finalCustomCost,
             unitLength: (i.isIronMode || i.isTRMode) ? i.garderLength : 1.0,
             weightPerUnit: (i.isIronMode || i.isTRMode) ? i.garderRate : 1.0,
             batchId: i.batchId,
@@ -1638,9 +1699,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                           ),
                                     ),
                                     items: [
-                                      const DropdownMenuItem<String>(
+                                      DropdownMenuItem<String>(
                                         value: null,
-                                        child: Text('None'),
+                                        child: Text(loc?.none ?? 'None'),
                                       ),
                                       ...salesmenList.map(
                                         (s) => DropdownMenuItem(
@@ -1692,18 +1753,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   ),
 
                                 Text(
-                                  'Grand Total: Rs ${grandTotal.toStringAsFixed(2)}',
+                                  '${loc?.grandTotal ?? 'Grand Total'}: Rs ${grandTotal.toStringAsFixed(2)}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
                                   ),
                                 ),
+                                if (advanceToAdjust > 0)
+                                  Text(
+                                    '${loc?.adjustedFromAdvance ?? 'Adjusted from Advance'}: -Rs ${advanceToAdjust.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      color: Colors.green,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (overAmount > 0)
+                                  Text(
+                                    '${loc?.overAmountAdvance ?? 'Over Amount (Advance for next bills)'}: Rs ${overAmount.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      color: Colors.teal,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 Text(
-                                  'Remaining: Rs ${remaining.toStringAsFixed(2)}',
+                                  '${loc?.remaining ?? 'Remaining'}: Rs ${remaining.toStringAsFixed(2)}',
                                   style: TextStyle(
                                     color: remaining > 0
                                         ? Colors.red
                                         : Colors.green,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                                 const SizedBox(height: 24),
@@ -1771,10 +1849,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
           label: Text((AppLocalizations.of(context)?.purchase ?? 'Purchase')),
           icon: const Icon(Icons.arrow_upward),
         ),
-        const ButtonSegment(
+        ButtonSegment(
           value: 'returns',
-          label: Text('Returns'),
-          icon: Icon(Icons.assignment_return),
+          label: Text(loc?.returns ?? 'Returns'),
+          icon: const Icon(Icons.assignment_return),
         ),
       ],
       onSelectionChanged: (value) async {
@@ -1834,13 +1912,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         // Auto-fill party details. If any detail is not saved, leave it empty.
                         walkInCustomerDetails = {
                           'name': name,
-                          'father_name': result['father_name']?.toString().trim() ?? '',
+                          'father_name':
+                              result['father_name']?.toString().trim() ?? '',
                           'cnic': result['cnic']?.toString().trim() ?? '',
                           'phone': result['phone']?.toString().trim() ?? '',
                           'address': result['address']?.toString().trim() ?? '',
                         };
                       }
                     });
+                    _loadPartyAdvance(result['id']);
                   }
                 },
                 child: InputDecorator(
@@ -1854,11 +1934,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     selectedPartyId == null
                         ? 'Select ${flow == CashFlow.cashIn ? (AppLocalizations.of(context)?.customer ?? 'Customer') : (AppLocalizations.of(context)?.supplier ?? 'Supplier')}'
                         : (isWalkInParty &&
-                                walkInCustomerDetails != null &&
-                                walkInCustomerDetails!['name']?.isNotEmpty ==
-                                    true
-                            ? '${walkInCustomerDetails!['name']} (Walk-in)'
-                            : selectedName),
+                                  walkInCustomerDetails != null &&
+                                  walkInCustomerDetails!['name']?.isNotEmpty ==
+                                      true
+                              ? '${walkInCustomerDetails!['name']} (Walk-in)'
+                              : selectedName),
                     style: TextStyle(
                       color: selectedPartyId == null
                           ? Colors.grey
@@ -1901,11 +1981,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         Text(
                           isWalkInParty
                               ? (flow == CashFlow.cashIn
-                                  ? 'Walk-in Customer Details (Invoice Only)'
-                                  : 'Walk-in Seller Details (Purchase Slip Only)')
+                                    ? (loc?.walkInCustomerDetailsInvoiceOnly ??
+                                          'Walk-in Customer Details (Invoice Only)')
+                                    : (loc?.walkInSellerDetailsPurchaseSlipOnly ??
+                                          'Walk-in Seller Details (Purchase Slip Only)'))
                               : (flow == CashFlow.cashIn
-                                  ? 'Customer Info (For Invoice)'
-                                  : 'Seller Info (For Purchase Slip)'),
+                                    ? (loc?.customerInfoForInvoice ??
+                                          'Customer Info (For Invoice)')
+                                    : (loc?.sellerInfoForPurchaseSlip ??
+                                          'Seller Info (For Purchase Slip)')),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -2043,8 +2127,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       const SizedBox(width: 6),
                       Text(
                         flow == CashFlow.cashIn
-                            ? '+ Add Walk-in Customer Info (For Bill Only)'
-                            : '+ Add Walk-in Seller Info (For Purchase Slip)',
+                            ? (loc?.addWalkInCustomerInfoBill ??
+                                  '+ Add Walk-in Customer Info (For Bill Only)')
+                            : (loc?.addWalkInSellerInfoPurchaseSlip ??
+                                  '+ Add Walk-in Seller Info (For Purchase Slip)'),
                         style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF0D9488),
@@ -2057,6 +2143,36 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
             ),
           ),
+        if (availableAdvance > 0.01)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.green.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.green.shade300),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.account_balance_wallet,
+                  size: 18,
+                  color: Colors.green,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Available Advance / Credit: Rs ${CurrencyFormatter.format(availableAdvance)} (Will auto-adjust against this bill)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -2067,13 +2183,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text('Products', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            loc?.products ?? 'Products',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
 
           if (flow == CashFlow.cashOut)
             TextButton.icon(
               onPressed: _showAddProductDialog,
               icon: const Icon(Icons.add),
-              label: const Text('Add Product'),
+              label: Text(loc?.addProduct ?? 'Add Product'),
             ),
         ],
       ),
@@ -2084,7 +2203,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       TextButton.icon(
         onPressed: _addItem,
         icon: const Icon(Icons.add),
-        label: const Text('Add Item'),
+        label: Text(loc?.addItem ?? 'Add Item'),
       ),
     ],
   );
@@ -2133,6 +2252,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
                   // Auto-fill price from product defaults
                   final isSale = flow == CashFlow.cashIn;
+                  row.defaultCostPrice =
+                      (result['cost_price'] as num?)?.toDouble() ?? 0.0;
                   row.defaultBasePrice =
                       (isSale
                               ? result['sale_price']
@@ -2179,7 +2300,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               }
             },
             child: InputDecorator(
-              decoration: const InputDecoration(labelText: 'Product'),
+              decoration: InputDecoration(labelText: loc?.product ?? 'Product'),
               child: Text(
                 row.productId == null
                     ? (AppLocalizations.of(context)?.selectProduct ??
@@ -2440,7 +2561,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
           /// =========================
           if (flow == CashFlow.cashIn && kAllowUnitConversion) ...[
             SwitchListTile(
-              title: const Text('Use Unit Conversion / Calculator'),
+              title: Text(
+                loc?.useUnitConversionCalculator ??
+                    'Use Unit Conversion / Calculator',
+              ),
               value: row.useConversion,
               onChanged: (v) => setState(() => row.useConversion = v),
             ),
@@ -2449,7 +2573,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 children: [
                   Expanded(
                     child: RadioListTile<int>(
-                      title: const Text('Iron', style: TextStyle(fontSize: 12)),
+                      title: Text(
+                        loc?.iron ?? 'Iron',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       value: 0,
                       // ignore: deprecated_member_use
                       groupValue: row.isIronMode ? 0 : (row.isTRMode ? 1 : -1),
@@ -2463,9 +2590,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   ),
                   Expanded(
                     child: RadioListTile<int>(
-                      title: const Text(
-                        'TR/Plastic',
-                        style: TextStyle(fontSize: 12),
+                      title: Text(
+                        loc?.trPlastic ?? 'TR/Plastic',
+                        style: const TextStyle(fontSize: 12),
                       ),
                       value: 1,
                       // ignore: deprecated_member_use
@@ -2486,8 +2613,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'Length (Feet)',
+                        decoration: InputDecoration(
+                  labelText: loc?.lengthFeet ?? 'Length (Feet)',
                         ),
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
@@ -2505,8 +2632,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'Weight/Ft (KG)',
+                        decoration: InputDecoration(
+                  labelText: loc?.weightFtKg ?? 'Weight/Ft (KG)',
                         ),
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
@@ -2575,15 +2702,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       child: TextField(
                         enabled: false,
                         decoration: InputDecoration(
-                          labelText: 'Base Unit (${row.baseUnit})',
+                          labelText:
+                              '${loc?.baseUnit ?? 'Base Unit'} (${row.baseUnit})',
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'Sale Unit',
+                        decoration: InputDecoration(
+                  labelText: loc?.saleUnit ?? 'Sale Unit',
                         ),
                         onChanged: (v) => row.saleUnit = v,
                       ),
@@ -2597,17 +2725,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     Expanded(
                       child: DropdownButtonFormField<bool>(
                         initialValue: row.conversionMultiply,
-                        decoration: const InputDecoration(
-                          labelText: 'Operation',
+                        decoration: InputDecoration(
+                  labelText: loc?.operation ?? 'Operation',
                         ),
-                        items: const [
+                        items: [
                           DropdownMenuItem(
                             value: true,
-                            child: Text('Multiply (×)'),
+                            child: Text(loc?.multiply ?? 'Multiply (×)'),
                           ),
                           DropdownMenuItem(
                             value: false,
-                            child: Text('Divide (÷)'),
+                            child: Text(loc?.divide ?? 'Divide (÷)'),
                           ),
                         ],
                         onChanged: (v) {
@@ -2627,8 +2755,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     Expanded(
                       flex: 2,
                       child: TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'Conversion Factor',
+                        decoration: InputDecoration(
+                  labelText: loc?.conversionFactor ?? 'Conversion Factor',
                         ),
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
@@ -2665,7 +2793,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               padding: const EdgeInsets.only(bottom: 8.0),
               child: DropdownButtonFormField<int>(
                 decoration: InputDecoration(
-                  labelText: 'Funded By (Investor)',
+                  labelText: loc?.fundedByInvestor ?? 'Funded By (Investor)',
                   border: const OutlineInputBorder(),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -2676,7 +2804,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 items: [
                   DropdownMenuItem<int>(
                     value: null,
-                    child: Text('Self (Business)'),
+                    child: Text(loc?.selfBusiness ?? 'Self (Business)'),
                   ),
                   ...row.investors.map((i) {
                     return DropdownMenuItem<int>(
@@ -2694,7 +2822,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               padding: const EdgeInsets.only(bottom: 8.0),
               child: DropdownButtonFormField<bool>(
                 decoration: InputDecoration(
-                  labelText: 'Selling Unit',
+                  labelText: loc?.sellingUnit ?? 'Selling Unit',
                   border: const OutlineInputBorder(),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -2772,48 +2900,131 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 ? row.subUnit!
                 : (row.isIronMode ? "PCS" : row.baseUnit);
 
-            return Row(
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: AppTextField(
-                    controller: row.qtyController,
-                    label:
-                        'Quantity ${row.productId != null ? "($activeUnit)" : ""}',
-                    keyboardType: TextInputType.number,
-                    helperText:
-                        isSaleRow && row.productId != null && !isOversellingRow
-                        ? 'Available ($stockLabel): ${StockFormatter.format(availableStock, row.baseUnit)}'
-                        : null,
-                    errorText: isOversellingRow
-                        ? 'Exceeds $stockLabel! Max: ${maxAllowedSale.toStringAsFixed(2)} $activeUnit'
-                        : null,
-                    onChanged: (v) {
-                      row.saleQty = double.tryParse(v) ?? 0;
-                      if (row.isSubUnitEnabled && row.sellInSubUnit) {
-                        row.baseQty = row.saleQty / row.subUnitConversionRate;
-                      } else {
-                        row.baseQty = row.saleQty;
-                      }
-                      setState(() {});
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: AppTextField(
-                    controller: row.priceController,
-                    label:
-                        'Unit Price ${row.productId != null ? "per $activeUnit" : ""}',
-                    keyboardType: TextInputType.number,
-                    onChanged: (v) =>
-                        setState(() => row.price = double.tryParse(v) ?? 0),
-                  ),
-                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        controller: row.qtyController,
+                        label:
+                            'Quantity ${row.productId != null ? "($activeUnit)" : ""}',
+                        keyboardType: TextInputType.number,
+                        helperText:
+                            isSaleRow && row.productId != null && !isOversellingRow
+                            ? 'Available ($stockLabel): ${StockFormatter.format(availableStock, row.baseUnit)}'
+                            : null,
+                        errorText: isOversellingRow
+                            ? 'Exceeds $stockLabel! Max: ${maxAllowedSale.toStringAsFixed(2)} $activeUnit'
+                            : null,
+                        onChanged: (v) {
+                          row.saleQty = double.tryParse(v) ?? 0;
+                          if (row.isSubUnitEnabled && row.sellInSubUnit) {
+                            row.baseQty = row.saleQty / row.subUnitConversionRate;
+                          } else {
+                            row.baseQty = row.saleQty;
+                          }
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppTextField(
+                        controller: row.priceController,
+                        label:
+                            'Unit Price ${row.productId != null ? "per $activeUnit" : ""}',
+                        keyboardType: TextInputType.number,
+                        onChanged: (v) =>
+                            setState(() => row.price = double.tryParse(v) ?? 0),
+                      ),
+                    ),
 
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.red),
-                  onPressed: () async => _removeItem(row),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.red),
+                      onPressed: () async => _removeItem(row),
+                    ),
+                  ],
                 ),
+                if (flow == CashFlow.cashIn && row.productId != null) ...[
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () {
+                      setState(() {
+                        row.useCustomCostRate = !row.useCustomCostRate;
+                        if (row.useCustomCostRate &&
+                            row.costRateController.text.isEmpty &&
+                            row.defaultCostPrice > 0) {
+                          row.costRateController.text =
+                              CurrencyFormatter.formatRaw(row.defaultCostPrice);
+                          row.customCostRate = row.defaultCostPrice;
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2.0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: Checkbox(
+                              value: row.useCustomCostRate,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (v) {
+                                setState(() {
+                                  row.useCustomCostRate = v ?? false;
+                                  if (row.useCustomCostRate &&
+                                      row.costRateController.text.isEmpty &&
+                                      row.defaultCostPrice > 0) {
+                                    row.costRateController.text =
+                                        CurrencyFormatter.formatRaw(
+                                            row.defaultCostPrice);
+                                    row.customCostRate = row.defaultCostPrice;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Enter custom buy price for this item',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: row.useCustomCostRate
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.grey[700],
+                              fontWeight: row.useCustomCostRate
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (row.useCustomCostRate) ...[
+                    const SizedBox(height: 6),
+                    AppTextField(
+                      controller: row.costRateController,
+                      label: 'Custom Buy / Cost Price',
+                      hintText: row.defaultCostPrice > 0
+                          ? 'Default: ${CurrencyFormatter.formatRaw(row.defaultCostPrice)}'
+                          : 'Enter buy price',
+                      helperText:
+                          'Profit will be calculated from this buy price instead of purchase rate',
+                      keyboardType: TextInputType.number,
+                      onChanged: (v) {
+                        row.customCostRate = double.tryParse(v.trim());
+                      },
+                    ),
+                  ],
+                ],
               ],
             );
           }(),
@@ -2871,17 +3082,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   CheckboxListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Deduct Transport from Supplier Bill (Paid on Supplier\'s behalf)',
-                      style: TextStyle(
+                    title: Text(
+                      loc?.deductTransportFromSupplierBill ??
+                          'Deduct Transport from Supplier Bill (Paid on Supplier\'s behalf)',
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     subtitle: transportBorneBySupplier
-                        ? const Text(
-                            'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
-                            style: TextStyle(
+                        ? Text(
+                            loc?.transportAdjustedInSupplierLedger ??
+                                'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                            style: const TextStyle(
                               fontSize: 11,
                               color: Color(0xFF1E40AF),
                             ),
@@ -2897,17 +3110,19 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   CheckboxListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Deduct Labour from Supplier Bill (Paid on Supplier\'s behalf)',
-                      style: TextStyle(
+                    title: Text(
+                      loc?.deductLabourFromSupplierBill ??
+                          'Deduct Labour from Supplier Bill (Paid on Supplier\'s behalf)',
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     subtitle: labourBorneBySupplier
-                        ? const Text(
-                            'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
-                            style: TextStyle(
+                        ? Text(
+                            loc?.transportAdjustedInSupplierLedger ??
+                                'Will be credited as paid/adjusted in supplier ledger and excluded from company expenses.',
+                            style: const TextStyle(
                               fontSize: 11,
                               color: Color(0xFF1E40AF),
                             ),
@@ -2926,8 +3141,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
         const SizedBox(height: 10),
         AppTextField(
           label: flow == CashFlow.cashIn
-              ? 'Received Amount'
-              : (AppLocalizations.of(context)?.paidAmount ?? 'Paid Amount'),
+              ? (loc?.receivedAmount ?? 'Received Amount')
+              : (loc?.paidAmount ?? 'Paid Amount'),
           keyboardType: TextInputType.number,
           onChanged: (v) =>
               setState(() => paidAmount = double.tryParse(v) ?? 0),
@@ -2952,8 +3167,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 ),
                 decoration: InputDecoration(
                   labelText: isDiscountPercent
-                      ? 'Discount (%)'
-                      : 'Discount (Rs)',
+                      ? (loc?.discountPercentLabel ?? 'Discount (%)')
+                      : (loc?.discountAmountLabel ?? 'Discount (Rs)'),
                   prefixIcon: Icon(
                     isDiscountPercent ? Icons.percent : Icons.discount,
                   ),
@@ -2991,15 +3206,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget _paymentSection() {
     return AppSegmentedButton<PaymentType>(
       selected: {payment},
-      segments: const [
+      segments: [
         ButtonSegment(
           value: PaymentType.cash,
-          label: Text('Cash (Hand)'),
+          label: Text(loc?.cashInHand ?? 'Cash (Hand)'),
           icon: Icon(Icons.payments_outlined),
         ),
         ButtonSegment(
           value: PaymentType.credit,
-          label: Text('Bank Account'),
+          label: Text(loc?.bankAccount ?? 'Bank Account'),
           icon: Icon(Icons.account_balance_outlined),
         ),
       ],
@@ -3026,15 +3241,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
-              Icon(
+            children: [
+              const Icon(
                 Icons.account_balance_rounded,
                 color: Color(0xFF4F46E5),
                 size: 18,
               ),
               SizedBox(width: 8),
               Text(
-                'Select Bank Account',
+                loc?.selectBankAccount ?? 'Select Bank Account',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -3052,15 +3267,22 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.amber.shade200),
               ),
-              child: const Text(
-                'No bank accounts registered. Please configure bank accounts in Bank screen.',
+              child: Text(
+                loc?.noBankAccountsRegisteredDesc ??
+                    'No bank accounts registered. Please configure bank accounts in Bank screen.',
                 style: TextStyle(fontSize: 12),
               ),
             ),
             const SizedBox(height: 8),
-            AppTextField(controller: bankCtrl, label: 'Bank Name'),
+            AppTextField(
+              controller: bankCtrl,
+              label: loc?.bankName ?? 'Bank Name',
+            ),
             const SizedBox(height: 8),
-            AppTextField(controller: accountCtrl, label: 'Account Number'),
+            AppTextField(
+              controller: accountCtrl,
+              label: loc?.accountNumber ?? 'Account Number',
+            ),
           ] else ...[
             DropdownButtonFormField<int>(
               value:
@@ -3070,7 +3292,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   : bankAccounts.first['id'] as int,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: 'Choose Bank',
+                labelText: loc?.chooseBank ?? 'Choose Bank',
                 prefixIcon: const Icon(Icons.account_balance, size: 20),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -3114,7 +3336,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
           const SizedBox(height: 8),
           AppTextField(
             controller: refCtrl,
-            label: 'Cheque / Ref No. (Optional)',
+            label: loc?.chequeRefNoOptional ?? 'Cheque / Ref No. (Optional)',
           ),
         ],
       ),
@@ -3132,6 +3354,9 @@ class _ItemRow {
   double subUnitConversionRate = 1.0;
   bool sellInSubUnit = false;
   double defaultBasePrice = 0;
+  double defaultCostPrice = 0;
+  bool useCustomCostRate = false;
+  double? customCostRate;
 
   // 🔥 NEW
   int? supplierId;
@@ -3164,11 +3389,13 @@ class _ItemRow {
 
   late TextEditingController qtyController;
   late TextEditingController priceController;
+  late TextEditingController costRateController;
   final Map<String, TextEditingController> customFieldControllers = {};
 
   _ItemRow() {
     qtyController = TextEditingController();
     priceController = TextEditingController();
+    costRateController = TextEditingController();
   }
 
   double get total => saleQty * price;
@@ -3176,6 +3403,7 @@ class _ItemRow {
   void dispose() {
     qtyController.dispose();
     priceController.dispose();
+    costRateController.dispose();
     for (final c in customFieldControllers.values) {
       c.dispose();
     }

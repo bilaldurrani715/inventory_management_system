@@ -295,7 +295,7 @@ class _Header extends StatelessWidget {
                       localizedText = AppLocalizations.of(context)?.thisWeek ?? 'This Week';
                       break;
                     case 'This Year':
-                      localizedText = 'This Year';
+                      localizedText = AppLocalizations.of(context)?.thisYear ?? 'This Year';
                       break;
                     case 'All Time':
                       localizedText = AppLocalizations.of(context)?.allTime ?? 'All Time';
@@ -368,6 +368,7 @@ class _ExpenseListOrTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     if (isMobile) {
       return ListView.separated(
         itemCount: expenses.length,
@@ -418,10 +419,10 @@ class _ExpenseListOrTable extends StatelessWidget {
                             context: context,
                             builder: (ctx) => AlertDialog(
                               title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
-                              content: const Text('Are you sure you want to delete this expense?'),
+                              content: Text(loc?.deleteExpenseConfirm ?? 'Are you sure you want to delete this expense?'),
                               actions: [
-                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc?.cancel ?? 'Cancel')),
+                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(loc?.delete ?? 'Delete', style: const TextStyle(color: Colors.red))),
                               ],
                             ),
                           );
@@ -431,8 +432,8 @@ class _ExpenseListOrTable extends StatelessWidget {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(value: 'edit', child: Row(children: const [Icon(Icons.edit, size: 18), SizedBox(width: 8), Text('Edit')])),
-                        PopupMenuItem(value: 'delete', child: Row(children: const [Icon(Icons.delete, size: 18, color: Colors.red), SizedBox(width: 8), Text('Delete', style: TextStyle(color: Colors.red))])),
+                        PopupMenuItem(value: 'edit', child: Row(children: [const Icon(Icons.edit, size: 18), const SizedBox(width: 8), Text(loc?.edit ?? 'Edit')])),
+                        PopupMenuItem(value: 'delete', child: Row(children: [const Icon(Icons.delete, size: 18, color: Colors.red), const SizedBox(width: 8), Text(loc?.delete ?? 'Delete', style: const TextStyle(color: Colors.red))])),
                       ],
                     ),
                   ],
@@ -542,7 +543,7 @@ class _ExpenseListOrTable extends StatelessWidget {
               DataCell(
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(e.note != null && e.note!.startsWith('tx_charge:') ? 'Linked to Transaction' : (e.note ?? '-'), overflow: TextOverflow.ellipsis),
+                  child: Text(e.note != null && e.note!.startsWith('tx_charge:') ? (loc?.linkedToTransaction ?? 'Linked to Transaction') : (e.note ?? '-'), overflow: TextOverflow.ellipsis),
                 ),
               ),
               DataCell(
@@ -581,10 +582,10 @@ class _ExpenseListOrTable extends StatelessWidget {
                             context: context,
                             builder: (ctx) => AlertDialog(
                               title: Text(AppLocalizations.of(context)?.deleteItem ?? 'Delete Item'),
-                              content: const Text('Are you sure you want to delete this expense?'),
+                              content: Text(loc?.deleteExpenseConfirm ?? 'Are you sure you want to delete this expense?'),
                               actions: [
-                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc?.cancel ?? 'Cancel')),
+                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(loc?.delete ?? 'Delete', style: const TextStyle(color: Colors.red))),
                               ],
                             ),
                           );

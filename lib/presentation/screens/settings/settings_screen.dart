@@ -23,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   final TextEditingController _businessNameCtrl = TextEditingController();
   bool loading = true;
   bool syncing = false;
@@ -149,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveBusiness() async {
     final name = _businessNameCtrl.text.trim();
     if (name.isEmpty) {
-      _msg('Business name cannot be empty');
+      _msg(loc?.businessNameCannotBeEmpty ?? 'Business name cannot be empty');
       return;
     }
 
@@ -160,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         where: 'id = ?',
         whereArgs: [_businessId],
       );
-      _msg('Business information saved');
+      _msg(loc?.businessInformationSaved ?? 'Business information saved');
     }
   }
 
@@ -190,11 +191,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _passwordField('Current Password', oldCtrl),
+            _passwordField(loc?.currentPassword ?? 'Current Password', oldCtrl),
             const SizedBox(height: 12),
-            _passwordField('New Password', newCtrl),
+            _passwordField(loc?.newPassword ?? 'New Password', newCtrl),
             const SizedBox(height: 12),
-            _passwordField('Confirm New Password', confirmCtrl),
+            _passwordField(loc?.confirmNewPassword ?? 'Confirm New Password', confirmCtrl),
           ],
         ),
         actions: [
@@ -208,24 +209,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final currentPass = await _getCurrentPassword();
 
               if (oldCtrl.text != currentPass) {
-                _msg('Incorrect current password');
+                _msg(loc?.incorrectCurrentPassword ?? 'Incorrect current password');
                 return;
               }
 
               if (newCtrl.text.isEmpty) {
-                _msg('Password cannot be empty');
+                _msg(loc?.passwordCannotBeEmpty ?? 'Password cannot be empty');
                 return;
               }
 
               if (newCtrl.text != confirmCtrl.text) {
-                _msg('Passwords do not match');
+                _msg(loc?.passwordsDoNotMatch ?? 'Passwords do not match');
                 return;
               }
 
               await _updatePassword(newCtrl.text);
               if (!mounted) return;
               Navigator.pop(context);
-              _msg('Password updated successfully');
+              _msg(loc?.passwordUpdatedSuccessfully ?? 'Password updated successfully');
             },
           ),
         ],
@@ -246,24 +247,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(hasExistingCode ? 'Change Personal Secret Code' : 'Set Personal Secret Code'),
+        title: Text(hasExistingCode ? (loc?.changePersonalSecretCode ?? 'Change Personal Secret Code') : (loc?.setPersonalSecretCode ?? 'Set Personal Secret Code')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'This personal secret code is used to authorize sensitive actions such as editing/deleting transactions, viewing profit, and product buy prices.',
+              Text(
+                loc?.personalSecretCodeUsageNotice ?? 'This personal secret code is used to authorize sensitive actions such as editing/deleting transactions, viewing profit, and product buy prices.',
                 style: TextStyle(fontSize: 13, color: Colors.black87),
               ),
               const SizedBox(height: 16),
               if (hasExistingCode) ...[
-                _passwordField('Current Secret Code', currentCtrl),
+                _passwordField(loc?.currentSecretCode ?? 'Current Secret Code', currentCtrl),
                 const SizedBox(height: 12),
               ],
-              _passwordField('New Secret Code', newCtrl),
+              _passwordField(loc?.newSecretCode ?? 'New Secret Code', newCtrl),
               const SizedBox(height: 12),
-              _passwordField('Confirm New Secret Code', confirmCtrl),
+              _passwordField(loc?.confirmNewSecretCode ?? 'Confirm New Secret Code', confirmCtrl),
             ],
           ),
         ),
@@ -277,20 +278,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               backgroundColor: const Color(0xFF1152D4),
               foregroundColor: Colors.white,
             ),
-            child: const Text('Save Secret Code'),
+            child: Text(loc?.saveSecretCode ?? 'Save Secret Code'),
             onPressed: () async {
               if (hasExistingCode && currentCtrl.text.trim() != currentSecret) {
-                _msg('Incorrect current secret code');
+                _msg(loc?.incorrectCurrentSecretCode ?? 'Incorrect current secret code');
                 return;
               }
 
               if (newCtrl.text.trim().isEmpty) {
-                _msg('Secret code cannot be empty');
+                _msg(loc?.secretCodeCannotBeEmpty ?? 'Secret code cannot be empty');
                 return;
               }
 
               if (newCtrl.text.trim() != confirmCtrl.text.trim()) {
-                _msg('Secret codes do not match');
+                _msg(loc?.newSecretCodesDoNotMatch ?? 'New secret codes do not match');
                 return;
               }
 
@@ -298,7 +299,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               CloudSyncService().pushChanges();
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
-              _msg('Personal secret code updated successfully!');
+              _msg(loc?.secretCodeUpdatedSuccessfully ?? 'Personal secret code updated successfully!');
             },
           ),
         ],
@@ -431,18 +432,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _profileSection() => _Section(
     icon: Icons.person,
-    title: 'My Profile & Businesses',
+    title: loc?.myProfileBusinesses ?? 'My Profile & Businesses',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'View your account details, switch between businesses, or manage multi-branch settings.',
+        Text(
+          loc?.viewYourAccountDetailsSwitchDesc ?? 'View your account details, switch between businesses, or manage multi-branch settings.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
         ElevatedButton.icon(
           icon: const Icon(Icons.account_circle),
-          label: const Text('View Profile & Businesses'),
+          label: Text(loc?.viewProfileAndBusinesses ?? 'View Profile & Businesses'),
           onPressed: () {
             Navigator.push(
               context,
@@ -470,7 +471,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: localeProvider.locale.languageCode,
               items: [
                 DropdownMenuItem(value: 'en', child: Text(AppLocalizations.of(context)?.english ?? 'English')),
-                DropdownMenuItem(value: 'ur', child: Text(AppLocalizations.of(context)?.unknownKey ?? 'اردو')),
+                DropdownMenuItem(value: 'ur', child: Text(loc?.urdu ?? 'اردو')),
               ],
               onChanged: (String? val) {
                 if (val != null) {
@@ -486,14 +487,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _businessSection() => _Section(
     icon: Icons.business,
-    title: 'Business Information',
+    title: loc?.businessInformation ?? 'Business Information',
     child: Column(
       children: [
         TextField(
           controller: _businessNameCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Business Name',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: loc?.businessName ?? 'Business Name',
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
@@ -501,12 +502,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             ElevatedButton(
               onPressed: _saveBusiness,
-              child: const Text('Save Changes'),
+              child: Text(loc?.saveChanges ?? 'Save Changes'),
             ),
             const SizedBox(width: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.tune),
-              label: const Text('More Business Settings (Invoice, Prefix, Logo...)'),
+              label: Text(loc?.moreBusinessSettings ?? 'More Business Settings (Invoice, Prefix, Logo...)'),
               onPressed: () async {
                 await Navigator.pushNamed(
                   context,
@@ -524,18 +525,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _staffManagementSection() => _Section(
     icon: Icons.people_alt,
-    title: 'Staff Management',
+    title: loc?.staffManagement ?? 'Staff Management',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Manage cashiers, salesmen, branch admins, and super admins with granular roles and device synchronization.',
+        Text(
+          loc?.manageCashiersSalesmenDesc ?? 'Manage cashiers, salesmen, branch admins, and super admins with granular roles and device synchronization.',
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 12),
         ElevatedButton.icon(
           icon: const Icon(Icons.manage_accounts),
-          label: const Text('Manage Staff & Roles'),
+          label: Text(loc?.manageStaffAndRoles ?? 'Manage Staff & Roles'),
           onPressed: () {
             Navigator.pushNamed(context, AppRoutes.staff);
           },
@@ -546,17 +547,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _salesPreferencesSection() => _Section(
     icon: Icons.receipt_long,
-    title: 'Sales & Invoice Preferences',
+    title: loc?.salesInvoicePreferences ?? 'Sales & Invoice Preferences',
     child: Column(
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text(
-            'Simple Sales Mode (Skip Customer Selection)',
+          title: Text(
+            loc?.simpleSalesModeTitle ?? 'Simple Sales Mode (Skip Customer Selection)',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: const Text(
-            'When enabled, direct sales will automatically select Walk-in Customer and go straight to checkout.',
+          subtitle: Text(
+            loc?.simpleSalesModeDesc ?? 'When enabled, direct sales will automatically select Walk-in Customer and go straight to checkout.',
           ),
           value: simpleSalesMode,
           onChanged: _toggleSimpleSalesMode,
@@ -564,80 +565,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Product Unit in Invoice / Receipt?'),
-          subtitle: const Text('Show or hide unit (e.g. Kg, Box, Pcs) on printed invoice items.'),
+          title: Text(loc?.showProductUnitInInvoice ?? 'Show Product Unit in Invoice / Receipt?'),
+          subtitle: Text(loc?.showHideUnitOnInvoiceDesc ?? 'Show or hide unit (e.g. Kg, Box, Pcs) on printed invoice items.'),
           value: _showProductUnit,
           onChanged: (val) => _toggleFeature('show_product_unit', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Product Discount (% / Rs) in App?'),
-          subtitle: const Text('Allow entering product-level discounts (percentage or fixed amount) during sales.'),
+          title: Text(loc?.showProductDiscountInApp ?? 'Show Product Discount (% / Rs) in App?'),
+          subtitle: Text(loc?.allowProductLevelDiscountsDesc ?? 'Allow entering product-level discounts (percentage or fixed amount) during sales.'),
           value: _showProductDiscount,
           onChanged: (val) => _toggleFeature('show_product_discount', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Previous & Net Balance in Printed Invoices?'),
-          subtitle: const Text('Hide to show only Current Invoice Total, Received, & Balance.'),
+          title: Text(loc?.showPreviousNetBalanceInvoice ?? 'Show Previous & Net Balance in Printed Invoices?'),
+          subtitle: Text(loc?.hideToShowCurrentInvoiceOnlyDesc ?? 'Hide to show only Current Invoice Total, Received, & Balance.'),
           value: _showPreviousBalanceInInvoice,
           onChanged: (val) => _toggleFeature('show_previous_balance_in_invoice', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Salesman in Printed Invoices?'),
-          subtitle: const Text('Show or hide Salesman section/name from printed invoices.'),
+          title: Text(loc?.showSalesmanInInvoice ?? 'Show Salesman in Printed Invoices?'),
+          subtitle: Text(loc?.showHideSalesmanOnInvoiceDesc ?? 'Show or hide Salesman section/name from printed invoices.'),
           value: _showSalesmanInInvoice,
           onChanged: (val) => _toggleFeature('show_salesman_in_invoice', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Require Secret Password for Dashboard Profit?'),
-          subtitle: const Text('Require a secret password to view/reveal Profit on the Dashboard (shows **** by default).'),
+          title: Text(loc?.requireSecretPasswordProfit ?? 'Require Secret Password for Dashboard Profit?'),
+          subtitle: Text(loc?.requireSecretPassProfitDesc ?? 'Require a secret password to view/reveal Profit on the Dashboard (shows **** by default).'),
           value: _requirePasswordForProfit,
           onChanged: (val) => _toggleFeature('require_password_for_profit', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Investors Module in App?'),
-          subtitle: const Text('Enable or disable Investors screen and investment tracking.'),
+          title: Text(loc?.showInvestorsModule ?? 'Show Investors Module in App?'),
+          subtitle: Text(loc?.enableDisableInvestorsDesc ?? 'Enable or disable Investors screen and investment tracking.'),
           value: _showInvestors,
           onChanged: (val) => _toggleFeature('show_investors', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Qarza / Loan Management Module?'),
-          subtitle: const Text('Enable or disable Qarza (Loans Given / Taken) screen and tracking.'),
+          title: Text(loc?.showQarzaModule ?? 'Show Qarza / Loan Management Module?'),
+          subtitle: Text(loc?.enableDisableQarzaDesc ?? 'Enable or disable Qarza (Loans Given / Taken) screen and tracking.'),
           value: _showQarza,
           onChanged: (val) => _toggleFeature('show_qarza', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Show Direct Sales Module in App?'),
-          subtitle: const Text('Enable or disable Direct Sales screen and direct sales tracking.'),
+          title: Text(loc?.showDirectSalesModule ?? 'Show Direct Sales Module in App?'),
+          subtitle: Text(loc?.enableDisableDirectSalesDesc ?? 'Enable or disable Direct Sales screen and direct sales tracking.'),
           value: _showDirectSales,
           onChanged: (val) => _toggleFeature('show_direct_sales', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Enable Role-Based Access & Staff Management?'),
-          subtitle: const Text('Enable role restrictions (e.g., restrict salesman from deleting entries) and show Staff Management.'),
+          title: Text(loc?.enableRoleBasedAccess ?? 'Enable Role-Based Access & Staff Management?'),
+          subtitle: Text(loc?.enableRoleRestrictionsDesc ?? 'Enable role restrictions (e.g., restrict salesman from deleting entries) and show Staff Management.'),
           value: _enableRoleBasedAccess,
           onChanged: (val) => _toggleFeature('enable_role_based_access', val),
           activeThumbColor: const Color(0xFF1152D4),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Enable Stock Zero-Out & Adjustment?'),
-          subtitle: const Text('Allow zeroing out or adjusting product stock with audit trail (Secret Password Protected).'),
+          title: Text(loc?.enableStockAdjustment ?? 'Enable Stock Zero-Out & Adjustment?'),
+          subtitle: Text(loc?.allowZeroOutStockDesc ?? 'Allow zeroing out or adjusting product stock with audit trail (Secret Password Protected).'),
           value: _enableStockAdjustment,
           onChanged: (val) => _toggleFeature('enable_stock_adjustment', val),
           activeThumbColor: const Color(0xFF1152D4),
@@ -672,7 +673,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 backgroundColor: const Color(0xFF1152D4),
                 foregroundColor: Colors.white,
               ),
-              label: const Text('Set / Change Personal Secret Code'),
+              label: Text(loc?.setChangePersonalSecretCode ?? 'Set / Change Personal Secret Code'),
               onPressed: _changeSecretCodeDialog,
             ),
           ],
@@ -694,7 +695,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         if (lastSync != null)
           Text(
-            'Last sync: ${lastSync!.split('T').join(' ').split('.').first}',
+            '${loc?.lastSyncColon ?? "Last sync:"} ${lastSync!.split('T').join(' ').split('.').first}',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -710,7 +711,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '$syncStatus (${(syncProgress * 100).toInt()}%) - $syncCount records synced',
+            '$syncStatus (${(syncProgress * 100).toInt()}%) - $syncCount ${loc?.recordsSynced ?? "records synced"}',
             style: const TextStyle(
               fontSize: 12,
               color: Colors.blueAccent,
@@ -733,7 +734,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     )
                   : const Icon(Icons.sync),
-              label: Text(syncing ? 'Syncing...' : 'Backup & Sync Now'),
+              label: Text(syncing ? (loc?.syncing ?? 'Syncing...') : (loc?.backupAndSyncNow ?? 'Backup & Sync Now')),
               onPressed: syncing ? null : _syncNow,
             ),
             const SizedBox(height: 12),
@@ -758,7 +759,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     )
                   : const Icon(Icons.cloud_download),
               label: Text(
-                syncing ? 'Downloading...' : 'Download Data from Cloud',
+                syncing ? (loc?.downloading ?? 'Downloading...') : (loc?.downloadDataFromCloud ?? 'Download Data from Cloud'),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green.shade700,
@@ -778,8 +779,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(AppLocalizations.of(context)?.forceReSync ?? 'Force Re-sync?'),
-        content: const Text(
-          'This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.',
+        content: Text(
+          loc?.forceResyncNotice ?? 'This will mark all local records as "unsynced" and attempt to upload everything to the cloud again. Use this if you cleared your cloud database.',
         ),
         actions: [
           TextButton(
@@ -797,7 +798,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirm == true) {
       await DatabaseHelper.instance.resetSyncStatus();
       _msg(
-        'All records marked as unsynced. Click "Backup & Sync Now" to upload.',
+        loc?.allRecordsMarkedAsUnsynced ?? 'All records marked as unsynced. Click "Backup & Sync Now" to upload.',
       );
     }
   }
@@ -809,7 +810,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       syncing = true;
       syncProgress = 0;
-      syncStatus = 'Starting...';
+      syncStatus = loc?.starting ?? 'Starting...';
       syncCount = 0;
     });
 
@@ -827,13 +828,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (mounted) {
         await _loadBusiness(); // Refresh last sync time
-        _msg('Synchronization completed successfully');
+        _msg(loc?.synchronizationCompletedSuccessfully ?? 'Synchronization completed successfully');
       }
     } catch (e) {
       AppLogger.e('Sync error: $e', e);
       if (mounted) {
         _msg(
-          'Sync failed: Check your internet connection or cloud credentials',
+          loc?.syncFailedNotice ?? 'Sync failed: Check your internet connection or cloud credentials',
         );
       }
     } finally {
@@ -848,7 +849,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       syncing = true;
       syncProgress = 0.5; // Start halfway since it's only pull
-      syncStatus = 'Downloading...';
+      syncStatus = loc?.downloading ?? 'Downloading...';
       syncCount = 0;
     });
 
@@ -859,11 +860,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (mounted) {
             String label;
             if (table == 'parties_balance') {
-              label = 'Calculating party balances...';
+              label = loc?.calculatingPartyBalances ?? 'Calculating party balances...';
             } else if (table == 'reconcile_stock') {
-              label = 'Reconciling stock...';
+              label = loc?.reconcilingStock ?? 'Reconciling stock...';
             } else if (table == 'complete') {
-              label = 'Download complete!';
+              label = loc?.downloadComplete ?? 'Download complete!';
             } else {
               final formatted = table
                   .split('_')
@@ -881,13 +882,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (mounted) {
         await _loadBusiness(); // Refresh last sync time
-        _msg('Data downloaded successfully');
+        _msg(loc?.dataDownloadedSuccessfully ?? 'Data downloaded successfully');
       }
     } catch (e) {
       AppLogger.e('Sync error: $e', e);
       if (mounted) {
         _msg(
-          'Download failed: Check your internet connection or cloud credentials',
+          loc?.downloadFailedNotice ?? 'Download failed: Check your internet connection or cloud credentials',
         );
       }
     } finally {
@@ -1005,10 +1006,10 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     userRole == 'SUPER_ADMIN'
-                        ? 'SUPER ADMIN'
+                        ? (AppLocalizations.of(context)?.superAdmin ?? 'SUPER ADMIN')
                         : userRole == 'BRANCH_ADMIN'
-                            ? 'BRANCH ADMIN'
-                            : 'SALESMAN',
+                            ? (AppLocalizations.of(context)?.branchAdmin ?? 'BRANCH ADMIN')
+                            : (AppLocalizations.of(context)?.salesman ?? 'SALESMAN'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,

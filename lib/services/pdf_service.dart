@@ -10,8 +10,10 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/business_dao.dart';
 import 'package:inventory_management_system/data/daos/business_settings_dao.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
+import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
+import 'package:inventory_management_system/core/utils/urdu_reshaper.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 // NOTE: To show or hide custom templates ('Najid Fancy Showroom' and 'Khanbaz Traders'),
@@ -50,7 +52,7 @@ class PdfService {
     if (share || Platform.isAndroid || Platform.isIOS) {
       await Printing.sharePdf(
         bytes: await pdf.save(),
-        filename: '$fileName.pdf',
+        filename: fileName.endsWith('.pdf') ? fileName : '$fileName.pdf',
       );
     } else {
       await Printing.layoutPdf(
@@ -243,40 +245,63 @@ class PdfService {
       }
     }
 
-    if (!normalizedInvoice.containsKey('previous_balance') &&
-        normalizedParty['balance'] != null) {
+    final receivedVal = (normalizedInvoice['received'] as num?)?.toDouble() ??
+        (normalizedInvoice['cash_received'] as num?)?.toDouble() ??
+        (normalizedInvoice['paid_amount'] as num?)?.toDouble() ??
+        (normalizedInvoice['paid'] as num?)?.toDouble() ??
+        double.tryParse((normalizedInvoice['received'] ??
+                normalizedInvoice['cash_received'] ??
+                normalizedInvoice['paid_amount'] ??
+                normalizedInvoice['paid'] ??
+                '0')
+            .toString()) ??
+        0.0;
+    normalizedInvoice['received'] = receivedVal;
+
+    // 🔥 Check returned amount for this bill (RET-$billNo)
+    double returnedAmount = (normalizedInvoice['returned_amount'] as num?)?.toDouble() ??
+        double.tryParse(normalizedInvoice['returned_amount']?.toString() ?? '0') ?? 0.0;
+    final billNoStr = normalizedInvoice['bill_no']?.toString() ??
+        normalizedInvoice['invoice_no']?.toString() ??
+        '';
+    if (returnedAmount == 0.0 && billNoStr.isNotEmpty && !billNoStr.startsWith('RET-')) {
+      try {
+        returnedAmount = await TransactionDao.getReturnedTotal(billNoStr);
+      } catch (_) {}
+    }
+    normalizedInvoice['returned_amount'] = returnedAmount;
+
+    if (normalizedParty['balance'] != null) {
       final currentBalance = (normalizedParty['balance'] as num).toDouble();
-      final total = (normalizedInvoice['total'] as num?)?.toDouble() ?? 0.0;
-      final isReturn = (normalizedInvoice['is_return'] == 1) ||
-          (normalizedInvoice['type']?.toString().toLowerCase() == 'sale_return');
-      final received = (normalizedInvoice['received'] as num?)?.toDouble() ??
-          (normalizedInvoice['cash_received'] as num?)?.toDouble() ??
-          (normalizedInvoice['paid_amount'] as num?)?.toDouble() ??
-          (normalizedInvoice['paid'] as num?)?.toDouble() ??
-          0.0;
-      final type =
-          normalizedInvoice['type']?.toString().toLowerCase() ?? 'sale';
+      normalizedInvoice['current_balance'] ??= currentBalance;
+      if (!normalizedInvoice.containsKey('previous_balance')) {
+        final total = (normalizedInvoice['total'] as num?)?.toDouble() ?? 0.0;
+        final isReturn = (normalizedInvoice['is_return'] == 1) ||
+            (normalizedInvoice['type']?.toString().toLowerCase() == 'sale_return');
+        final type =
+            normalizedInvoice['type']?.toString().toLowerCase() ?? 'sale';
 
-      double prevBal = currentBalance;
-      if (type == 'sale') {
-        if (isReturn) {
-          prevBal = currentBalance + (total - received);
-        } else {
-          prevBal = currentBalance - (total - received);
+        double prevBal = currentBalance;
+        if (type == 'sale') {
+          if (isReturn) {
+            prevBal = currentBalance + (total - receivedVal);
+          } else {
+            prevBal = currentBalance - (total - receivedVal);
+          }
+        } else if (type == 'purchase') {
+          if (isReturn) {
+            prevBal = currentBalance - (total - receivedVal);
+          } else {
+            prevBal = currentBalance + (total - receivedVal);
+          }
+        } else if (type == 'sale_return') {
+          prevBal = currentBalance + (total - receivedVal);
+        } else if (type == 'purchase_return') {
+          prevBal = currentBalance - (total - receivedVal);
         }
-      } else if (type == 'purchase') {
-        if (isReturn) {
-          prevBal = currentBalance - (total - received);
-        } else {
-          prevBal = currentBalance + (total - received);
-        }
-      } else if (type == 'sale_return') {
-        prevBal = currentBalance + (total - received);
-      } else if (type == 'purchase_return') {
-        prevBal = currentBalance - (total - received);
+
+        normalizedInvoice['previous_balance'] = prevBal;
       }
-
-      normalizedInvoice['previous_balance'] = prevBal;
     }
 
     if (template == 'Khanbaz' && InvoiceTemplateConfig.showKhanbazTemplate) {
@@ -363,6 +388,20 @@ class PdfService {
     } else if (template == 'Salman Mobile' ||
         template == 'Salman Mobile (Bannu Sale & Purchase)') {
       return generateSalmanMobileInvoicePdf(
+        party: normalizedParty,
+        invoice: normalizedInvoice,
+        items: items,
+        share: share,
+        businessId: businessId,
+        settings: settings,
+        context: context,
+      );
+    } else if ((template == 'Raza and Ahmad' ||
+            template == 'Raza & Ahmad' ||
+            template == 'Raza and Ahmad Traders' ||
+            template == 'Raza & Ahmad Traders') &&
+        InvoiceTemplateConfig.showRazaTemplate) {
+      return generateRazaInvoicePdf(
         party: normalizedParty,
         invoice: normalizedInvoice,
         items: items,
@@ -559,6 +598,16 @@ class PdfService {
                     InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Remaining: ${invoice['current_balance']}",
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  )
+                else if (((invoice['total'] as num?)?.toDouble() ?? 0.0) -
+                        (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0) >
+                    0.01)
+                  pw.Text(
+                    "Balance Due: ${(((invoice['total'] as num?)?.toDouble() ?? 0.0) - (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0)).toStringAsFixed(2)}",
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
                       fontSize: 15,
@@ -876,6 +925,11 @@ class PdfService {
                     ),
                   ),
                 ),
+                if ((double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) > 0)
+                  pw.Text(
+                    "Returned: ${invoice['returned_amount']}",
+                    style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
+                  ),
                 if (invoice.containsKey('received'))
                   pw.Text(
                     "Received: ${invoice['received']}",
@@ -885,6 +939,17 @@ class PdfService {
                     InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                   pw.Text(
                     "Remaining: ${invoice['current_balance']}",
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  )
+                else if (((invoice['total'] as num?)?.toDouble() ?? 0.0) -
+                        (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) -
+                        (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0) >
+                    0.01)
+                  pw.Text(
+                    "Balance Due: ${(((invoice['total'] as num?)?.toDouble() ?? 0.0) - (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) - (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0)).toStringAsFixed(2)}",
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
                       fontSize: 13,
@@ -1215,6 +1280,23 @@ class PdfService {
                       ),
                     ],
                   ),
+                if ((double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) > 0)
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        "RETURNED:  ",
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                      pw.Text(
+                        "${invoice['returned_amount']}",
+                        style: pw.TextStyle(fontSize: 10),
+                      ),
+                    ],
+                  ),
                 if (invoice.containsKey('received'))
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.end,
@@ -1247,6 +1329,33 @@ class PdfService {
                       ),
                       pw.Text(
                         "${invoice['current_balance']}",
+                        style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  )
+                else if (((invoice['total'] as num?)?.toDouble() ?? 0.0) -
+                        (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) -
+                        (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0) >
+                    0.01)
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        "BALANCE DUE:  ",
+                        style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold,
+                          fontSize: 10,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                      pw.Text(
+                        (((invoice['total'] as num?)?.toDouble() ?? 0.0) -
+                                (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) -
+                                (double.tryParse((invoice['received'] ?? '0').toString()) ?? 0.0))
+                            .toStringAsFixed(2),
                         style: pw.TextStyle(
                           fontWeight: pw.FontWeight.bold,
                           fontSize: 11,
@@ -1647,6 +1756,11 @@ class PdfService {
         (invoice['paid'] as num?)?.toDouble() ??
         0.0;
 
+    final double returnedAmount =
+        (invoice['returned_amount'] as num?)?.toDouble() ??
+        double.tryParse(invoice['returned_amount']?.toString() ?? '0') ??
+        0.0;
+
     final double prevBalance =
         (invoice['previous_balance'] as num?)?.toDouble() ??
         (party['balance'] as num?)?.toDouble() ??
@@ -1654,8 +1768,8 @@ class PdfService {
 
     final double finalRemaining =
         InvoiceTemplateConfig.showPreviousBalanceInInvoice
-            ? (prevBalance + (billTotal - receivedAmount))
-            : (billTotal - receivedAmount);
+            ? (prevBalance + (billTotal - returnedAmount - receivedAmount))
+            : (billTotal - returnedAmount - receivedAmount);
 
     final businessName = 'Najid Fancy Showroom ';
     // business?['name'] ??
@@ -2116,6 +2230,37 @@ class PdfService {
                   ],
                 ),
 
+                // 3b. Returned (if applicable)
+                if (returnedAmount > 0)
+                  pw.TableRow(
+                    children: [
+                      pw.Container(),
+                      pw.Container(),
+                      pw.Container(),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          "Returned:",
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 8,
+                        ),
+                        child: pw.Text(
+                          returnedAmount.toStringAsFixed(2),
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+
                 // 4. Received Amount
                 pw.TableRow(
                   children: [
@@ -2536,6 +2681,17 @@ class PdfService {
                     ),
                   ],
                 ),
+              if ((double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0) > 0)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text("Returned:", style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(
+                      "${invoice['returned_amount']}",
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ],
+                ),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
@@ -2546,16 +2702,49 @@ class PdfService {
                   ),
                 ],
               ),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text("Remaining:", style: const pw.TextStyle(fontSize: 8)),
-                  pw.Text(
-                    "${invoice['current_balance'] ?? invoice['balance'] ?? '0.00'}",
-                    style: const pw.TextStyle(fontSize: 8),
-                  ),
-                ],
-              ),
+              if (InvoiceTemplateConfig.showPreviousBalanceInInvoice)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text("Net Balance:",
+                        style: pw.TextStyle(
+                            fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                    pw.Text(
+                      "${invoice['current_balance'] ?? invoice['balance'] ?? '0.00'}",
+                      style: pw.TextStyle(
+                          fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ],
+                )
+              else if ((double.tryParse(invoice['total']?.toString() ?? '0') ??
+                          0.0) -
+                      (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ??
+                          0.0) -
+                      (double.tryParse(
+                              (invoice['received'] ?? '0').toString()) ??
+                          0.0) >
+                  0.01)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text("Balance Due:",
+                        style: pw.TextStyle(
+                            fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                    pw.Text(
+                      ((double.tryParse(
+                                      invoice['total']?.toString() ?? '0') ??
+                                  0.0) -
+                              (double.tryParse(invoice['returned_amount']?.toString() ?? '0') ??
+                                  0.0) -
+                              (double.tryParse(
+                                      (invoice['received'] ?? '0').toString()) ??
+                                  0.0))
+                          .toStringAsFixed(2),
+                      style: pw.TextStyle(
+                          fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ],
+                ),
               pw.SizedBox(height: 8),
 
               // Divider
@@ -2634,6 +2823,9 @@ class PdfService {
 
     final partyName = party['name'] ?? '';
     final partyPhone = party['phone'] ?? '';
+    final partyAddress = party['address'] ?? '';
+    final partyFather = party['father_name'] ?? '';
+    final partyCnic = party['cnic'] ?? '';
 
     pw.Font? urduFont;
     try {
@@ -2692,11 +2884,13 @@ class PdfService {
               double.tryParse(invoice['total']?.toString() ?? '0') ?? 0;
           final invReceived =
               double.tryParse(invoice['received']?.toString() ?? '0') ?? 0;
+          final returnedAmount =
+              double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0;
           final discountDetails = _getDiscountDetails(invoice, items);
           final totalDiscount = discountDetails['amount'] as double;
           final discountLabel = discountDetails['label'] as String;
 
-          final finalTotal = hasPrev ? (prevBal + invTotal) : invTotal;
+          final finalTotal = hasPrev ? (prevBal + invTotal - returnedAmount) : (invTotal - returnedAmount);
           final finalBalance = hasPrev
               ? (invoice.containsKey('current_balance')
                     ? (double.tryParse(
@@ -2704,7 +2898,7 @@ class PdfService {
                           ) ??
                           0)
                     : (finalTotal - invReceived))
-              : (invTotal - invReceived);
+              : (invTotal - returnedAmount - invReceived);
 
           return [
             pw.Center(
@@ -2852,11 +3046,32 @@ class PdfService {
                         fontSize: 10,
                       ),
                     ),
+                    if (partyFather.toString().isNotEmpty)
+                      pw.Text(
+                        "S/O: $partyFather",
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (partyCnic.toString().isNotEmpty)
+                      pw.Text(
+                        "CNIC: $partyCnic",
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                    if (partyAddress.toString().isNotEmpty)
+                      pw.Text(
+                        "Address: $partyAddress",
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
                   ],
                 ),
-                pw.Text(
-                  "Contact No. : $partyPhone",
-                  style: const pw.TextStyle(fontSize: 8),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    if (partyPhone.toString().isNotEmpty)
+                      pw.Text(
+                        "Contact No. : $partyPhone",
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -3093,6 +3308,8 @@ class PdfService {
                           _buildKhanbazSummaryRow("Previous Balance", prevBal),
                         if (hasPrev)
                           _buildKhanbazSummaryRow("Sub Total", invTotal),
+                        if (returnedAmount > 0)
+                          _buildKhanbazSummaryRow("Returned", returnedAmount),
                         if (InvoiceTemplateConfig.showProductDiscount)
                           _buildKhanbazSummaryRow(discountLabel, totalDiscount),
                         _buildKhanbazSummaryRow("Total", finalTotal),
@@ -3445,6 +3662,8 @@ class PdfService {
         double.tryParse(invoice['total']?.toString() ?? '0') ?? 0.0;
     final invReceived =
         double.tryParse(invoice['received']?.toString() ?? '0') ?? 0.0;
+    final returnedAmount =
+        double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0;
     final discountDetails = _getDiscountDetails(invoice, items);
     final totalDiscount = discountDetails['amount'] as double;
     final discountLabel = discountDetails['label'] as String;
@@ -4318,6 +4537,47 @@ class PdfService {
     final parsedDate = DateTime.tryParse(rawDate.toString()) ?? DateTime.now();
     final date = DateFormat('dd-MMM-yyyy').format(parsedDate);
 
+    final isPurchase = invoice['type']?.toString().toLowerCase() == 'purchase' ||
+        invoice['flow']?.toString().toLowerCase() == 'cashout';
+    final partyLabel = isPurchase ? 'Supplier: ' : 'Bill To: ';
+
+    final partyName = party['name']?.toString().trim() ?? 'Walking Customer';
+    final partyFather = party['father_name']?.toString().trim() ?? '';
+    final partyCnic = party['cnic']?.toString().trim() ?? '';
+    final partyPhone = party['phone']?.toString().trim() ?? '';
+    final partyAddress = party['address']?.toString().trim() ?? '';
+
+    final invTotal = _total;
+    final invReceived = double.tryParse(
+      (invoice['received'] ??
+              invoice['paid_amount'] ??
+              invoice['cash_received'] ??
+              invoice['paid'] ??
+              '0')
+          .toString(),
+    ) ?? 0.0;
+
+    double returnedAmount = (invoice['returned_amount'] as num?)?.toDouble() ??
+        double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0;
+    if (returnedAmount == 0.0 && invoiceNumber.isNotEmpty && !invoiceNumber.startsWith('RET-') && invoiceNumber != 'N/A') {
+      try {
+        returnedAmount = await TransactionDao.getReturnedTotal(invoiceNumber);
+      } catch (_) {}
+    }
+
+    final isWalking = partyName.isEmpty || partyName.toLowerCase() == 'walking customer';
+    final hasPrev = !isWalking &&
+        InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+        (invoice.containsKey('previous_balance') || party['balance'] != null);
+
+    final double prevBal = invoice.containsKey('previous_balance') && invoice['previous_balance'] != null
+        ? (double.tryParse(invoice['previous_balance'].toString()) ?? 0.0)
+        : (((party['balance'] as num?)?.toDouble() ?? 0.0) - invTotal + invReceived);
+
+    final double netBal = invoice.containsKey('current_balance') && invoice['current_balance'] != null
+        ? (double.tryParse(invoice['current_balance'].toString()) ?? 0.0)
+        : (hasPrev ? (prevBal + invTotal - invReceived) : (invTotal - invReceived));
+
     String formatQuantity(double q) =>
         q == q.toInt() ? q.toInt().toString() : q.toStringAsFixed(2);
     String formatCurrency(double c) =>
@@ -4431,7 +4691,7 @@ class PdfService {
                   ],
                 ],
               ),
-              // Right: Invoice Number and Party Name
+              // Right: Invoice Number and Party Details
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
@@ -4443,7 +4703,7 @@ class PdfService {
                         style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
                       ),
                       pw.Container(
-                        width: 40,
+                        constraints: const pw.BoxConstraints(minWidth: 40),
                         decoration: pw.BoxDecoration(
                           border: pw.Border(
                             bottom: pw.BorderSide(color: primaryRed, width: 0.5),
@@ -4466,27 +4726,108 @@ class PdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        'Bill To: ',
-                        style: pw.TextStyle(color: primaryRed, fontSize: 8.5),
+                        partyLabel,
+                        style: pw.TextStyle(
+                          color: primaryRed,
+                          fontSize: 8.5,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
                       ),
                       pw.Container(
-                        width: 85,
+                        constraints: const pw.BoxConstraints(minWidth: 85, maxWidth: 170),
                         decoration: pw.BoxDecoration(
                           border: pw.Border(
                             bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                           ),
                         ),
                         child: pw.Text(
-                          party['name']?.toString() ?? 'Walking Customer',
-                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                          partyName.isNotEmpty ? partyName : 'Walking Customer',
+                          style: pw.TextStyle(
+                            color: primaryRed,
+                            fontSize: 8,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                           textAlign: pw.TextAlign.center,
-                          maxLines: 1,
                         ),
                       ),
                     ],
                   ),
-                  if (party['address'] != null &&
-                      party['address'].toString().isNotEmpty) ...[
+                  if (partyFather.isNotEmpty) ...[
+                    pw.SizedBox(height: 2),
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'S/O: ',
+                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        ),
+                        pw.Container(
+                          constraints: const pw.BoxConstraints(minWidth: 70, maxWidth: 170),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border(
+                              bottom: pw.BorderSide(color: primaryRed, width: 0.5),
+                            ),
+                          ),
+                          child: pw.Text(
+                            partyFather,
+                            style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (partyCnic.isNotEmpty) ...[
+                    pw.SizedBox(height: 2),
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'CNIC: ',
+                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        ),
+                        pw.Container(
+                          constraints: const pw.BoxConstraints(minWidth: 70, maxWidth: 170),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border(
+                              bottom: pw.BorderSide(color: primaryRed, width: 0.5),
+                            ),
+                          ),
+                          child: pw.Text(
+                            partyCnic,
+                            style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (partyPhone.isNotEmpty) ...[
+                    pw.SizedBox(height: 2),
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'Phone: ',
+                          style: pw.TextStyle(color: primaryRed, fontSize: 8),
+                        ),
+                        pw.Container(
+                          constraints: const pw.BoxConstraints(minWidth: 70, maxWidth: 170),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border(
+                              bottom: pw.BorderSide(color: primaryRed, width: 0.5),
+                            ),
+                          ),
+                          child: pw.Text(
+                            partyPhone,
+                            style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (partyAddress.isNotEmpty) ...[
                     pw.SizedBox(height: 2),
                     pw.Row(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -4496,17 +4837,16 @@ class PdfService {
                           style: pw.TextStyle(color: primaryRed, fontSize: 8),
                         ),
                         pw.Container(
-                          width: 85,
+                          constraints: const pw.BoxConstraints(minWidth: 70, maxWidth: 170),
                           decoration: pw.BoxDecoration(
                             border: pw.Border(
                               bottom: pw.BorderSide(color: primaryRed, width: 0.5),
                             ),
                           ),
                           child: pw.Text(
-                            party['address'].toString(),
+                            partyAddress,
                             style: pw.TextStyle(color: primaryRed, fontSize: 7.5),
                             textAlign: pw.TextAlign.center,
-                            maxLines: 1,
                           ),
                         ),
                       ],
@@ -4675,281 +5015,29 @@ class PdfService {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  if (party['name'] != null &&
-                      party['name'] != 'Walking Customer') ...[
-                    pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Container(
-                          width: 62,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            'Current Bill',
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Container(
-                          width: 68,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            formatCurrency(
-                              (invoice['total'] as num?)?.toDouble() ?? 0.0,
-                            ),
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (InvoiceTemplateConfig.showProductDiscount) ...[
-                      pw.SizedBox(height: 2),
-                      pw.Row(
-                        crossAxisAlignment: pw.CrossAxisAlignment.end,
-                        children: [
-                          pw.Container(
-                            width: 62,
-                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                            decoration: pw.BoxDecoration(
-                              color: lightRed,
-                              border: pw.Border.all(color: primaryRed, width: 0.5),
-                            ),
-                            child: pw.Text(
-                              discountLabel,
-                              style: pw.TextStyle(
-                                color: primaryRed,
-                                fontSize: 8,
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                              textAlign: pw.TextAlign.center,
-                            ),
-                          ),
-                          pw.Container(
-                            width: 68,
-                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                            decoration: pw.BoxDecoration(
-                              border: pw.Border.all(color: primaryRed, width: 0.5),
-                            ),
-                            child: pw.Text(
-                              formatCurrency(totalDiscount),
-                              style: pw.TextStyle(
-                                color: primaryRed,
-                                fontSize: 8,
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                              textAlign: pw.TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    pw.SizedBox(height: 2),
-                    pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Container(
-                          width: 62,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            'Previous Bal',
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Container(
-                          width: 68,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            formatCurrency(
-                              invoice.containsKey('previous_balance') &&
-                                      invoice['previous_balance'] != null
-                                  ? (double.tryParse(
-                                          invoice['previous_balance']
-                                              .toString(),
-                                        ) ??
-                                        0.0)
-                                  : (((party['balance'] as num?)?.toDouble() ??
-                                            0.0) -
-                                        ((invoice['total'] as num?)
-                                                ?.toDouble() ??
-                                            0.0) +
-                                        (double.tryParse(
-                                              invoice['received']?.toString() ??
-                                                  invoice['cash_received']
-                                                      ?.toString() ??
-                                                  invoice['paid_amount']
-                                                      ?.toString() ??
-                                                  invoice['paid']?.toString() ??
-                                                  '0',
-                                            ) ??
-                                            0.0)),
-                            ),
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Container(
-                          width: 62,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            'Total Balance',
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Container(
-                          width: 68,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            formatCurrency(
-                              invoice.containsKey('current_balance') &&
-                                      invoice['current_balance'] != null
-                                  ? (double.tryParse(
-                                          invoice['current_balance'].toString(),
-                                        ) ??
-                                        0.0)
-                                  : ((party['balance'] as num?)?.toDouble() ??
-                                        0.0),
-                            ),
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
+                  if (hasPrev) ...[
+                    // 🔥 Ledger Customer with Previous Balance Enabled:
+                    _buildSufyanSummaryRow('Previous Bal', formatCurrency(prevBal)),
+                    _buildSufyanSummaryRow('Current Bill', formatCurrency(invTotal)),
+                    if (totalDiscount > 0 || InvoiceTemplateConfig.showProductDiscount)
+                      _buildSufyanSummaryRow(discountLabel.trim(), formatCurrency(totalDiscount)),
+                    _buildSufyanSummaryRow('Paid Amount', formatCurrency(invReceived)),
+                    _buildSufyanSummaryRow('Net Balance', formatCurrency(netBal), isHighlight: true),
                   ] else ...[
-                    if (InvoiceTemplateConfig.showProductDiscount) ...[
-                      pw.Row(
-                        crossAxisAlignment: pw.CrossAxisAlignment.end,
-                        children: [
-                          pw.Container(
-                            width: 62,
-                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                            decoration: pw.BoxDecoration(
-                              color: lightRed,
-                              border: pw.Border.all(color: primaryRed, width: 0.5),
-                            ),
-                            child: pw.Text(
-                              discountLabel,
-                              style: pw.TextStyle(
-                                color: primaryRed,
-                                fontSize: 8,
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                              textAlign: pw.TextAlign.center,
-                            ),
-                          ),
-                          pw.Container(
-                            width: 68,
-                            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                            decoration: pw.BoxDecoration(
-                              border: pw.Border.all(color: primaryRed, width: 0.5),
-                            ),
-                            child: pw.Text(
-                              formatCurrency(totalDiscount),
-                              style: pw.TextStyle(
-                                color: primaryRed,
-                                fontSize: 8,
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                              textAlign: pw.TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      ),
-                      pw.SizedBox(height: 2),
-                    ],
-                    pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Container(
-                          width: 62,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            color: lightRed,
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            'Total - Discount',
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Container(
-                          width: 68,
-                          padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border.all(color: primaryRed, width: 0.5),
-                          ),
-                          child: pw.Text(
-                            formatCurrency(
-                              (invoice['total'] as num?)?.toDouble() ?? 0.0,
-                            ),
-                            style: pw.TextStyle(
-                              color: primaryRed,
-                              fontSize: 8,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
+                    // 🔥 Walking Customer OR Previous Balance Disabled:
+                    _buildSufyanSummaryRow('Current Bill', formatCurrency(invTotal)),
+                    if (totalDiscount > 0 || InvoiceTemplateConfig.showProductDiscount)
+                      _buildSufyanSummaryRow(discountLabel.trim(), formatCurrency(totalDiscount)),
+                    if (invReceived > 0)
+                      _buildSufyanSummaryRow('Paid Amount', formatCurrency(invReceived)),
+                    if ((invTotal - invReceived) > 0.01)
+                      _buildSufyanSummaryRow(
+                        'Balance Due',
+                        formatCurrency((invTotal - invReceived).clamp(0.0, double.infinity)),
+                        isHighlight: true,
+                      )
+                    else if (invReceived >= invTotal && invTotal > 0)
+                      _buildSufyanSummaryRow('Status', 'PAID', isHighlight: true),
                   ],
                 ],
               ),
@@ -4979,6 +5067,57 @@ class PdfService {
 
     final String title = 'Sufyan_Invoice_$invoiceNumber';
     await _handleOutput(pdf, share, title, context: context);
+  }
+
+  static pw.Widget _buildSufyanSummaryRow(
+    String label,
+    String value, {
+    bool isBold = true,
+    bool isHighlight = false,
+  }) {
+    final primaryRed = PdfColors.black;
+    final lightRed = PdfColors.grey300;
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
+        children: [
+          pw.Container(
+            width: 65,
+            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+            decoration: pw.BoxDecoration(
+              color: isHighlight ? primaryRed : lightRed,
+              border: pw.Border.all(color: primaryRed, width: 0.5),
+            ),
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(
+                color: isHighlight ? PdfColors.white : primaryRed,
+                fontSize: 8,
+                fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+              textAlign: pw.TextAlign.center,
+            ),
+          ),
+          pw.Container(
+            width: 72,
+            padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: primaryRed, width: 0.5),
+            ),
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(
+                color: primaryRed,
+                fontSize: 8,
+                fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+              textAlign: pw.TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   static Future<void> generateHassanInvoicePdf({
@@ -5572,8 +5711,7 @@ class PdfService {
                             'Received Amount',
                             invoice['received'] ?? 0,
                           ),
-                        if (invoice.containsKey('current_balance') ||
-                            invoice.containsKey('previous_balance'))
+                        if (InvoiceTemplateConfig.showPreviousBalanceInInvoice)
                           _buildHassanSummaryRow(
                             'Current Balance',
                             invoice['current_balance'] ??
@@ -5589,6 +5727,22 @@ class PdfService {
                                               '0',
                                         ) ??
                                         0)),
+                            isBold: true,
+                            borderTop: true,
+                          )
+                        else if ((netTotalVal -
+                                (double.tryParse(
+                                        invoice['received']?.toString() ??
+                                            '0') ??
+                                    0)) >
+                            0.01)
+                          _buildHassanSummaryRow(
+                            'Balance Due',
+                            netTotalVal -
+                                (double.tryParse(
+                                        invoice['received']?.toString() ??
+                                            '0') ??
+                                    0),
                             isBold: true,
                             borderTop: true,
                           ),
@@ -7376,7 +7530,8 @@ class PdfService {
     final invReceived = double.tryParse(
       (invoice['received'] ?? invoice['paid_amount'] ?? invoice['paid'] ?? '0').toString(),
     ) ?? 0.0;
-    final billBalance = (invTotal - invReceived).clamp(0.0, double.infinity);
+    final returnedAmount = double.tryParse(invoice['returned_amount']?.toString() ?? '0') ?? 0.0;
+    final billBalance = (invTotal - returnedAmount - invReceived).clamp(0.0, double.infinity);
 
     final isPurchase = invoice['type']?.toString().toLowerCase() == 'purchase' ||
         invoice['flow']?.toString().toLowerCase() == 'cashout';
@@ -8144,7 +8299,30 @@ class PdfService {
                               ],
                             ),
                           ],
-                          if (invReceived > 0 && invReceived < invTotal) ...[
+                          if (InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+                              invoice.containsKey('previous_balance') &&
+                              invoice['previous_balance'] != null) ...[
+                            pw.Container(height: 0.5, color: borderRed),
+                            pw.Row(
+                              children: [
+                                pw.Container(
+                                  width: 44,
+                                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                  alignment: pw.Alignment.center,
+                                  child: pw.Text('Prev. Bal', style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey800)),
+                                ),
+                                pw.Container(width: 0.75, height: 11, color: borderRed),
+                                pw.Container(
+                                  width: 46,
+                                  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                  alignment: pw.Alignment.centerRight,
+                                  child: pw.Text(
+                                    fmt.format(double.tryParse(invoice['previous_balance'].toString()) ?? 0.0),
+                                    style: const pw.TextStyle(fontSize: 6.5),
+                                  ),
+                                ),
+                              ],
+                            ),
                             pw.Container(height: 0.5, color: borderRed),
                             pw.Row(
                               children: [
@@ -8170,17 +8348,63 @@ class PdfService {
                                   width: 44,
                                   padding: const pw.EdgeInsets.symmetric(vertical: 2),
                                   alignment: pw.Alignment.center,
-                                  child: pw.Text('Balance', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                  child: pw.Text('Net Bal', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
                                 ),
                                 pw.Container(width: 0.75, height: 11, color: borderRed),
                                 pw.Container(
                                   width: 46,
                                   padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                                   alignment: pw.Alignment.centerRight,
-                                  child: pw.Text(fmt.format(billBalance), style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                  child: pw.Text(
+                                    fmt.format(invoice.containsKey('current_balance') && invoice['current_balance'] != null
+                                        ? (double.tryParse(invoice['current_balance'].toString()) ?? 0.0)
+                                        : ((double.tryParse(invoice['previous_balance'].toString()) ?? 0.0) + invTotal - invReceived)),
+                                    style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed),
+                                  ),
                                 ),
                               ],
                             ),
+                          ] else if (invReceived > 0 || billBalance > 0.01) ...[
+                            if (invReceived > 0) ...[
+                              pw.Container(height: 0.5, color: borderRed),
+                              pw.Row(
+                                children: [
+                                  pw.Container(
+                                    width: 44,
+                                    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                    alignment: pw.Alignment.center,
+                                    child: pw.Text('Received', style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey800)),
+                                  ),
+                                  pw.Container(width: 0.75, height: 11, color: borderRed),
+                                  pw.Container(
+                                    width: 46,
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                    alignment: pw.Alignment.centerRight,
+                                    child: pw.Text(fmt.format(invReceived), style: const pw.TextStyle(fontSize: 6.5)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (billBalance > 0.01) ...[
+                              pw.Container(height: 0.5, color: borderRed),
+                              pw.Row(
+                                children: [
+                                  pw.Container(
+                                    width: 44,
+                                    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                                    alignment: pw.Alignment.center,
+                                    child: pw.Text('Balance', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                  ),
+                                  pw.Container(width: 0.75, height: 11, color: borderRed),
+                                  pw.Container(
+                                    width: 46,
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                    alignment: pw.Alignment.centerRight,
+                                    child: pw.Text(fmt.format(billBalance), style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: borderRed)),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ],
                       ),
@@ -8254,7 +8478,845 @@ class PdfService {
       await _handleOutput(pdf, share, 'Invoice_$safeNumber.pdf', context: context);
     }
   }
+
+
+  // ===========================================================================
+  // RAZA AND AHMAD TRADERS INVOICE TEMPLATE (رضا اینڈ احمد ٹریڈرز)
+  // Replicating the authentic printed blue-ink bill pad from Bannu / KP.
+  // ===========================================================================
+  static Future<pw.Document> buildRazaInvoiceDocument({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    required dynamic businessId,
+    dynamic settings,
+  }) async {
+    items = _mergeDuplicateItems(items);
+    final pdf = pw.Document();
+
+    final font = pw.Font.ttf(
+      await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
+    );
+    final boldFont = pw.Font.ttf(
+      await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
+    );
+
+    pw.Font? urduFont;
+    try {
+      urduFont = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
+      );
+    } catch (_) {}
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
+        );
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.amiriRegular();
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.notoNaskhArabicRegular();
+      } catch (_) {}
+    }
+
+    final fallbackList = <pw.Font>[if (urduFont != null) urduFont];
+
+    // Helper to render properly reshaped Urdu text with RTL direction
+    pw.Widget uText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.EdgeInsets? padding,
+    }) {
+      final widget = pw.Text(
+        UrduReshaper.reshape(text),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: textAlign,
+        style: style != null
+            ? style.copyWith(font: urduFont ?? style.font)
+            : pw.TextStyle(font: urduFont),
+      );
+      if (padding != null) {
+        return pw.Padding(padding: padding, child: widget);
+      }
+      return widget;
+    }
+
+    // Helper for branch contact lines with name and phone number
+    pw.Widget contactLine(String label, String phone) {
+      return pw.Row(
+        mainAxisSize: pw.MainAxisSize.min,
+        mainAxisAlignment: pw.MainAxisAlignment.center,
+        children: [
+          pw.Text(
+            phone,
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey900),
+          ),
+          pw.SizedBox(width: 3),
+          uText(
+            label,
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey900),
+          ),
+        ],
+      );
+    }
+
+    // Normalize party and one-time customer details
+    final normalizedParty = Map<String, dynamic>.from(party);
+    final rawCustomerDetails = invoice['customer_details'];
+    if (rawCustomerDetails != null && rawCustomerDetails.toString().trim().isNotEmpty) {
+      try {
+        final Map<String, dynamic> walkin = (rawCustomerDetails is Map)
+            ? Map<String, dynamic>.from(rawCustomerDetails)
+            : jsonDecode(rawCustomerDetails.toString());
+        if (walkin['name'] != null && walkin['name'].toString().trim().isNotEmpty) {
+          normalizedParty['name'] = walkin['name'].toString().trim();
+        }
+        if (walkin['phone'] != null && walkin['phone'].toString().trim().isNotEmpty) {
+          normalizedParty['phone'] = walkin['phone'].toString().trim();
+        }
+        if (walkin['address'] != null && walkin['address'].toString().trim().isNotEmpty) {
+          normalizedParty['address'] = walkin['address'].toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Error parsing customer_details in generateRazaInvoicePdf: $e');
+      }
+    }
+
+    if (normalizedParty['id'] != null) {
+      try {
+        final freshBal = await PartyDao.reconcileBalance(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        normalizedParty['balance'] = freshBal;
+      } catch (_) {
+        final dbParty = await PartyDao.getById(
+          normalizedParty['id'] is int
+              ? normalizedParty['id'] as int
+              : int.tryParse(normalizedParty['id'].toString()) ?? 0,
+        );
+        if (dbParty != null && dbParty['balance'] != null) {
+          normalizedParty['balance'] = dbParty['balance'];
+        }
+      }
+    }
+
+    // Template specific brand name
+    const businessName = 'رضا اینڈ احمد ٹریڈرز';
+
+    final rawDate = invoice['payment_date'] ??
+        invoice['display_date'] ??
+        invoice['created_at'] ??
+        DateTime.now().toIso8601String();
+    final parsedDate = DateTime.tryParse(rawDate.toString()) ?? DateTime.now();
+    final formattedDate = DateFormat('dd/MM/yyyy').format(parsedDate);
+
+    final rawInvoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    final invoiceNumber = rawInvoiceNo.toString().isNotEmpty && rawInvoiceNo.toString() != '-'
+        ? rawInvoiceNo.toString()
+        : '011068';
+
+    String salesmanVal = invoice['salesman']?.toString().trim() ?? '';
+    if (salesmanVal.isEmpty) {
+      final txId = invoice['id'] ?? invoice['transaction_id'];
+      if (txId != null && txId is int) {
+        try {
+          final db = await DatabaseHelper.instance.database;
+          final res = await db.query(
+            'transactions',
+            columns: ['salesman'],
+            where: 'id = ?',
+            whereArgs: [txId],
+            limit: 1,
+          );
+          if (res.isNotEmpty) {
+            salesmanVal = res.first['salesman']?.toString().trim() ?? '';
+          }
+        } catch (_) {}
+      }
+    }
+    final salesman = salesmanVal.isNotEmpty ? salesmanVal : '-';
+
+    final partyName = normalizedParty['name']?.toString().trim() ?? '';
+    final partyPhone = normalizedParty['phone']?.toString().trim() ?? '';
+    final partyAddress = normalizedParty['address']?.toString().trim() ?? '';
+
+    final double billTotal = (invoice['total'] as num?)?.toDouble() ??
+        items.fold<double>(
+          0.0,
+          (sum, it) =>
+              sum +
+              ((it['quantity'] as num?)?.toDouble() ?? 0.0) *
+                  ((it['price'] as num?)?.toDouble() ?? 0.0),
+        );
+
+    final double invReceived = (invoice['received'] as num?)?.toDouble() ??
+        (invoice['paid_amount'] as num?)?.toDouble() ??
+        (invoice['cash_received'] as num?)?.toDouble() ??
+        (invoice['paid'] as num?)?.toDouble() ??
+        0.0;
+
+    double returnedAmount = (invoice['returned_amount'] as num?)?.toDouble() ??
+        double.tryParse(invoice['returned_amount']?.toString() ?? '0') ??
+        0.0;
+    if (returnedAmount == 0.0 && invoiceNumber.isNotEmpty && !invoiceNumber.startsWith('RET-') && invoiceNumber != 'N/A') {
+      try {
+        returnedAmount = await TransactionDao.getReturnedTotal(invoiceNumber);
+      } catch (_) {}
+    }
+
+    final isWalking = partyName.isEmpty || partyName.toLowerCase() == 'walking customer';
+    final hasPrev = !isWalking &&
+        InvoiceTemplateConfig.showPreviousBalanceInInvoice &&
+        (invoice.containsKey('previous_balance') || normalizedParty['balance'] != null);
+
+    final double prevBal = invoice.containsKey('previous_balance') && invoice['previous_balance'] != null
+        ? (double.tryParse(invoice['previous_balance'].toString()) ?? 0.0)
+        : (((normalizedParty['balance'] as num?)?.toDouble() ?? 0.0) - billTotal + invReceived);
+
+    final double finalRemaining = hasPrev
+        ? (prevBal + (billTotal - returnedAmount - invReceived))
+        : (billTotal - returnedAmount - invReceived);
+
+    final discountDetails = _getDiscountDetails(invoice, items);
+    final totalDiscount = discountDetails['amount'] as double;
+
+    String formatQuantity(num q) =>
+        q == q.toInt() ? q.toInt().toString() : q.toStringAsFixed(2);
+    String formatCurrency(num c) =>
+        NumberFormat('#,##0', 'en_US').format(c);
+
+    // Deep blue / navy theme matching printed bill book
+    final navy = PdfColor.fromHex('#1E3A8A');
+    final darkNavy = PdfColor.fromHex('#0F172A');
+    final borderBlue = PdfColor.fromHex('#2563EB');
+    final lightNavyBg = PdfColor.fromHex('#F8FAFC');
+    final stampRed = PdfColor.fromHex('#DC2626');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        theme: pw.ThemeData.withFont(
+          base: font,
+          bold: boldFont,
+          fontFallback: fallbackList,
+        ),
+        build: (pw.Context ctx) {
+          final columnWidths = <int, pw.TableColumnWidth>{
+            0: const pw.FlexColumnWidth(2.2),
+            1: const pw.FlexColumnWidth(1.6),
+            2: const pw.FlexColumnWidth(4.8),
+            3: const pw.FlexColumnWidth(1.4),
+            4: const pw.FlexColumnWidth(1.0),
+          };
+
+          return [
+            // ================= HEADER CONTAINER =================
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: borderBlue, width: 1.5),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Column(
+                children: [
+                  // Top Title & Emblem
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        // Left: Emblem / Tag box
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: borderBlue, width: 1),
+                            borderRadius: pw.BorderRadius.circular(4),
+                            color: lightNavyBg,
+                          ),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
+                            children: [
+                              uText(
+                                'تھوک و پرچون ڈیلر',
+                                style: pw.TextStyle(
+                                  color: navy,
+                                  fontSize: 11,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.SizedBox(height: 2),
+                              uText(
+                                'چائے، چینی، گھی، آٹا، صابن',
+                                style: pw.TextStyle(
+                                  color: darkNavy,
+                                  fontSize: 9,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Right: Big Urdu Title + English Subtitle
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.end,
+                          children: [
+                            uText(
+                              businessName,
+                              style: pw.TextStyle(
+                                color: navy,
+                                fontSize: 28,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'RAZA & AHMAD TRADERS',
+                              style: pw.TextStyle(
+                                color: borderBlue,
+                                fontSize: 9.5,
+                                fontWeight: pw.FontWeight.bold,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.Divider(color: borderBlue, thickness: 1, height: 1),
+
+                  // 2 Branch Columns (Kohat Road Main Branch & Merian Gate Branch)
+                  pw.Table(
+                    border: pw.TableBorder(
+                      verticalInside: pw.BorderSide(color: borderBlue, width: 1),
+                    ),
+                    columnWidths: const {
+                      0: pw.FlexColumnWidth(1),
+                      1: pw.FlexColumnWidth(1),
+                    },
+                    children: [
+                      pw.TableRow(
+                        children: [
+                          // Branch: Merian Gate (Left column in LTR)
+                          pw.Padding(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            child: pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.center,
+                              mainAxisAlignment: pw.MainAxisAlignment.center,
+                              children: [
+                                uText(
+                                  'شاپ نمبر 3 میریان گیٹ بنوں',
+                                  style: pw.TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: navy,
+                                  ),
+                                ),
+                                pw.SizedBox(height: 3),
+                                pw.Row(
+                                  mainAxisSize: pw.MainAxisSize.min,
+                                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                                  children: [
+                                    pw.Column(
+                                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                                      children: [
+                                        pw.Text('0334-0959652', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        pw.Text('0334-0312301', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                      ],
+                                    ),
+                                    pw.SizedBox(width: 6),
+                                    uText(
+                                      'رضا A اینڈ تواب A:',
+                                      style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey900),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Branch: Main Branch (Right column in LTR)
+                          pw.Padding(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            child: pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.center,
+                              mainAxisAlignment: pw.MainAxisAlignment.center,
+                              children: [
+                                uText(
+                                  'شاپ نمبر 1 (مین برانچ) کوہاٹ روڈ بنوں',
+                                  style: pw.TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: navy,
+                                  ),
+                                ),
+                                pw.SizedBox(height: 3),
+                                pw.Table(
+                                  tableWidth: pw.TableWidth.min,
+                                  defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                                  columnWidths: const {
+                                    0: pw.IntrinsicColumnWidth(),
+                                    1: pw.FixedColumnWidth(6),
+                                    2: pw.IntrinsicColumnWidth(),
+                                  },
+                                  children: [
+                                    pw.TableRow(
+                                      children: [
+                                        pw.Text('0332-0959652', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        pw.SizedBox(),
+                                        pw.Align(
+                                          alignment: pw.Alignment.centerRight,
+                                          child: uText('حکمت A:', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        ),
+                                      ],
+                                    ),
+                                    pw.TableRow(
+                                      children: [
+                                        pw.Text('0336-5311042', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        pw.SizedBox(),
+                                        pw.Align(
+                                          alignment: pw.Alignment.centerRight,
+                                          child: uText('اینڈ صدام A:', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        ),
+                                      ],
+                                    ),
+                                    pw.TableRow(
+                                      children: [
+                                        pw.Text('0928-620010', style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey900)),
+                                        pw.SizedBox(),
+                                        pw.SizedBox(),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+
+                  pw.Divider(color: borderBlue, thickness: 1, height: 1),
+
+                  // Tagline banner with parallel lines
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.center,
+                      children: [
+                        pw.Container(width: 30, height: 1.5, color: borderBlue),
+                        pw.SizedBox(width: 6),
+                        uText(
+                          'ہمارے ہاں چائے، چینی، آٹا، گھی، اور صابن تھوک و پرچون ریٹ پر دستیاب ہے',
+                          style: pw.TextStyle(
+                            color: navy,
+                            fontSize: 9.5,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.SizedBox(width: 6),
+                        pw.Container(width: 30, height: 1.5, color: borderBlue),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            pw.SizedBox(height: 8),
+
+            // ================= META & CUSTOMER DETAILS =================
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                // Date (Left - value on left of Urdu label)
+                pw.Row(
+                  children: [
+                    pw.Text(formattedDate, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                    pw.SizedBox(width: 6),
+                    uText('تاریخ:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                  ],
+                ),
+                // Red Stamped Serial Number (Center)
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border.all(color: stampRed, width: 1.5),
+                    borderRadius: pw.BorderRadius.circular(4),
+                  ),
+                  child: pw.Text(
+                    invoiceNumber.padLeft(6, '0'),
+                    style: pw.TextStyle(
+                      color: stampRed,
+                      fontSize: 13,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                ),
+                // Bill No (Right - value on left of Urdu label)
+                pw.Row(
+                  children: [
+                    pw.Text(invoiceNumber, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                    pw.SizedBox(width: 6),
+                    uText('نمبر:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                  ],
+                ),
+              ],
+            ),
+
+            pw.SizedBox(height: 6),
+
+            // Customer Name & Info line (Right aligned matching Urdu reading order)
+            pw.Container(
+              padding: const pw.EdgeInsets.only(bottom: 2),
+              decoration: pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: borderBlue, width: 0.8),
+                ),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.end,
+                children: [
+                  if (partyAddress.isNotEmpty) ...[
+                    pw.Row(
+                      mainAxisSize: pw.MainAxisSize.min,
+                      children: [
+                        uText(partyAddress, style: pw.TextStyle(fontSize: 9.5, color: darkNavy)),
+                        pw.SizedBox(width: 4),
+                        uText('پتہ:', style: pw.TextStyle(fontSize: 9.5, color: navy, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                    pw.SizedBox(width: 14),
+                  ],
+                  if (partyPhone.isNotEmpty) ...[
+                    pw.Row(
+                      mainAxisSize: pw.MainAxisSize.min,
+                      children: [
+                        pw.Text(partyPhone, style: pw.TextStyle(fontSize: 9.5, color: darkNavy)),
+                        pw.SizedBox(width: 4),
+                        uText('فون:', style: pw.TextStyle(fontSize: 9.5, color: navy, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                    pw.SizedBox(width: 14),
+                  ],
+                  uText(
+                    partyName.isNotEmpty ? partyName : 'واک اِن کسٹمر (Walk-in)',
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 10.5,
+                      color: darkNavy,
+                    ),
+                  ),
+                  pw.SizedBox(width: 6),
+                  uText('نام:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: navy)),
+                ],
+              ),
+            ),
+
+            pw.SizedBox(height: 8),
+
+            // ================= ITEMS TABLE =================
+            pw.Table(
+              border: pw.TableBorder.all(color: borderBlue, width: 1),
+              columnWidths: columnWidths,
+              children: [
+                // Header Row (RTL ordering matching physical bill pad)
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: lightNavyBg),
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText('رقم', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText('ریٹ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText('تفصیل', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText('تعداد', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: navy)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText('نمبر شمار', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5, color: navy)),
+                    ),
+                  ],
+                ),
+
+                // Data Rows
+                ...items.asMap().entries.map((entry) {
+                  final idx = entry.key + 1;
+                  final item = entry.value;
+                  final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+                  final price = (item['price'] as num?)?.toDouble() ?? 0.0;
+                  final lineTotal = qty * price;
+                  final unit = (InvoiceTemplateConfig.showProductUnit && item['base_unit'] != null && item['base_unit'].toString().isNotEmpty)
+                      ? ' (${item['base_unit']})'
+                      : '';
+                  final name = '${item['product_name'] ?? item['name'] ?? ''}$unit';
+
+                  return pw.TableRow(
+                    children: [
+                      // رقم
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                        alignment: pw.Alignment.centerRight,
+                        child: pw.Text(formatCurrency(lineTotal), style: const pw.TextStyle(fontSize: 9.5)),
+                      ),
+                      // ریٹ
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                        alignment: pw.Alignment.center,
+                        child: pw.Text(formatCurrency(price), style: const pw.TextStyle(fontSize: 9.5)),
+                      ),
+                      // تفصیل
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                        alignment: pw.Alignment.centerRight,
+                        child: uText(name, style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      // تعداد
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                        alignment: pw.Alignment.center,
+                        child: pw.Text(formatQuantity(qty), style: const pw.TextStyle(fontSize: 9.5)),
+                      ),
+                      // نمبر شمار
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                        alignment: pw.Alignment.center,
+                        child: pw.Text('$idx', style: const pw.TextStyle(fontSize: 9)),
+                      ),
+                    ],
+                  );
+                }),
+
+                // Blank padding rows up to 17 rows to replicate physical pad exactly
+                ...List.generate(
+                  items.length < 17 ? (17 - items.length) : 0,
+                  (i) {
+                    final rowNum = items.length + i + 1;
+                    return pw.TableRow(
+                      children: [
+                        pw.Container(height: 19),
+                        pw.Container(height: 19),
+                        pw.Container(height: 19),
+                        pw.Container(height: 19),
+                        pw.Container(
+                          height: 19,
+                          alignment: pw.Alignment.center,
+                          child: pw.Text('$rowNum', style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600)),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+
+                // Table Bottom Row: Signature, Total Label & Total Amount
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: lightNavyBg),
+                  children: [
+                    // Under رقم: Total Amount Box
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                      alignment: pw.Alignment.centerRight,
+                      child: pw.Text(
+                        formatCurrency(billTotal),
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: navy),
+                      ),
+                    ),
+                    // Under ریٹ: ٹوٹل
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      alignment: pw.Alignment.center,
+                      child: uText(
+                        'ٹوٹل',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: navy),
+                      ),
+                    ),
+                    // Under تفصیل: Signature line & Salesman
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (InvoiceTemplateConfig.showSalesmanInInvoice && salesman != '-')
+                            uText('سیلزمین: $salesman', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700))
+                          else
+                            pw.SizedBox(),
+                          pw.Row(
+                            children: [
+                              pw.Text('_____________________ ', style: const pw.TextStyle(color: PdfColors.grey700)),
+                              uText('دستخط:', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    pw.Container(),
+                    pw.Container(),
+                  ],
+                ),
+              ],
+            ),
+
+            // ================= ACCOUNT LEDGER SUMMARY (IF APPLICABLE) =================
+            if (hasPrev || totalDiscount > 0 || invReceived > 0) ...[
+              pw.SizedBox(height: 6),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  // Optional Footer note
+                  pw.Expanded(
+                    child: settings?['invoice_footer'] != null && settings['invoice_footer'].toString().isNotEmpty
+                        ? pw.Padding(
+                            padding: const pw.EdgeInsets.only(top: 4),
+                            child: uText(
+                              settings['invoice_footer'].toString(),
+                              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+                            ),
+                          )
+                        : pw.SizedBox(),
+                  ),
+                  pw.SizedBox(width: 20),
+                  // Accounting Breakdown Box
+                  pw.Container(
+                    width: 220,
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: borderBlue, width: 1),
+                      borderRadius: pw.BorderRadius.circular(4),
+                      color: lightNavyBg,
+                    ),
+                    child: pw.Column(
+                      children: [
+                        if (totalDiscount > 0)
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border(bottom: pw.BorderSide(color: borderBlue, width: 0.5)),
+                            ),
+                            child: pw.Row(
+                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              children: [
+                                pw.Text('-${formatCurrency(totalDiscount)}', style: const pw.TextStyle(fontSize: 9)),
+                                uText('رعایت (Discount):', style: const pw.TextStyle(fontSize: 9)),
+                              ],
+                            ),
+                          ),
+                        if (hasPrev)
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border(bottom: pw.BorderSide(color: borderBlue, width: 0.5)),
+                            ),
+                            child: pw.Row(
+                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              children: [
+                                pw.Text(formatCurrency(prevBal), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                                uText('سابقہ بقایا:', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                        if (hasPrev)
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border(bottom: pw.BorderSide(color: borderBlue, width: 0.5)),
+                            ),
+                            child: pw.Row(
+                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              children: [
+                                pw.Text(formatCurrency(prevBal + billTotal - totalDiscount), style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                                uText('کل رقم:', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                              ],
+                            ),
+                          ),
+                        if (invReceived > 0)
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border(bottom: pw.BorderSide(color: borderBlue, width: 0.5)),
+                            ),
+                            child: pw.Row(
+                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                              children: [
+                                pw.Text(formatCurrency(invReceived), style: const pw.TextStyle(fontSize: 9, color: PdfColors.green800)),
+                                uText('وصول رقم:', style: const pw.TextStyle(fontSize: 9, color: PdfColors.green800)),
+                              ],
+                            ),
+                          ),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          color: navy,
+                          child: pw.Row(
+                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(formatCurrency(finalRemaining), style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                              uText('صافی بقایا:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ];
+        },
+      ),
+    );
+
+    return pdf;
+  }
+
+  static Future<void> generateRazaInvoicePdf({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    bool share = false,
+    required dynamic businessId,
+    dynamic settings,
+    BuildContext? context,
+  }) async {
+    final pdf = await buildRazaInvoiceDocument(
+      party: party,
+      invoice: invoice,
+      items: items,
+      businessId: businessId,
+      settings: settings,
+    );
+
+    final rawInvoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    final invoiceNumber = rawInvoiceNo.toString().isNotEmpty && rawInvoiceNo.toString() != '-'
+        ? rawInvoiceNo.toString()
+        : '011068';
+    final safeNumber = invoiceNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (context == null || context.mounted) {
+      await _handleOutput(pdf, share, 'Raza_Ahmad_Invoice_$safeNumber.pdf', context: context);
+    }
+  }
 }
-
-
 

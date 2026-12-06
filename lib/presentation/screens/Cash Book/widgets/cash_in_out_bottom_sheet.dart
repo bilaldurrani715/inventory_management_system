@@ -61,6 +61,7 @@ class CashInOutBottomSheet extends StatefulWidget {
 }
 
 class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   final _formKey = GlobalKey<FormState>();
 
   final TextEditingController _amountCtrl = TextEditingController();
@@ -193,7 +194,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
     final double amount = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
     if (amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid amount greater than 0')),
+        SnackBar(content: Text(loc?.enterValidAmountGreaterThanZero ?? 'Please enter a valid amount greater than 0')),
       );
       return;
     }
@@ -204,14 +205,14 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
 
     if (isBank && _bankAccounts.isEmpty && manualBankName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter bank name')),
+        SnackBar(content: Text(loc?.enterBankName ?? 'Please enter bank name')),
       );
       return;
     }
 
     if (isBank && _bankAccounts.isNotEmpty && _selectedBankAccount == null && manualBankName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a bank account or enter bank name')),
+        SnackBar(content: Text(loc?.selectBankAccountOrEnterBankName ?? 'Please select a bank account or enter bank name')),
       );
       return;
     }
@@ -224,7 +225,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
       if (widget.isCashIn) {
         // Cash In Flow
         if (_selectedType == 'customer') {
-          if (_selectedCustomerId == null) throw Exception('Please select a customer');
+          if (_selectedCustomerId == null) throw Exception(loc?.pleaseSelectCustomer ?? 'Please select a customer');
           final pName = _selectedCustomer?['name'] ?? 'Customer';
           await CashBookDao.recordPartyEntry(
             businessId: _businessId,
@@ -240,7 +241,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             date: _selectedDate,
           );
         } else if (_selectedType == 'investor') {
-          if (_selectedInvestorId == null) throw Exception('Please select an investor');
+          if (_selectedInvestorId == null) throw Exception(loc?.pleaseSelectInvestor ?? 'Please select an investor');
           final iName = _selectedInvestor?['name'] ?? 'Investor';
           await CashBookDao.recordInvestorEntry(
             businessId: _businessId,
@@ -288,7 +289,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             date: _selectedDate,
           );
         } else if (_selectedType == 'supplier') {
-          if (_selectedSupplierId == null) throw Exception('Please select a supplier');
+          if (_selectedSupplierId == null) throw Exception(loc?.pleaseSelectSupplier ?? 'Please select a supplier');
           final sName = _selectedSupplier?['name'] ?? 'Supplier';
           await CashBookDao.recordPartyEntry(
             businessId: _businessId,
@@ -304,7 +305,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             date: _selectedDate,
           );
         } else if (_selectedType == 'investor') {
-          if (_selectedInvestorId == null) throw Exception('Please select an investor');
+          if (_selectedInvestorId == null) throw Exception(loc?.pleaseSelectInvestor ?? 'Please select an investor');
           final iName = _selectedInvestor?['name'] ?? 'Investor';
           await CashBookDao.recordInvestorEntry(
             businessId: _businessId,
@@ -345,9 +346,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           content: Text(
-            widget.isCashIn
-                ? 'Cash In of Rs ${CurrencyFormatter.format(amount)} saved successfully'
-                : 'Cash Out of Rs ${CurrencyFormatter.format(amount)} saved successfully',
+            '${widget.isCashIn ? (loc?.cashIn ?? "Cash In") : (loc?.cashOut ?? "Cash Out")} of Rs ${CurrencyFormatter.format(amount)} ${loc?.savedSuccessfully ?? "saved successfully"}',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
@@ -426,7 +425,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                isCashIn ? (loc?.cashIn ?? 'Cash In (Received)') : (loc?.cashOut ?? 'Cash Out (Payment)'),
+                                isCashIn ? (loc?.cashInReceived ?? 'Cash In (Received)') : (loc?.cashOutPayment ?? 'Cash Out (Payment)'),
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -435,8 +434,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                               ),
                               Text(
                                 isCashIn
-                                    ? 'Record money received into cash or bank'
-                                    : 'Record payment given to supplier, expense, or investor',
+                                    ? (loc?.recordMoneyReceivedDesc ?? 'Record money received into cash or bank')
+                                    : (loc?.recordPaymentGivenDesc ?? 'Record payment given to supplier, expense, or investor'),
                                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                               ),
                             ],
@@ -514,7 +513,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                widget.isCashIn ? 'AMOUNT RECEIVED' : 'AMOUNT PAID',
+                widget.isCashIn ? (loc?.amountReceivedUpper ?? 'AMOUNT RECEIVED') : (loc?.amountPaidUpper ?? 'AMOUNT PAID'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -563,9 +562,9 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
               ),
             ),
             validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Amount is required';
+              if (v == null || v.trim().isEmpty) return loc?.amountIsRequired ?? 'Amount is required';
               final val = double.tryParse(v.trim());
-              if (val == null || val <= 0) return 'Please enter a valid amount';
+              if (val == null || val <= 0) return loc?.enterValidAmount ?? 'Please enter a valid amount';
               return null;
             },
           ),
@@ -583,24 +582,24 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
     List<Map<String, dynamic>> options;
     if (widget.isCashIn) {
       options = [
-        {'id': 'own', 'label': 'Own / Direct', 'icon': Icons.account_balance_wallet_outlined},
-        {'id': 'customer', 'label': 'Customer', 'icon': Icons.people_alt_outlined},
-        if (showInvestors) {'id': 'investor', 'label': 'Investor', 'icon': Icons.handshake_outlined},
+        {'id': 'own', 'label': loc?.ownDirect ?? 'Own / Direct', 'icon': Icons.account_balance_wallet_outlined},
+        {'id': 'customer', 'label': loc?.customer ?? 'Customer', 'icon': Icons.people_alt_outlined},
+        if (showInvestors) {'id': 'investor', 'label': loc?.investor ?? 'Investor', 'icon': Icons.handshake_outlined},
       ];
     } else {
       options = [
-        {'id': 'expense', 'label': 'Expense', 'icon': Icons.receipt_long_outlined},
-        {'id': 'supplier', 'label': 'Supplier', 'icon': Icons.local_shipping_outlined},
-        if (showInvestors) {'id': 'investor', 'label': 'Investor (Return)', 'icon': Icons.handshake_outlined},
-        {'id': 'own', 'label': 'Direct Out', 'icon': Icons.arrow_outward_rounded},
+        {'id': 'expense', 'label': loc?.expense ?? 'Expense', 'icon': Icons.receipt_long_outlined},
+        {'id': 'supplier', 'label': loc?.supplier ?? 'Supplier', 'icon': Icons.local_shipping_outlined},
+        if (showInvestors) {'id': 'investor', 'label': loc?.investorReturn ?? 'Investor (Return)', 'icon': Icons.handshake_outlined},
+        {'id': 'own', 'label': loc?.directOut ?? 'Direct Out', 'icon': Icons.arrow_outward_rounded},
       ];
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Select Category / Type',
+        Text(
+          loc?.selectCategoryType ?? 'Select Category / Type',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
         ),
         const SizedBox(height: 8),
@@ -754,7 +753,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                         controller: searchCtrl,
                         autofocus: true,
                         decoration: InputDecoration(
-                          hintText: 'Search $type by name, phone...',
+                          hintText: '${loc?.search ?? "Search"} $type ${loc?.byNamePhone ?? "by name, phone..."}',
                           prefixIcon: const Icon(Icons.search_rounded, size: 20),
                           suffixIcon: searchCtrl.text.isNotEmpty
                               ? IconButton(
@@ -800,7 +799,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                                     Icon(Icons.search_off_rounded, size: 40, color: Colors.grey.shade400),
                                     const SizedBox(height: 8),
                                     Text(
-                                      'No matching $type found',
+                                      loc?.noMatchingFound(type) ?? 'No matching $type found',
                                       style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
                                     ),
                                   ],
@@ -813,7 +812,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                               itemBuilder: (context, idx) {
                                 final item = filteredList[idx];
                                 final isSelected = item['id'] == currentSelectedId;
-                                final name = (item['name'] ?? 'Unnamed').toString();
+                                final name = (item['name'] ?? (loc?.unnamed ?? 'Unnamed')).toString();
                                 final bal = (item['balance'] as num?)?.toDouble() ?? 0.0;
                                 final phone = (item['phone'] ?? '').toString();
 
@@ -821,16 +820,16 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                                 Color balanceColor;
                                 if (type == 'customer') {
                                   balanceLabel = bal > 0
-                                      ? 'Due: Rs ${CurrencyFormatter.format(bal)}'
-                                      : (bal < 0 ? 'Adv: Rs ${CurrencyFormatter.format(bal.abs())}' : 'Settled');
+                                      ? '${loc?.due ?? "Due"}: Rs ${CurrencyFormatter.format(bal)}'
+                                      : (bal < 0 ? '${loc?.advanceShort ?? "Adv"}: Rs ${CurrencyFormatter.format(bal.abs())}' : (loc?.settled ?? 'Settled'));
                                   balanceColor = bal > 0 ? const Color(0xFF059669) : Colors.grey.shade600;
                                 } else if (type == 'supplier') {
                                   balanceLabel = bal > 0
-                                      ? 'Payable: Rs ${CurrencyFormatter.format(bal)}'
-                                      : (bal < 0 ? 'Adv: Rs ${CurrencyFormatter.format(bal.abs())}' : 'Settled');
+                                      ? '${loc?.payableColon ?? "Payable:"} Rs ${CurrencyFormatter.format(bal)}'
+                                      : (bal < 0 ? '${loc?.advanceShort ?? "Adv"}: Rs ${CurrencyFormatter.format(bal.abs())}' : (loc?.settled ?? 'Settled'));
                                   balanceColor = bal > 0 ? const Color(0xFFDC2626) : Colors.grey.shade600;
                                 } else {
-                                  balanceLabel = 'Balance: Rs ${CurrencyFormatter.format(bal)}';
+                                  balanceLabel = '${loc?.balanceColon ?? "Balance:"} Rs ${CurrencyFormatter.format(bal)}';
                                   balanceColor = const Color(0xFF4F46E5);
                                 }
 
@@ -932,13 +931,13 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.amber.shade200),
         ),
-        child: const Text('No customers found. Add customers in Party Ledger.', style: TextStyle(fontSize: 12)),
+        child: Text(loc?.noCustomersFoundAddParty ?? 'No customers found. Add customers in Party Ledger.', style: const TextStyle(fontSize: 12)),
       );
     }
 
     final selectedCustomer = _selectedCustomer;
     final balance = (selectedCustomer?['balance'] as num?)?.toDouble() ?? 0.0;
-    final selectedName = selectedCustomer?['name'] ?? 'Select Customer';
+    final selectedName = selectedCustomer?['name'] ?? (loc?.selectCustomer ?? 'Select Customer');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -947,7 +946,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(12),
           onTap: () async {
             final result = await _openSearchDialog(
-              title: 'Select Customer',
+              title: loc?.selectCustomer ?? 'Select Customer',
               type: 'customer',
               items: _customers,
               currentSelectedId: _selectedCustomerId,
@@ -958,7 +957,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           },
           child: InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Select Customer',
+              labelText: loc?.selectCustomer ?? 'Select Customer',
               prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -971,12 +970,12 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
-                        SizedBox(width: 4),
-                        Text('Search', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
+                        const Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
+                        const SizedBox(width: 4),
+                        Text(loc?.search ?? 'Search', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
                       ],
                     ),
                   ),
@@ -989,8 +988,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             ),
             child: Text(
               _selectedCustomerId == null
-                  ? 'Tap to search & select customer'
-                  : '$selectedName (Due: Rs ${CurrencyFormatter.format(balance)})',
+                  ? (loc?.tapToSearchSelectCustomer ?? 'Tap to search & select customer')
+                  : '$selectedName (${loc?.due ?? "Due"}: Rs ${CurrencyFormatter.format(balance)})',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: _selectedCustomerId == null ? FontWeight.normal : FontWeight.w600,
@@ -1006,10 +1005,10 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             padding: const EdgeInsets.only(left: 4),
             child: Text(
               balance > 0
-                  ? 'Receivable from ${selectedCustomer['name']}: Rs ${CurrencyFormatter.format(balance)}'
+                  ? '${loc?.receivableFrom ?? "Receivable from"} ${selectedCustomer['name']}: Rs ${CurrencyFormatter.format(balance)}'
                   : (balance < 0
-                      ? 'Advance with ${selectedCustomer['name']}: Rs ${CurrencyFormatter.format(balance.abs())}'
-                      : 'Customer balance is settled.'),
+                      ? '${loc?.advanceWith ?? "Advance with"} ${selectedCustomer['name']}: Rs ${CurrencyFormatter.format(balance.abs())}'
+                      : (loc?.customerBalanceIsSettled ?? 'Customer balance is settled.')),
               style: TextStyle(
                 fontSize: 12,
                 color: balance > 0 ? const Color(0xFF059669) : Colors.grey.shade600,
@@ -1031,13 +1030,13 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.amber.shade200),
         ),
-        child: const Text('No suppliers found. Add suppliers in Party Ledger.', style: TextStyle(fontSize: 12)),
+        child: Text(loc?.noSuppliersFoundAddParty ?? 'No suppliers found. Add suppliers in Party Ledger.', style: const TextStyle(fontSize: 12)),
       );
     }
 
     final selectedSupplier = _selectedSupplier;
     final balance = (selectedSupplier?['balance'] as num?)?.toDouble() ?? 0.0;
-    final selectedName = selectedSupplier?['name'] ?? 'Select Supplier';
+    final selectedName = selectedSupplier?['name'] ?? (loc?.selectSupplier ?? 'Select Supplier');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1046,7 +1045,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(12),
           onTap: () async {
             final result = await _openSearchDialog(
-              title: 'Select Supplier',
+              title: loc?.selectSupplier ?? 'Select Supplier',
               type: 'supplier',
               items: _suppliers,
               currentSelectedId: _selectedSupplierId,
@@ -1057,7 +1056,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           },
           child: InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Select Supplier',
+              labelText: loc?.selectSupplier ?? 'Select Supplier',
               prefixIcon: const Icon(Icons.local_shipping_outlined, size: 20),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1070,12 +1069,12 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
-                        SizedBox(width: 4),
-                        Text('Search', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
+                        const Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
+                        const SizedBox(width: 4),
+                        Text(AppLocalizations.of(context)?.searchHint ?? 'Search', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
                       ],
                     ),
                   ),
@@ -1088,8 +1087,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             ),
             child: Text(
               _selectedSupplierId == null
-                  ? 'Tap to search & select supplier'
-                  : '$selectedName (Payable: Rs ${CurrencyFormatter.format(balance)})',
+                  ? (loc?.tapToSearchSelectSupplier ?? 'Tap to search & select supplier')
+                  : '$selectedName (${loc?.payableColon ?? "Payable:"} Rs ${CurrencyFormatter.format(balance)})',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: _selectedSupplierId == null ? FontWeight.normal : FontWeight.w600,
@@ -1105,10 +1104,10 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             padding: const EdgeInsets.only(left: 4),
             child: Text(
               balance > 0
-                  ? 'Payable to ${selectedSupplier['name']}: Rs ${CurrencyFormatter.format(balance)}'
+                  ? '${loc?.payableTo ?? "Payable to"} ${selectedSupplier['name']}: Rs ${CurrencyFormatter.format(balance)}'
                   : (balance < 0
-                      ? 'Advance to ${selectedSupplier['name']}: Rs ${CurrencyFormatter.format(balance.abs())}'
-                      : 'Supplier balance is settled.'),
+                      ? '${loc?.advanceTo ?? "Advance to"} ${selectedSupplier['name']}: Rs ${CurrencyFormatter.format(balance.abs())}'
+                      : (loc?.supplierBalanceIsSettled ?? 'Supplier balance is settled.')),
               style: TextStyle(
                 fontSize: 12,
                 color: balance > 0 ? const Color(0xFFDC2626) : Colors.grey.shade600,
@@ -1130,7 +1129,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.amber.shade200),
         ),
-        child: const Text('No investors found. Add investors from the Investors screen.', style: TextStyle(fontSize: 12)),
+        child: Text(loc?.noInvestorsFoundAddFirst ?? 'No investors found. Add investors from the Investors screen.', style: const TextStyle(fontSize: 12)),
       );
     }
 
@@ -1145,7 +1144,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           borderRadius: BorderRadius.circular(12),
           onTap: () async {
             final result = await _openSearchDialog(
-              title: 'Select Investor',
+              title: loc?.selectInvestor ?? 'Select Investor',
               type: 'investor',
               items: _investors,
               currentSelectedId: _selectedInvestorId,
@@ -1156,7 +1155,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           },
           child: InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Select Investor',
+              labelText: loc?.selectInvestor ?? 'Select Investor',
               prefixIcon: const Icon(Icons.handshake_outlined, size: 20),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1169,12 +1168,12 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
-                        SizedBox(width: 4),
-                        Text('Search', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
+                        const Icon(Icons.search_rounded, size: 14, color: Color(0xFF475569)),
+                        const SizedBox(width: 4),
+                        Text(AppLocalizations.of(context)?.searchHint ?? 'Search', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
                       ],
                     ),
                   ),
@@ -1187,8 +1186,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             ),
             child: Text(
               _selectedInvestorId == null
-                  ? 'Tap to search & select investor'
-                  : '$selectedName (Balance: Rs ${CurrencyFormatter.format(balance)})',
+                  ? (loc?.tapToSearchSelectInvestor ?? 'Tap to search & select investor')
+                  : '$selectedName (${loc?.balanceColon ?? "Balance:"} Rs ${CurrencyFormatter.format(balance)})',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: _selectedInvestorId == null ? FontWeight.normal : FontWeight.w600,
@@ -1203,7 +1202,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           Padding(
             padding: const EdgeInsets.only(left: 4),
             child: Text(
-              'Investor Balance: Rs ${CurrencyFormatter.format(balance)}',
+              '${loc?.investorBalanceColon ?? "Investor Balance:"} Rs ${CurrencyFormatter.format(balance)}',
               style: const TextStyle(
                 fontSize: 12,
                 color: Color(0xFF4F46E5),
@@ -1227,15 +1226,15 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
               child: TextFormField(
                 controller: _expenseTitleCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Expense Title',
-                  hintText: 'e.g. Fuel, Lunch, Rent',
+                  labelText: loc?.expenseTitle ?? 'Expense Title',
+                  hintText: loc?.expenseTitleExample ?? 'e.g. Fuel, Lunch, Rent',
                   prefixIcon: const Icon(Icons.edit_note_rounded, size: 20),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
                 validator: (v) {
                   if (_selectedType == 'expense' && (v == null || v.trim().isEmpty)) {
-                    return 'Title required';
+                    return loc?.titleRequired ?? 'Title required';
                   }
                   return null;
                 },
@@ -1247,12 +1246,22 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
               child: DropdownButtonFormField<String>(
                 initialValue: _expenseCategory,
                 decoration: InputDecoration(
-                  labelText: 'Category',
+                  labelText: loc?.category ?? 'Category',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 ),
                 items: _expenseCategories.map((c) {
-                  return DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis));
+                  String label = c;
+                  if (c == 'General') label = loc?.general ?? c;
+                  else if (c == 'Fuel') label = loc?.fuel ?? c;
+                  else if (c == 'Salary') label = loc?.salary ?? c;
+                  else if (c == 'Utilities') label = loc?.utilities ?? c;
+                  else if (c == 'Rent') label = loc?.rent ?? c;
+                  else if (c == 'Office') label = loc?.office ?? c;
+                  else if (c == 'Maintenance') label = loc?.maintenance ?? c;
+                  else if (c == 'Food / Refreshment') label = loc?.foodRefreshment ?? c;
+                  else if (c == 'Other') label = loc?.other ?? c;
+                  return DropdownMenuItem(value: c, child: Text(label, overflow: TextOverflow.ellipsis));
                 }).toList(),
                 onChanged: (v) => setState(() => _expenseCategory = v ?? 'General'),
               ),
@@ -1281,14 +1290,14 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                widget.isCashIn ? 'Payment Destination:' : 'Payment Account:',
+                widget.isCashIn ? (loc?.paymentDestinationColon ?? 'Payment Destination:') : (loc?.paymentAccountColon ?? 'Payment Account:'),
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
               ),
               Row(
                 children: [
                   ChoiceChip(
                     showCheckmark: false,
-                    label: const Text('Cash in Hand', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    label: Text(loc?.cashInHand ?? 'Cash in Hand', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     avatar: Icon(
                       Icons.payments_outlined,
                       size: 16,
@@ -1307,7 +1316,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                   const SizedBox(width: 8),
                   ChoiceChip(
                     showCheckmark: false,
-                    label: const Text('Bank Account', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    label: Text(loc?.bankAccount ?? 'Bank Account', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     avatar: Icon(
                       Icons.account_balance_outlined,
                       size: 16,
@@ -1336,7 +1345,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                     ? _selectedBankAccountId
                     : null,
                 decoration: InputDecoration(
-                  labelText: 'Select Bank Account',
+                  labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                   prefixIcon: const Icon(Icons.account_balance, size: 20),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1357,9 +1366,9 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                       ),
                     );
                   }),
-                  const DropdownMenuItem<int?>(
+                  DropdownMenuItem<int?>(
                     value: null,
-                    child: Text('Manual / Custom Bank Entry'),
+                    child: Text(AppLocalizations.of(context)?.manualCustomBankEntry ?? 'Manual / Custom Bank Entry'),
                   ),
                 ],
                 onChanged: (v) => setState(() => _selectedBankAccountId = v),
@@ -1373,8 +1382,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                     child: TextFormField(
                       controller: _manualBankNameCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Bank Name',
-                        hintText: 'e.g. Meezan, HBL',
+                        labelText: loc?.bankName ?? 'Bank Name',
+                        hintText: loc?.bankNameExample ?? 'e.g. Meezan, HBL',
                         prefixIcon: const Icon(Icons.account_balance_outlined, size: 20),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1388,8 +1397,8 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                     child: TextFormField(
                       controller: _manualAccountNoCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Account No',
-                        hintText: 'e.g. 0102030405',
+                        labelText: loc?.accountNo ?? 'Account No',
+                        hintText: loc?.accountNoExample ?? 'e.g. 0102030405',
                         prefixIcon: const Icon(Icons.tag_rounded, size: 20),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1430,7 +1439,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
             },
             child: InputDecorator(
               decoration: InputDecoration(
-                labelText: 'Date',
+                labelText: loc?.date ?? 'Date',
                 prefixIcon: const Icon(Icons.calendar_today_rounded, size: 18),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -1448,7 +1457,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
           child: TextFormField(
             controller: _noteCtrl,
             decoration: InputDecoration(
-              labelText: 'Note / Ref (Optional)',
+              labelText: loc?.noteRefOptional ?? 'Note / Ref (Optional)',
               prefixIcon: const Icon(Icons.description_outlined, size: 18),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -1485,7 +1494,7 @@ class _CashInOutBottomSheetState extends State<CashInOutBottomSheet> {
                   Icon(isCashIn ? Icons.south_west_rounded : Icons.north_east_rounded, size: 18),
                   const SizedBox(width: 8),
                   Text(
-                    isCashIn ? 'Save Cash In' : 'Save Cash Out',
+                    isCashIn ? (loc?.saveCashIn ?? 'Save Cash In') : (loc?.saveCashOut ?? 'Save Cash Out'),
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                 ],

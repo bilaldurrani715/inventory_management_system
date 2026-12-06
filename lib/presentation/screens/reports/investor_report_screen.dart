@@ -8,6 +8,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/sidebar.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
 import 'package:inventory_management_system/services/pdf_service.dart';
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 
 class InvestorReportScreen extends StatefulWidget {
   final int? initialInvestorId;
@@ -22,6 +23,7 @@ enum DateFilterType { all, today, week, fifteenDays, monthly, custom }
 
 class _InvestorReportScreenState extends State<InvestorReportScreen>
     with SingleTickerProviderStateMixin {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   late TabController _tabController;
 
   List<Map<String, dynamic>> _investors = [];
@@ -113,20 +115,20 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
     final format = DateFormat('dd-MM-yyyy');
     switch (_selectedFilter) {
       case DateFilterType.today:
-        return 'Today (${format.format(DateTime.now())})';
+        return '${loc?.today ?? 'Today'} (${format.format(DateTime.now())})';
       case DateFilterType.week:
-        return 'Last 7 Days';
+        return loc?.last7Days ?? 'Last 7 Days';
       case DateFilterType.fifteenDays:
-        return 'Last 15 Days';
+        return loc?.last15Days ?? 'Last 15 Days';
       case DateFilterType.monthly:
-        return 'This Month (${DateFormat('MMMM yyyy').format(DateTime.now())})';
+        return '${loc?.thisMonth ?? 'This Month'} (${DateFormat('MMMM yyyy').format(DateTime.now())})';
       case DateFilterType.custom:
         if (start != null && end != null) {
           return '${format.format(start)} to ${format.format(end)}';
         }
-        return 'Custom Range';
+        return loc?.customRange ?? 'Custom Range';
       case DateFilterType.all:
-        return 'All Time';
+        return loc?.allTime ?? 'All Time';
     }
   }
 
@@ -220,7 +222,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
           appBar: showSidebar
               ? null
               : AppBar(
-                  title: const Text('Investor Report'),
+                  title: Text(loc?.investorReport ?? 'Investor Report'),
                   centerTitle: true,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
@@ -228,12 +230,12 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.picture_as_pdf),
-                      tooltip: 'Download PDF',
+                      tooltip: loc?.downloadPdf ?? 'Download PDF',
                       onPressed: () => _generatePdf(share: false),
                     ),
                     IconButton(
                       icon: const Icon(Icons.share),
-                      tooltip: 'Share Report',
+                      tooltip: loc?.shareReport ?? 'Share Report',
                       onPressed: () => _generatePdf(share: true),
                     ),
                   ],
@@ -277,20 +279,21 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
         children: [
           Icon(Icons.person_off_outlined, size: 64, color: Colors.grey.shade400),
           const SizedBox(height: 16),
-          const Text(
-            'No Investors Found',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Text(
+            loc?.noInvestorsFound ?? 'No Investors Found',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Add investors in the Investors section to view their financial reports.',
-            style: TextStyle(color: Colors.grey),
+          Text(
+            loc?.addInvestorsInInvestorsSection ?? 'Add investors in the Investors section to view their financial reports.',
+            style: const TextStyle(color: Colors.grey),
+            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () => Navigator.pushReplacementNamed(context, AppRoutes.investors),
             icon: const Icon(Icons.add),
-            label: const Text('Go to Investors'),
+            label: Text(loc?.goToInvestors ?? 'Go to Investors'),
           ),
         ],
       ),
@@ -305,7 +308,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Investor Financial & Stock Report',
+              loc?.investorFinancialStockReport ?? 'Investor Financial & Stock Report',
               style: TextStyle(
                 fontSize: showSidebar ? 24 : 18,
                 fontWeight: FontWeight.bold,
@@ -314,7 +317,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              'Detailed investment, profit, payout, and product analysis',
+              loc?.detailedInvestmentProfitPayoutAnalysis ?? 'Detailed investment, profit, payout, and product analysis',
               style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
             ),
           ],
@@ -330,7 +333,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
               ),
               onPressed: () => _generatePdf(share: false),
               icon: const Icon(Icons.picture_as_pdf, color: Colors.red, size: 18),
-              label: const Text('PDF Preview'),
+              label: Text(loc?.pdfPreview ?? 'PDF Preview'),
             ),
             const SizedBox(width: 10),
             ElevatedButton.icon(
@@ -342,7 +345,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
               ),
               onPressed: () => _generatePdf(share: true),
               icon: const Icon(Icons.share, size: 18),
-              label: const Text('Share Report'),
+              label: Text(loc?.shareReport ?? 'Share Report'),
             ),
           ],
         ),
@@ -370,7 +373,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                   child: DropdownButtonFormField<int>(
                     initialValue: _selectedInvestorId,
                     decoration: InputDecoration(
-                      labelText: 'Select Investor',
+                      labelText: loc?.selectInvestor ?? 'Select Investor',
                       prefixIcon: const Icon(Icons.person, color: Color(0xFF1152D4)),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -406,18 +409,18 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  'Date Period:',
+                  loc?.datePeriodColon ?? 'Date Period:',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: Colors.grey.shade700,
                     fontSize: 13,
                   ),
                 ),
-                _buildFilterChip('All Time', DateFilterType.all),
-                _buildFilterChip('Today', DateFilterType.today),
-                _buildFilterChip('Last 7 Days', DateFilterType.week),
-                _buildFilterChip('Last 15 Days', DateFilterType.fifteenDays),
-                _buildFilterChip('This Month', DateFilterType.monthly),
+                _buildFilterChip(loc?.allTime ?? 'All Time', DateFilterType.all),
+                _buildFilterChip(loc?.today ?? 'Today', DateFilterType.today),
+                _buildFilterChip(loc?.last7Days ?? 'Last 7 Days', DateFilterType.week),
+                _buildFilterChip(loc?.last15Days ?? 'Last 15 Days', DateFilterType.fifteenDays),
+                _buildFilterChip(loc?.thisMonth ?? 'This Month', DateFilterType.monthly),
                 ActionChip(
                   avatar: Icon(
                     Icons.date_range,
@@ -429,7 +432,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                   label: Text(
                     _selectedFilter == DateFilterType.custom && _customStartDate != null
                         ? '${DateFormat('dd/MM').format(_customStartDate!)} - ${DateFormat('dd/MM').format(_customEndDate!)}'
-                        : 'Custom Range',
+                        : (loc?.customRange ?? 'Custom Range'),
                   ),
                   backgroundColor: _selectedFilter == DateFilterType.custom
                       ? const Color(0xFF1152D4)
@@ -494,28 +497,28 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
           childAspectRatio: isMobile ? 1.4 : 1.7,
           children: [
             _buildMetricCard(
-              title: 'Total Invested',
+              title: loc?.totalInvested ?? 'Total Invested',
               value: 'Rs. ${CurrencyFormatter.format(totalInvested)}',
               icon: Icons.account_balance_wallet_outlined,
               color: const Color(0xFF2563EB),
               bgColor: const Color(0xFFEFF6FF),
             ),
             _buildMetricCard(
-              title: 'Total Profit',
+              title: loc?.totalProfit ?? 'Total Profit',
               value: 'Rs. ${CurrencyFormatter.format(totalProfit)}',
               icon: Icons.trending_up,
               color: const Color(0xFF16A34A),
               bgColor: const Color(0xFFF0FDF4),
             ),
             _buildMetricCard(
-              title: 'Payback / Withdrawn',
+              title: loc?.paybackWithdrawn ?? 'Payback / Withdrawn',
               value: 'Rs. ${CurrencyFormatter.format(totalWithdrawal)}',
               icon: Icons.call_made,
               color: const Color(0xFFEA580C),
               bgColor: const Color(0xFFFFF7ED),
             ),
             _buildMetricCard(
-              title: 'Current Net Total',
+              title: loc?.currentNetTotal ?? 'Current Net Total',
               value: 'Rs. ${CurrencyFormatter.format(currentBalance)}',
               icon: Icons.savings_outlined,
               color: currentBalance >= 0 ? const Color(0xFF059669) : const Color(0xFFDC2626),
@@ -606,11 +609,11 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
             tabs: [
               Tab(
                 icon: const Icon(Icons.history, size: 20),
-                text: 'Date-wise History (${_transactions.length})',
+                text: '${loc?.dateWiseHistory ?? 'Date-wise History'} (${_transactions.length})',
               ),
               Tab(
                 icon: const Icon(Icons.inventory_2_outlined, size: 20),
-                text: 'Product Breakdown (${_productBreakdown.length})',
+                text: '${loc?.productBreakdown ?? 'Product Breakdown'} (${_productBreakdown.length})',
               ),
             ],
           ),
@@ -637,7 +640,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
           children: [
             Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 8),
-            const Text('No transactions in this period', style: TextStyle(color: Colors.grey)),
+            Text(loc?.noTransactionsInThisPeriod ?? 'No transactions in this period', style: const TextStyle(color: Colors.grey)),
           ],
         ),
       );
@@ -649,8 +652,15 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
       separatorBuilder: (_, __) => const Divider(height: 1),
       itemBuilder: (context, i) {
         final tx = _transactions[i];
-        final type = tx['type']?.toString().toUpperCase() ?? 'DEPOSIT';
-        final isPositive = type == 'DEPOSIT' || type == 'PROFIT';
+        final rawType = tx['type']?.toString().toUpperCase() ?? 'DEPOSIT';
+        final isPositive = rawType == 'DEPOSIT' || rawType == 'PROFIT';
+        final displayType = rawType == 'DEPOSIT'
+            ? (loc?.depositUpper ?? 'DEPOSIT')
+            : rawType == 'WITHDRAWAL'
+                ? (loc?.withdrawalUpper ?? 'WITHDRAWAL')
+                : rawType == 'PROFIT'
+                    ? (loc?.profitUpper ?? 'PROFIT')
+                    : rawType;
         final amount = (tx['amount'] as num?)?.toDouble() ?? 0.0;
         final rawDate = tx['transaction_date']?.toString() ?? tx['created_at']?.toString() ?? '';
         final runningBal = (tx['running_balance'] as num?)?.toDouble() ?? 0.0;
@@ -681,7 +691,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  type,
+                  displayType,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -694,7 +704,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                 child: Text(
                   tx['note'] != null && tx['note'].toString().isNotEmpty
                       ? tx['note'].toString()
-                      : 'No Description',
+                      : (loc?.noDescription ?? 'No Description'),
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -719,7 +729,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
               ),
               const SizedBox(height: 2),
               Text(
-                'Bal: Rs. ${CurrencyFormatter.format(runningBal)}',
+                '${loc?.balColon ?? 'Bal:'} Rs. ${CurrencyFormatter.format(runningBal)}',
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),
             ],
@@ -737,9 +747,9 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
           children: [
             Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 8),
-            const Text(
-              'No product stock batches linked to this investor',
-              style: TextStyle(color: Colors.grey),
+            Text(
+              loc?.noProductStockBatchesLinked ?? 'No product stock batches linked to this investor',
+              style: const TextStyle(color: Colors.grey),
             ),
           ],
         ),
@@ -789,7 +799,7 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        'Batch: $batchNo',
+                        '${loc?.batchColon ?? 'Batch:'} $batchNo',
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -803,18 +813,18 @@ class _InvestorReportScreenState extends State<InvestorReportScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _buildStockPill('Received', '$recQty $unit', Colors.blue.shade700),
-                    _buildStockPill('Sold', '$soldQty $unit', Colors.orange.shade700),
-                    _buildStockPill('Remaining', '$remQty $unit', Colors.teal.shade700),
+                    _buildStockPill(loc?.received ?? 'Received', '$recQty $unit', Colors.blue.shade700),
+                    _buildStockPill(loc?.sold ?? 'Sold', '$soldQty $unit', Colors.orange.shade700),
+                    _buildStockPill(loc?.remaining ?? 'Remaining', '$remQty $unit', Colors.teal.shade700),
                   ],
                 ),
                 const Divider(height: 18),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _buildValColumn('Investment', 'Rs. ${CurrencyFormatter.format(investment)}', Colors.grey.shade800),
-                    _buildValColumn('Sales Revenue', 'Rs. ${CurrencyFormatter.format(sales)}', Colors.grey.shade800),
-                    _buildValColumn('Realized Profit', 'Rs. ${CurrencyFormatter.format(profit)}', profit >= 0 ? Colors.green.shade700 : Colors.red.shade700),
+                    _buildValColumn(loc?.investment ?? 'Investment', 'Rs. ${CurrencyFormatter.format(investment)}', Colors.grey.shade800),
+                    _buildValColumn(loc?.salesRevenue ?? 'Sales Revenue', 'Rs. ${CurrencyFormatter.format(sales)}', Colors.grey.shade800),
+                    _buildValColumn(loc?.realizedProfit ?? 'Realized Profit', 'Rs. ${CurrencyFormatter.format(profit)}', profit >= 0 ? Colors.green.shade700 : Colors.red.shade700),
                   ],
                 ),
               ],

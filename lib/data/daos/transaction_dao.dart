@@ -3,6 +3,7 @@ import 'package:inventory_management_system/core/domain/enums/payment_type.dart'
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/product_materials_dao.dart';
+import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 class TransactionDao {
   /// ==============================
@@ -481,11 +482,13 @@ WHERE t.party_id = ?
       ti.id AS item_id,
       ti.product_id,
       p.name AS product_name,
+      p.cost_price AS product_cost_price,
       ti.quantity,
       ti.base_quantity,
       ti.sale_unit,
       ti.base_unit,
       ti.price,
+      ti.cost_rate,
       ti.unit_length,
       ti.weight_per_unit,
       ti.batch_id,
@@ -504,21 +507,22 @@ WHERE t.party_id = ?
     return {...tx.first, 'items': items};
   }
 
-  static Future<String> getNextSaleBillNo(int businessId) async {
-    return _getNextBillNo(businessId: businessId, type: 'sale');
+  static Future<String> getNextSaleBillNo(int businessId, {DatabaseExecutor? db}) async {
+    return _getNextBillNo(businessId: businessId, type: 'sale', db: db);
   }
 
-  static Future<String> getNextPurchaseBillNo(int businessId) async {
-    return _getNextBillNo(businessId: businessId, type: 'purchase');
+  static Future<String> getNextPurchaseBillNo(int businessId, {DatabaseExecutor? db}) async {
+    return _getNextBillNo(businessId: businessId, type: 'purchase', db: db);
   }
 
   static Future<String> _getNextBillNo({
     required int businessId,
     required String type,
+    DatabaseExecutor? db,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final executor = db ?? await DatabaseHelper.instance.database;
 
-    final res = await db.rawQuery('''
+    final res = await executor.rawQuery('''
       SELECT bill_no
       FROM transactions
       WHERE type = ?
@@ -1242,5 +1246,24 @@ WHERE t.party_id = ?
       map[row['product_id'] as int] = (row['returned_qty'] as num).toDouble();
     }
     return map;
+  }
+
+  /// Calculates total returned amount for an invoice (RET-$originalBillNo)
+  static Future<double> getReturnedTotal(String originalBillNo) async {
+    if (originalBillNo.isEmpty || originalBillNo.startsWith('RET-')) return 0.0;
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final res = await db.rawQuery('''
+        SELECT ROUND(IFNULL(SUM(total), 0), 2) as ret_total
+        FROM transactions
+        WHERE bill_no = ? AND is_return = 1 AND is_deleted = 0
+      ''', ['RET-$originalBillNo']);
+      if (res.isNotEmpty && res.first['ret_total'] != null) {
+        return (res.first['ret_total'] as num).toDouble();
+      }
+    } catch (e) {
+      AppLogger.e('Error getting returned total for bill $originalBillNo: $e');
+    }
+    return 0.0;
   }
 }

@@ -28,6 +28,8 @@ class CloudSyncService {
     0,
   ); // 🔥 Notifies UI to refresh
 
+  bool _lastPushHadErrors = false;
+
   static const List<String> _syncTables = [
     'businesses',
     'business_settings',
@@ -39,11 +41,13 @@ class CloudSyncService {
     'product_custom_fields',
     'product_custom_values',
     'product_materials',
+    'sale_custom_fields',
     'accounts',
     'transactions', // 🚀 Transactions MUST be before stock_batches/items
     'stock_batches',
     'stock_adjustments',
     'transaction_items',
+    'transaction_item_custom_values',
     'stock_transactions',
     'payment_details',
     'cash_entries',
@@ -84,6 +88,7 @@ class CloudSyncService {
       'parent_product_id': 'products',
       'material_product_id': 'products',
     },
+    'sale_custom_fields': {'business_id': 'businesses'},
     'accounts': {'business_id': 'businesses'},
     'stock_batches': {
       'business_id': 'businesses',
@@ -97,6 +102,10 @@ class CloudSyncService {
       'transaction_id': 'transactions',
       'product_id': 'products',
       'batch_id': 'stock_batches',
+    },
+    'transaction_item_custom_values': {
+      'transaction_id': 'transactions',
+      'transaction_item_id': 'transaction_items',
     },
     'stock_adjustments': {
       'business_id': 'businesses',
@@ -176,6 +185,7 @@ class CloudSyncService {
 
     final db = await DatabaseHelper.instance.database;
     int totalSynced = 0;
+    _lastPushHadErrors = false;
 
     for (int i = 0; i < _syncTables.length; i++) {
       final table = _syncTables[i];
@@ -285,6 +295,7 @@ class CloudSyncService {
             onProgress(table, i, _syncTables.length, totalSynced);
           }
         } catch (e) {
+          _lastPushHadErrors = true;
           AppLogger.e(
             '❌ Sync Push Error in table [$table] for row [${row['uuid']}]: $e',
             e,
@@ -410,6 +421,7 @@ class CloudSyncService {
 
         final bool isNotNullColumn = (table == 'stock_batches' && idCol == 'product_id') ||
                                      (table == 'transaction_items' && (idCol == 'transaction_id' || idCol == 'product_id')) ||
+                                     (table == 'transaction_item_custom_values' && (idCol == 'transaction_id' || idCol == 'transaction_item_id')) ||
                                      (table == 'payment_details' && idCol == 'transaction_id') ||
                                      (table == 'cash_entries' && idCol == 'transaction_id') ||
                                      (table == 'journal_lines' && (idCol == 'journal_entry_id' || idCol == 'account_id')) ||
@@ -483,6 +495,7 @@ class CloudSyncService {
 
     final db = await DatabaseHelper.instance.database;
     int totalSynced = 0;
+    _lastPushHadErrors = false;
 
     final settings = await db.query('app_settings', where: 'id = 1', limit: 1);
     final lastSyncStr = !forceFullDownload && settings.isNotEmpty
@@ -617,10 +630,14 @@ class CloudSyncService {
       if (onProgress != null) {
         onProgress('reconcile_stock', _syncTables.length + 1, _syncTables.length + 2, totalSynced);
       }
-      try {
-        await ProductDao.reconcileAllProductStock(markUnsynced: false);
-      } catch (e) {
-        AppLogger.w('Product stock reconciliation warning during sync: $e');
+      if (!_lastPushHadErrors) {
+        try {
+          await ProductDao.reconcileAllProductStock(markUnsynced: false);
+        } catch (e) {
+          AppLogger.w('Product stock reconciliation warning during sync: $e');
+        }
+      } else {
+        AppLogger.w('⚠️ Stock reconciliation deferred: Push had errors during this sync cycle.');
       }
     }
 

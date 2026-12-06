@@ -25,7 +25,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
+  WidgetsFlutterBinding.ensureInitialized();
   Workmanager().executeTask((task, inputData) async {
+    WidgetsFlutterBinding.ensureInitialized();
     AppLogger.i('Native: Background task started: $task');
 
     try {
@@ -170,7 +172,7 @@ class InventoryApp extends StatelessWidget {
       navigatorKey: AppRoutes.navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Inventory Management System',
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.lightThemeForLocale(localeProvider.locale),
       color: AppColors.primary,
       locale: localeProvider.locale,
       builder: (context, child) {

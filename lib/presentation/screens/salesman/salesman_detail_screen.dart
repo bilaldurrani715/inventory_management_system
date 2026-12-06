@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/salesman_dao.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
@@ -17,6 +18,7 @@ class SalesmanDetailScreen extends StatefulWidget {
 }
 
 class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with SingleTickerProviderStateMixin {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   late final TabController _tabController;
   bool loading = true;
 
@@ -53,7 +55,7 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final bool showSidebar = width >= 900;
-        final title = "Salesman: ${widget.salesman}";
+        final title = "${loc?.salesmanColon ?? 'Salesman:'} ${widget.salesman}";
 
         return Scaffold(
           appBar: showSidebar
@@ -113,9 +115,9 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
           indicatorColor: AppColors.primary,
-          tabs: const [
-            Tab(text: 'Products Sold'),
-            Tab(text: 'Customer Details'),
+          tabs: [
+            Tab(text: loc?.productsSold ?? 'Products Sold'),
+            Tab(text: loc?.customerDetails ?? 'Customer Details'),
           ],
         ),
         const SizedBox(height: 16),
@@ -136,10 +138,10 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppPaginatedTable(
-        columns: const [
-          DataColumn(label: Text('Product Name')),
-          DataColumn(label: Text('Total Units Sold')),
-          DataColumn(label: Text('Total Sale Amount')),
+        columns: [
+          DataColumn(label: Text(loc?.productName ?? 'Product Name')),
+          DataColumn(label: Text(loc?.totalUnitsSold ?? 'Total Units Sold')),
+          DataColumn(label: Text(loc?.totalSaleAmount ?? 'Total Sale Amount')),
         ],
         items: productSummary,
         buildRow: (item) {
@@ -182,12 +184,12 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
                       });
                     },
                   ),
-                  const Text('Select All'),
+                  Text(loc?.selectAll ?? 'Select All'),
                 ],
               ),
               ElevatedButton.icon(
                 icon: const Icon(Icons.picture_as_pdf),
-                label: const Text('Print PDF'),
+                label: Text(loc?.printPdf ?? 'Print PDF'),
                 onPressed: selectedCustomerIds.isEmpty
                     ? null
                     : () async {
@@ -208,13 +210,13 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
           child: AppCard(
             padding: EdgeInsets.zero,
             child: AppPaginatedTable(
-              columns: const [
-                DataColumn(label: Text('Sel')),
-                DataColumn(label: Text('Customer Name')),
-                DataColumn(label: Text('Phone')),
-                DataColumn(label: Text('Total Sale')),
-                DataColumn(label: Text('Received')),
-                DataColumn(label: Text('Balance')),
+              columns: [
+                DataColumn(label: Text(loc?.selShort ?? 'Sel')),
+                DataColumn(label: Text(loc?.customerName ?? 'Customer Name')),
+                DataColumn(label: Text(loc?.phone ?? 'Phone')),
+                DataColumn(label: Text(loc?.totalSale ?? 'Total Sale')),
+                DataColumn(label: Text(loc?.received ?? 'Received')),
+                DataColumn(label: Text(loc?.balance ?? 'Balance')),
               ],
               items: customerSummary,
               buildRow: (item) {

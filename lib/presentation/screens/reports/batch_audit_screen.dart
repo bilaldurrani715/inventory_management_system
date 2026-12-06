@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:inventory_management_system/data/daos/stock_batch_dao.dart';
+import 'package:inventory_management_system/data/daos/product_dao.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_card.dart';
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
@@ -321,6 +322,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
     double stockValue,
     String baseUnit,
   ) {
+    final loc = AppLocalizations.of(context);
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -404,7 +406,7 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
               ),
             ],
           ),
-          if (isDiscrepancy)
+          if (isDiscrepancy) ...[
             Padding(
               padding: const EdgeInsets.only(top: 8.0),
               child: Text(
@@ -416,6 +418,32 @@ class _BatchAuditScreenState extends State<BatchAuditScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.build_circle_outlined, size: 18),
+              label: Text(loc?.autoFixBatchRemainingStock ?? 'Auto-Fix Batch Remaining Stock'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+              onPressed: () async {
+                final batchId = ModalRoute.of(context)?.settings.arguments as int?;
+                if (batchId == null) return;
+                setState(() => _loading = true);
+                await ProductDao.reconcileAllProductStock(markUnsynced: true);
+                await _loadData(batchId);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(loc?.batchStockReconciledSuccessfully ?? 'Batch stock reconciled successfully!'),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
         ],
       ),
     );

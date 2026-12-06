@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
@@ -19,6 +20,7 @@ class QarzaDashboardScreen extends StatefulWidget {
 }
 
 class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   final _searchCtrl = TextEditingController();
   String _activeTab = 'ALL'; // 'ALL', 'GIVEN', 'TAKEN'
   bool _isLoading = true;
@@ -77,6 +79,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
     if (_businessId == null) return;
     final bankAccounts = await BankAccountDao.getAllAccounts(_businessId!);
 
+    final loc = AppLocalizations.of(context);
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
@@ -109,7 +112,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 child: const Icon(Icons.person_add_alt_1, color: AppColors.primary),
               ),
               const SizedBox(width: 12),
-              const Text('Add Qarza Person / Party', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text(loc?.addQarzaPersonParty ?? 'Add Qarza Person / Party', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ],
           ),
           content: SizedBox(
@@ -122,12 +125,12 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                   TextField(
                     controller: nameCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Person Name *',
+                      labelText: loc?.personNameRequired ?? 'Person Name *',
                       prefixIcon: const Icon(Icons.person_outline),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.contacts, color: AppColors.primary),
-                        tooltip: 'Import from Contacts',
+                        tooltip: loc?.importFromContacts ?? 'Import from Contacts',
                         onPressed: () async {
                           final contact = await ContactHelper.pickContact();
                           if (contact != null) {
@@ -146,7 +149,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     controller: phoneCtrl,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
-                      labelText: 'Phone Number (Optional)',
+                      labelText: loc?.phoneNumberOptional ?? 'Phone Number (Optional)',
                       prefixIcon: const Icon(Icons.phone_outlined),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -155,19 +158,19 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                   TextField(
                     controller: addressCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Address / CNIC (Optional)',
+                      labelText: loc?.addressCnicOptional ?? 'Address / CNIC (Optional)',
                       prefixIcon: const Icon(Icons.location_on_outlined),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Category / Direction:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.grey)),
+                  Text(loc?.categoryDirectionColon ?? 'Category / Direction:', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.grey)),
                   const SizedBox(height: 6),
                   Row(
                     children: [
                       Expanded(
                         child: ChoiceChip(
-                          label: const Center(child: Text('Both (دونوں)')),
+                          label: Center(child: Text(loc?.both ?? 'Both')),
                           selected: selectedType == 'BOTH',
                           onSelected: (val) {
                             if (val) setDialogState(() => selectedType = 'BOTH');
@@ -177,7 +180,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: ChoiceChip(
-                          label: const Center(child: Text('Diya (قرضہ دیا)')),
+                          label: Center(child: Text(loc?.qarzaDiyaGiven ?? 'Given (Lent)')),
                           selected: selectedType == 'GIVEN',
                           selectedColor: Colors.green.withValues(alpha: 0.2),
                           onSelected: (val) {
@@ -193,7 +196,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: ChoiceChip(
-                          label: const Center(child: Text('Liya (قرضہ لیا)')),
+                          label: Center(child: Text(loc?.qarzaLiyaTaken ?? 'Taken (Borrowed)')),
                           selected: selectedType == 'TAKEN',
                           selectedColor: Colors.red.withValues(alpha: 0.2),
                           onSelected: (val) {
@@ -219,16 +222,16 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Opening Balance / Initial Entry (Optional)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        Text(
+                          loc?.openingBalanceInitialEntryOptional ?? 'Opening Balance / Initial Entry (Optional)',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: amountCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
-                            labelText: 'Initial Amount (Rs.)',
+                            labelText: loc?.initialAmountRs ?? 'Initial Amount (Rs.)',
                             prefixIcon: const Icon(Icons.attach_money),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                             filled: true,
@@ -239,21 +242,21 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                         if (selectedType == 'BOTH')
                           Row(
                             children: [
-                              const Text('Type: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              Text(loc?.typeColon ?? 'Type:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                               const SizedBox(width: 8),
                               Radio<String>(
                                 value: 'GIVEN',
                                 groupValue: initialEntryType,
                                 onChanged: (v) => setDialogState(() => initialEntryType = v),
                               ),
-                              const Text('Given (دیا)', style: TextStyle(fontSize: 12)),
+                              Text(loc?.given ?? 'Given', style: const TextStyle(fontSize: 12)),
                               const SizedBox(width: 12),
                               Radio<String>(
                                 value: 'TAKEN',
                                 groupValue: initialEntryType,
                                 onChanged: (v) => setDialogState(() => initialEntryType = v),
                               ),
-                              const Text('Taken (لیا)', style: TextStyle(fontSize: 12)),
+                              Text(loc?.taken ?? 'Taken', style: const TextStyle(fontSize: 12)),
                             ],
                           ),
                         const SizedBox(height: 10),
@@ -279,7 +282,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        const Text('Payment Mode:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
+                        Text(loc?.paymentModeColon ?? 'Payment Mode:', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
                         const SizedBox(height: 6),
                         ToggleButtons(
                           isSelected: [paymentType == 'cash', paymentType == 'bank'],
@@ -288,9 +291,9 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                           selectedColor: Colors.white,
                           fillColor: AppColors.primary,
                           constraints: const BoxConstraints(minHeight: 36, minWidth: 90),
-                          children: const [
-                            Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.money, size: 16), SizedBox(width: 4), Text('Cash')]),
-                            Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.account_balance, size: 16), SizedBox(width: 4), Text('Bank')]),
+                          children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.money, size: 16), const SizedBox(width: 4), Text(loc?.cash ?? 'Cash')]),
+                            Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance, size: 16), const SizedBox(width: 4), Text(loc?.bank ?? 'Bank')]),
                           ],
                         ),
                         if (paymentType == 'bank') ...[
@@ -299,7 +302,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                             DropdownButtonFormField<int>(
                               value: selectedBankAccountId,
                               decoration: InputDecoration(
-                                labelText: 'Select Bank Account',
+                                labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                               ),
@@ -331,14 +334,14 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                               Expanded(
                                 child: TextField(
                                   controller: bankCtrl,
-                                  decoration: const InputDecoration(labelText: 'Bank Name', border: OutlineInputBorder()),
+                                  decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name', border: const OutlineInputBorder()),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
                                   controller: accCtrl,
-                                  decoration: const InputDecoration(labelText: 'Account #', border: OutlineInputBorder()),
+                                  decoration: InputDecoration(labelText: loc?.accountHash ?? 'Account #', border: const OutlineInputBorder()),
                                 ),
                               ),
                             ],
@@ -346,7 +349,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                           const SizedBox(height: 8),
                           TextField(
                             controller: refCtrl,
-                            decoration: const InputDecoration(labelText: 'Ref / Cheque #', border: OutlineInputBorder()),
+                            decoration: InputDecoration(labelText: loc?.refChequeHash ?? 'Ref / Cheque #', border: const OutlineInputBorder()),
                           ),
                         ],
                       ],
@@ -356,7 +359,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                   TextField(
                     controller: noteCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Notes / Remarks (Optional)',
+                      labelText: loc?.notesRemarksOptional ?? 'Notes / Remarks (Optional)',
                       prefixIcon: const Icon(Icons.notes),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -368,7 +371,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -379,7 +382,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter a name')),
+                    SnackBar(content: Text(loc?.pleaseEnterName ?? 'Please enter a name')),
                   );
                   return;
                 }
@@ -408,7 +411,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               },
-              child: const Text('Save Person'),
+              child: Text(loc?.savePerson ?? 'Save Person'),
             ),
           ],
         ),
@@ -448,7 +451,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Entry Action:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
+                  Text(loc?.entryActionColon ?? 'Entry Action:', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     value: txType,
@@ -456,11 +459,11 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
-                    items: const [
-                      DropdownMenuItem(value: 'GIVEN', child: Text('🟢 Give Loan (قرضہ دیا - We Lent)')),
-                      DropdownMenuItem(value: 'GIVEN_RETURN', child: Text('📥 Return Received (واپسی وصول کی - Received Back)')),
-                      DropdownMenuItem(value: 'TAKEN', child: Text('🔴 Take Loan (قرضہ لیا - We Borrowed)')),
-                      DropdownMenuItem(value: 'TAKEN_RETURN', child: Text('↩ Return Paid (واپسی ادا کی - Paid Back)')),
+                    items: [
+                      DropdownMenuItem(value: 'GIVEN', child: Text('🟢 ${loc?.giveLoan ?? "Give Loan (We Lent)"}')),
+                      DropdownMenuItem(value: 'GIVEN_RETURN', child: Text('📥 ${loc?.returnReceived ?? "Return Received (Received Back)"}')),
+                      DropdownMenuItem(value: 'TAKEN', child: Text('🔴 ${loc?.takeLoan ?? "Take Loan (We Borrowed)"}')),
+                      DropdownMenuItem(value: 'TAKEN_RETURN', child: Text('↩ ${loc?.returnPaid ?? "Return Paid (Paid Back)"}')),
                     ],
                     onChanged: (v) {
                       if (v != null) setDialogState(() => txType = v);
@@ -472,7 +475,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     autofocus: true,
                     decoration: InputDecoration(
-                      labelText: 'Amount (Rs.) *',
+                      labelText: loc?.amountRsRequired ?? 'Amount (Rs.) *',
                       prefixIcon: const Icon(Icons.attach_money),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -500,7 +503,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text('Payment Mode:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
+                  Text(loc?.paymentModeColon ?? 'Payment Mode:', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.grey)),
                   const SizedBox(height: 6),
                   ToggleButtons(
                     isSelected: [paymentType == 'cash', paymentType == 'bank'],
@@ -509,9 +512,9 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     selectedColor: Colors.white,
                     fillColor: AppColors.primary,
                     constraints: const BoxConstraints(minHeight: 36, minWidth: 90),
-                    children: const [
-                      Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.money, size: 16), SizedBox(width: 4), Text('Cash')]),
-                      Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.account_balance, size: 16), SizedBox(width: 4), Text('Bank')]),
+                    children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.money, size: 16), const SizedBox(width: 4), Text(loc?.cash ?? 'Cash')]),
+                      Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance, size: 16), const SizedBox(width: 4), Text(loc?.bank ?? 'Bank')]),
                     ],
                   ),
                   if (paymentType == 'bank') ...[
@@ -520,7 +523,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                       DropdownButtonFormField<int>(
                         value: selectedBankAccountId,
                         decoration: InputDecoration(
-                          labelText: 'Select Bank Account',
+                          labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         ),
@@ -552,14 +555,14 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                         Expanded(
                           child: TextField(
                             controller: bankCtrl,
-                            decoration: const InputDecoration(labelText: 'Bank Name', border: OutlineInputBorder()),
+                            decoration: InputDecoration(labelText: loc?.bankName ?? 'Bank Name', border: const OutlineInputBorder()),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: accCtrl,
-                            decoration: const InputDecoration(labelText: 'Account #', border: OutlineInputBorder()),
+                            decoration: InputDecoration(labelText: loc?.accountHash ?? 'Account #', border: const OutlineInputBorder()),
                           ),
                         ),
                       ],
@@ -567,14 +570,14 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: refCtrl,
-                      decoration: const InputDecoration(labelText: 'Ref / Cheque #', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: loc?.refChequeHash ?? 'Ref / Cheque #', border: const OutlineInputBorder()),
                     ),
                   ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: noteCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Note / Description (Optional)',
+                      labelText: loc?.noteRefOptional ?? 'Note / Description (Optional)',
                       prefixIcon: const Icon(Icons.note_alt_outlined),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -586,7 +589,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -597,7 +600,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
                 if (amt <= 0) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter a valid amount')),
+                    SnackBar(content: Text(loc?.enterValidAmount ?? 'Please enter a valid amount')),
                   );
                   return;
                 }
@@ -620,7 +623,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               },
-              child: const Text('Save Entry'),
+              child: Text(loc?.saveEntry ?? 'Save Entry'),
             ),
           ],
         ),
@@ -639,7 +642,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
           appBar: isDesktop
               ? null
               : AppBar(
-                  title: const Text('Qarza Management (قرضہ)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(loc?.qarzaManagement ?? 'Qarza Management', style: const TextStyle(fontWeight: FontWeight.bold)),
                   centerTitle: true,
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.textDark,
@@ -650,7 +653,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.person_add),
-            label: const Text('Add Person'),
+            label: Text(loc?.addQarzaPerson ?? 'Add Person'),
             onPressed: _showAddPersonDialog,
           ),
           body: Row(
@@ -716,7 +719,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             icon: const Icon(Icons.person_add),
-            label: const Text('Add New Person', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: Text(loc?.addNewPerson ?? 'Add New Person', style: const TextStyle(fontWeight: FontWeight.bold)),
             onPressed: _showAddPersonDialog,
           ),
       ],
@@ -925,7 +928,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                     controller: _searchCtrl,
                     onChanged: (_) => _loadData(),
                     decoration: InputDecoration(
-                      hintText: 'Search by name or phone...',
+                      hintText: loc?.searchByNameOrPhone ?? 'Search by name or phone...',
                       prefixIcon: const Icon(Icons.search, size: 20),
                       suffixIcon: _searchCtrl.text.isNotEmpty
                           ? IconButton(
@@ -955,9 +958,9 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                 children: [
                   _buildTabChip('ALL', 'All Persons (${_persons.length})'),
                   const SizedBox(width: 8),
-                  _buildTabChip('GIVEN', '🟢 Qarza Diya (Given)'),
+                  _buildTabChip('GIVEN', '🟢 ${loc?.qarzaDiyaGiven ?? "Given"}'),
                   const SizedBox(width: 8),
-                  _buildTabChip('TAKEN', '🔴 Qarza Liya (Taken)'),
+                  _buildTabChip('TAKEN', '🔴 ${loc?.qarzaLiyaTaken ?? "Taken"}'),
                 ],
               ),
             ),
@@ -991,6 +994,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
   }
 
   Widget _buildPersonsList() {
+    final loc = AppLocalizations.of(context);
     if (_persons.isEmpty) {
       return Container(
         width: double.infinity,
@@ -1100,7 +1104,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                       if (netGiven > 0 || type == 'GIVEN')
                         Row(
                           children: [
-                            const Text('Receivable: ', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                            Text(loc?.receivableColon ?? 'Receivable: ', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                             Text(
                               'PKR ${_currencyFmt.format(netGiven)}',
                               style: TextStyle(
@@ -1115,7 +1119,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                         const SizedBox(height: 2),
                         Row(
                           children: [
-                            const Text('Payable: ', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                            Text(loc?.payableColon ?? 'Payable: ', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                             Text(
                               'PKR ${_currencyFmt.format(netTaken)}',
                               style: TextStyle(
@@ -1138,11 +1142,11 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
                                 color: AppColors.primary.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
-                                  Icon(Icons.add, size: 14, color: AppColors.primary),
-                                  SizedBox(width: 2),
-                                  Text('Entry', style: TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  const Icon(Icons.add, size: 14, color: AppColors.primary),
+                                  const SizedBox(width: 2),
+                                  Text(loc?.entry ?? 'Entry', style: const TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold)),
                                 ],
                               ),
                             ),
@@ -1163,6 +1167,7 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
   }
 
   Widget _buildTypeTag(String type) {
+    final loc = AppLocalizations.of(context);
     Color bg = Colors.blue.shade50;
     Color fg = Colors.blue.shade700;
     String label = 'Both';
@@ -1170,11 +1175,11 @@ class _QarzaDashboardScreenState extends State<QarzaDashboardScreen> {
     if (type == 'GIVEN') {
       bg = Colors.green.shade50;
       fg = Colors.green.shade700;
-      label = 'Given (دیا)';
+      label = loc?.given ?? 'Given';
     } else if (type == 'TAKEN') {
       bg = Colors.red.shade50;
       fg = Colors.red.shade700;
-      label = 'Taken (لیا)';
+      label = loc?.taken ?? 'Taken';
     }
 
     return Container(

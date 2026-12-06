@@ -18,7 +18,7 @@ import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 
 const double kTabletWidth = 900;
 
-enum _PayMode { cash, bank }
+enum _PayMode { cash, bank, advance }
 
 /* ========================= PARTY LIST SCREEN ========================= */
 
@@ -31,6 +31,7 @@ class PartyListScreen extends StatefulWidget {
 
 class _PartyListScreenState extends State<PartyListScreen>
     with SingleTickerProviderStateMixin {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   late final TabController _tabController;
 
   bool loading = true;
@@ -67,6 +68,7 @@ class _PartyListScreenState extends State<PartyListScreen>
   Future<void> _load() async {
     _userRole = await UserDao.getUserRole();
     final businessId = await UserDao.getActiveBusinessId();
+    await PartyDao.reconcileAllBalances(businessId);
     customers = await PartyDao.getPartySummary(businessId: businessId, type: 'customer');
     suppliers = await PartyDao.getPartySummary(businessId: businessId, type: 'supplier');
 
@@ -117,7 +119,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       if (recoveries.isEmpty) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No recoveries found for selected period.')),
+          SnackBar(content: Text(loc?.noRecoveriesFound ?? 'No recoveries found for selected period.')),
         );
         return;
       }
@@ -134,7 +136,7 @@ class _PartyListScreenState extends State<PartyListScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: \$e')),
+        SnackBar(content: Text('${loc?.error ?? "Error"}: $e')),
       );
     } finally {
       if (mounted && loading) {
@@ -155,7 +157,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       ),
       icon: const Icon(Icons.picture_as_pdf, size: 20),
       label: Text(
-        isMobile ? 'Recovery PDF (Range)' : 'Recovery Report (Period)',
+        isMobile ? (loc?.recoveryPdfRange ?? 'Recovery PDF (Range)') : (loc?.recoveryReportPeriod ?? 'Recovery Report (Period)'),
       ),
       onPressed: _showRecoveryDatePicker,
     );
@@ -287,7 +289,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         ),
                         icon: const Icon(Icons.print, size: 20),
                         label: Text(
-                          isMobile ? 'Recovery PDF' : 'Print Recovery Sheet',
+                          isMobile ? (loc?.recoveryPdf ?? 'Recovery PDF') : (loc?.printRecoverySheet ?? 'Print Recovery Sheet'),
                         ),
                         onPressed: () async {
                           await PdfService.generateCustomerRecoverySheet(
@@ -373,7 +375,8 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           double pending = total - settled;
           if (total == 0 && settled == 0) {
-            pending = (p['balance'] as num?)?.toDouble() ?? 0;
+            final b = (p['balance'] as num?)?.toDouble() ?? 0;
+            pending = isCustomer ? b : -b;
           }
 
           final bool isZero = pending.abs() < 0.001;
@@ -388,9 +391,9 @@ class _PartyListScreenState extends State<PartyListScreen>
           if (isZero) {
             statusText = loc?.settled ?? 'Settled';
           } else if (isCustomer) {
-            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : 'To Pay (Advance)';
+            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : (loc?.toPayAdvance ?? 'To Pay (Advance)');
           } else {
-            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : 'To Receive (Advance)';
+            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
           }
 
           final String pendingDisplay = isZero
@@ -434,7 +437,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${loc?.total ?? 'Total'}: Rs ${CurrencyFormatter.format(total)}',
+                          '${loc?.total ?? 'Total'}: Rs ${CurrencyFormatter.format(total)}${(p['return_amount'] as num?)?.toDouble() != null && (p['return_amount'] as num).toDouble() > 0.001 ? ' (Ret: Rs ${CurrencyFormatter.format((p['return_amount'] as num).toDouble())})' : ''}',
                           style: const TextStyle(
                             fontSize: 13,
                             color: Colors.grey,
@@ -491,7 +494,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ),
                           minimumSize: Size.zero,
                         ),
-                        child: Text(isCustomer ? (pending < -0.001 ? 'Refund' : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? 'Receive' : (loc?.pay ?? 'Pay'))),
+                        child: Text(isCustomer ? (pending < -0.001 ? (loc?.refund ?? 'Refund') : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay'))),
                       ),
                     ],
                   ],
@@ -568,7 +571,8 @@ class _PartyListScreenState extends State<PartyListScreen>
           final double settled = (p['settled_amount'] as num?)?.toDouble() ?? 0;
           double pending = total - settled;
           if (total == 0 && settled == 0) {
-            pending = (p['balance'] as num?)?.toDouble() ?? 0;
+            final b = (p['balance'] as num?)?.toDouble() ?? 0;
+            pending = isCustomer ? b : -b;
           }
 
           final bool isZero = pending.abs() < 0.001;
@@ -583,9 +587,9 @@ class _PartyListScreenState extends State<PartyListScreen>
           if (isZero) {
             statusText = loc?.settled ?? 'Settled';
           } else if (isCustomer) {
-            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : 'To Pay (Advance)';
+            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : (loc?.toPayAdvance ?? 'To Pay (Advance)');
           } else {
-            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : 'To Receive (Advance)';
+            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
           }
 
           final String pendingDisplay = isZero
@@ -630,9 +634,21 @@ class _PartyListScreenState extends State<PartyListScreen>
 
               // Total
               DataCell(
-                Text(
-                  'Rs ${CurrencyFormatter.format(total)}',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Rs ${CurrencyFormatter.format(total)}',
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+                    ),
+                    if ((p['return_amount'] as num?)?.toDouble() != null &&
+                        (p['return_amount'] as num).toDouble() > 0.001)
+                      Text(
+                        'Ret: Rs ${CurrencyFormatter.format((p['return_amount'] as num).toDouble())}',
+                        style: const TextStyle(fontSize: 11, color: Colors.deepOrange, fontWeight: FontWeight.w500),
+                      ),
+                  ],
                 ),
               ),
 
@@ -686,7 +702,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Tooltip(
-                      message: 'View Ledger',
+                      message: loc?.viewLedger ?? 'View Ledger',
                       child: IconButton(
                         icon: const Icon(Icons.receipt_long, color: Color(0xFF475569)),
                         onPressed: () {
@@ -706,13 +722,13 @@ class _PartyListScreenState extends State<PartyListScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           minimumSize: Size.zero,
                         ),
-                        child: Text(isCustomer ? (pending < -0.001 ? 'Refund' : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? 'Receive' : (loc?.pay ?? 'Pay'))),
+                        child: Text(isCustomer ? (pending < -0.001 ? (loc?.refund ?? 'Refund') : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay'))),
                       ),
                     ],
                     if (_userRole != 'SALESMAN') ...[
                       const SizedBox(width: 4),
                       Tooltip(
-                        message: 'Delete Party',
+                        message: loc?.deleteParty ?? 'Delete Party',
                         child: IconButton(
                           icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
                           onPressed: () => _deleteParty(p),
@@ -736,6 +752,7 @@ class _PartyListScreenState extends State<PartyListScreen>
     final partyId = (party['id'] as num).toInt();
     final summary = await PartyDao.partySummaryByItems(partyId);
     final double pending = (summary['balance'] as num?)?.toDouble() ?? 0.0;
+    final double availableAdv = (summary['extra_amount'] as num?)?.toDouble() ?? 0.0;
     final businessId = await UserDao.getActiveBusinessId();
     final bankAccounts = await BankAccountDao.getAllAccounts(businessId);
 
@@ -782,7 +799,7 @@ class _PartyListScreenState extends State<PartyListScreen>
         builder: (context, setM) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
-            isCustomer ? 'Receive Payment' : 'Pay Supplier',
+            isCustomer ? (loc?.receivePayment ?? 'Receive Payment') : (loc?.paySupplier ?? 'Pay Supplier'),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
@@ -830,10 +847,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                             ),
                             child: Text(
                               pending.abs() < 0.001
-                                  ? 'Settled (برابر)'
+                                  ? (loc?.settled ?? 'Settled')
                                   : (isCustomer
-                                      ? (pending > 0 ? 'Receivable (لینا ہے)' : 'Advance Credit (اضافی)')
-                                      : (pending > 0 ? 'Payable (دینا ہے)' : 'Advance (اضافی دیا)')),
+                                      ? (pending > 0 ? (loc?.receivable ?? 'Receivable') : (loc?.advanceCredit ?? 'Advance Credit'))
+                                      : (pending > 0 ? (loc?.payable ?? 'Payable') : (loc?.advanceDebit ?? 'Advance'))),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -853,13 +870,13 @@ class _PartyListScreenState extends State<PartyListScreen>
                         children: [
                           Text(
                             pending.abs() < 0.001
-                                ? 'Status:'
-                                : (isCustomer ? 'Total Receivable:' : 'Total Payable:'),
+                                ? '${loc?.status ?? "Status"}:'
+                                : (isCustomer ? (loc?.totalReceivable ?? 'Total Receivable:') : (loc?.totalPayable ?? 'Total Payable:')),
                             style: const TextStyle(fontSize: 12, color: Colors.black87),
                           ),
                           Text(
                             pending.abs() < 0.001
-                                ? 'Rs 0.00 (Settled)'
+                                ? 'Rs 0.00 (${loc?.settled ?? "Settled"})'
                                 : 'Rs ${CurrencyFormatter.format(pending.abs())}',
                             style: TextStyle(
                               fontSize: 16,
@@ -873,6 +890,30 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ),
                         ],
                       ),
+                      if (availableAdv > 0.01) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFFA7F3D0)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${loc?.advanceCredit ?? "Available Advance / Extra"}:',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
+                              ),
+                              Text(
+                                'Rs ${CurrencyFormatter.format(availableAdv)}',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF047857)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -887,12 +928,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String?>(
                         isExpanded: true,
-                        hint: const Text('All Bills (Account Payment)'),
+                        hint: Text(loc?.allBillsAccountPayment ?? 'All Bills (Account Payment)'),
                         value: selectedBillNo,
                         items: [
-                          const DropdownMenuItem<String?>(
+                          DropdownMenuItem<String?>(
                             value: null,
-                            child: Text('All Bills (Account Payment)'),
+                            child: Text(loc?.allBillsAccountPayment ?? 'All Bills (Account Payment)'),
                           ),
                           ...uniquePendingBills.map((bill) {
                             final bNo = bill['bill_no']?.toString() ?? 'N/A';
@@ -952,7 +993,37 @@ class _PartyListScreenState extends State<PartyListScreen>
                   controller: amountCtrl,
                   label: loc?.amount ?? 'Amount',
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setM(() {}),
                 ),
+
+                if (selectedBillNo != null &&
+                    (double.tryParse(amountCtrl.text.trim()) ?? 0.0) >
+                        selectedBillPending + 0.01)
+                  Container(
+                    margin: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline, size: 16, color: Colors.green),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${loc?.overAmount ?? "Over amount"}: Rs ${CurrencyFormatter.format((double.tryParse(amountCtrl.text.trim()) ?? 0.0) - selectedBillPending)} ${loc?.overAmountAdjustNoticeRest ?? "will adjust against other pending bills or save as advance."}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.green,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 const SizedBox(height: 10),
 
@@ -960,7 +1031,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   controller: noteCtrl,
                   decoration: InputDecoration(
                     labelText: loc?.noteOptional ?? 'Note / Description (Optional)',
-                    hintText: 'e.g. Received from shop, Online transfer ref, etc.',
+                    hintText: loc?.paymentNoteHint ?? 'e.g. Received from shop, Online transfer ref, etc.',
                     prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -971,11 +1042,26 @@ class _PartyListScreenState extends State<PartyListScreen>
 
                 /// PAYMENT MODE
                 ToggleButtons(
-                  isSelected: [mode == _PayMode.cash, mode == _PayMode.bank],
-                  onPressed: (i) => setM(() => mode = _PayMode.values[i]),
+                  isSelected: availableAdv > 0.01
+                      ? [mode == _PayMode.cash, mode == _PayMode.bank, mode == _PayMode.advance]
+                      : [mode == _PayMode.cash, mode == _PayMode.bank],
+                  onPressed: (i) => setM(() {
+                    if (availableAdv > 0.01) {
+                      mode = _PayMode.values[i];
+                      if (mode == _PayMode.advance) {
+                        final maxNeeded = selectedBillPending > 0 ? selectedBillPending : (pending > 0 ? pending : availableAdv);
+                        final toFill = availableAdv >= maxNeeded ? maxNeeded : availableAdv;
+                        amountCtrl.text = toFill.toStringAsFixed(2);
+                      }
+                    } else {
+                      mode = i == 0 ? _PayMode.cash : _PayMode.bank;
+                    }
+                  }),
                   children: [
                     Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
                     Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
+                    if (availableAdv > 0.01)
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Text(loc?.advanceCredit ?? 'Advance / Extra')),
                   ],
                 ),
 
@@ -1006,7 +1092,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     DropdownButtonFormField<int?>(
                       value: selectedBankAccountId,
                       decoration: InputDecoration(
-                        labelText: 'Select Bank Account',
+                        labelText: loc?.selectBankAccount ?? 'Select Bank Account',
                         prefixIcon: const Icon(Icons.account_balance, size: 20),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1025,9 +1111,9 @@ class _PartyListScreenState extends State<PartyListScreen>
                             ),
                           );
                         }),
-                        const DropdownMenuItem<int?>(
+                        DropdownMenuItem<int?>(
                           value: null,
-                          child: Text('Custom / Manual Bank Entry'),
+                          child: Text(loc?.customManualBankEntry ?? 'Custom / Manual Bank Entry'),
                         ),
                       ],
                       onChanged: (val) {
@@ -1051,7 +1137,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                       controller: bankCtrl,
                       decoration: InputDecoration(
                         labelText: loc?.bankName ?? 'Bank Name',
-                        hintText: 'e.g. Meezan Bank, HBL',
+                        hintText: loc?.bankNameHint ?? 'e.g. Meezan Bank, HBL',
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -1059,7 +1145,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                       controller: accCtrl,
                       decoration: InputDecoration(
                         labelText: loc?.accountNo ?? 'Account No',
-                        hintText: 'e.g. 010203040506',
+                        hintText: loc?.accountNoHint ?? 'e.g. 010203040506',
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -1068,7 +1154,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                     controller: refCtrl,
                     decoration: InputDecoration(
                       labelText: loc?.reference ?? 'Reference / Cheque No',
-                      hintText: 'e.g. Cheque # or Online Ref',
+                      hintText: loc?.referenceNoHint ?? 'e.g. Cheque # or Online Ref',
                     ),
                   ),
                 ],
@@ -1093,15 +1179,9 @@ class _PartyListScreenState extends State<PartyListScreen>
                         return;
                       }
 
-                      /// BILL PAYMENT VALIDATION
-                      if (selectedBillNo != null) {
-                        if (amt > selectedBillPending + 0.01) {
-                          _msg(
-                            '${loc?.amountCannotExceedBillPending ?? 'Amount cannot exceed bill pending'} '
-                            '(Rs ${CurrencyFormatter.format(selectedBillPending)})',
-                          );
-                          return;
-                        }
+                      if (mode == _PayMode.advance && amt > availableAdv + 0.01) {
+                        _msg('Amount cannot exceed available advance (Rs ${CurrencyFormatter.format(availableAdv)})');
+                        return;
                       }
 
                       /// BANK VALIDATION
@@ -1117,7 +1197,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           partyId: partyId,
                           amount: amt,
                           isCustomer: isCustomer,
-                          paymentType: mode == _PayMode.cash ? 'cash' : 'bank',
+                          paymentType: mode == _PayMode.advance ? 'advance' : (mode == _PayMode.cash ? 'cash' : 'bank'),
                           paymentDate: date,
                           bankName: bankCtrl.text.trim(),
                           account: accCtrl.text.trim(),
@@ -1133,7 +1213,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         _load();
                       } catch (e) {
                         setM(() => isSaving = false);
-                        _msg('Error saving payment: $e');
+                        _msg('${loc?.errorSavingPayment ?? "Error saving payment"}: $e');
                       }
                     },
               child: isSaving
@@ -1160,8 +1240,8 @@ class _PartyListScreenState extends State<PartyListScreen>
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Party'),
-        content: Text('Are you sure you want to delete ${p['name']}?'),
+        title: Text(loc?.deleteParty ?? 'Delete Party'),
+        content: Text('${loc?.deletePartyConfirm ?? "Are you sure you want to delete"} ${p['name']}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1170,7 +1250,7 @@ class _PartyListScreenState extends State<PartyListScreen>
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            child: Text(loc?.delete ?? 'Delete', style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -1183,7 +1263,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Cannot delete party. It has transaction history.'),
+          content: Text(loc?.cannotDeletePartyHasHistory ?? 'Cannot delete party. It has transaction history.'),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

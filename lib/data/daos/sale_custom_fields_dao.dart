@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 
@@ -78,6 +79,85 @@ class SaleCustomFieldsDao {
         executor: executor,
       );
     }
+  }
+
+  /// Fetch all sold records with sale invoice attributes for a single product
+  static Future<List<Map<String, dynamic>>> getProductSaleAttributes(int productId) async {
+    final db = await DatabaseHelper.instance.database;
+    return await db.rawQuery('''
+      SELECT
+        ti.id AS transaction_item_id,
+        ti.transaction_id,
+        ti.product_id,
+        ti.quantity,
+        ti.base_quantity,
+        ti.sale_unit,
+        ti.price,
+        ti.custom_attributes,
+        ti.serial_no,
+        t.bill_no,
+        COALESCE(t.transaction_date, t.created_at) AS sale_date,
+        p.name AS party_name,
+        t.customer_details
+      FROM transaction_items ti
+      JOIN transactions t ON t.id = ti.transaction_id
+      LEFT JOIN parties p ON p.id = t.party_id
+      WHERE ti.product_id = ?
+        AND t.type = 'sale'
+        AND t.is_deleted = 0
+        AND ti.is_deleted = 0
+      ORDER BY COALESCE(t.transaction_date, t.created_at) DESC, ti.id DESC
+    ''', [productId]);
+  }
+
+  /// Fetch a summary map of all products' sale attributes (product_id -> combined attributes text)
+  /// Useful for searching products by IMEI / custom attribute in the products screen
+  static Future<Map<int, String>> getAllProductsSaleAttributesSummary(int businessId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery('''
+      SELECT
+        ti.product_id,
+        ti.custom_attributes,
+        ti.serial_no
+      FROM transaction_items ti
+      JOIN transactions t ON t.id = ti.transaction_id
+      WHERE (t.business_id = ? OR t.business_id IS NULL)
+        AND t.type = 'sale'
+        AND t.is_deleted = 0
+        AND ti.is_deleted = 0
+        AND (
+          (ti.custom_attributes IS NOT NULL AND ti.custom_attributes != '' AND ti.custom_attributes != '{}')
+          OR (ti.serial_no IS NOT NULL AND ti.serial_no != '')
+        )
+    ''', [businessId]);
+
+    final Map<int, Set<String>> map = {};
+    for (final r in rows) {
+      final pid = r['product_id'] as int;
+      final set = map.putIfAbsent(pid, () => <String>{});
+
+      final serial = r['serial_no']?.toString();
+      if (serial != null && serial.trim().isNotEmpty) {
+        set.add(serial.trim());
+      }
+
+      final custom = r['custom_attributes']?.toString();
+      if (custom != null && custom.trim().isNotEmpty && custom != '{}') {
+        try {
+          final decoded = jsonDecode(custom);
+          if (decoded is Map) {
+            for (final entry in decoded.entries) {
+              if (entry.value != null && entry.value.toString().trim().isNotEmpty) {
+                set.add('${entry.key}: ${entry.value}');
+                set.add(entry.value.toString().trim());
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    return map.map((k, v) => MapEntry(k, v.join(' | ')));
   }
 }
 

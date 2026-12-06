@@ -1,3 +1,4 @@
+import 'package:inventory_management_system/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
 import 'package:inventory_management_system/data/daos/cash_book_dao.dart';
@@ -55,6 +56,7 @@ class AccountTransferDialog extends StatefulWidget {
 }
 
 class _AccountTransferDialogState extends State<AccountTransferDialog> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   final _formKey = GlobalKey<FormState>();
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
@@ -138,21 +140,21 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
     final double amount = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
     if (amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an amount greater than zero')),
+        SnackBar(content: Text(loc?.amountGreaterThanZero ?? 'Please enter an amount greater than zero')),
       );
       return;
     }
 
     if (_transferType == 'cash_to_bank' && _toBankId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a destination bank account')),
+        SnackBar(content: Text(loc?.selectDestinationBankAccount ?? 'Please select a destination bank account')),
       );
       return;
     }
 
     if (_transferType == 'bank_to_cash' && _fromBankId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a source bank account')),
+        SnackBar(content: Text(loc?.selectSourceBankAccount ?? 'Please select a source bank account')),
       );
       return;
     }
@@ -160,13 +162,13 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
     if (_transferType == 'bank_to_bank') {
       if (_fromBankId == null || _toBankId == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please select both source and destination bank accounts')),
+          SnackBar(content: Text(loc?.selectBothSourceAndDestinationBankAccounts ?? 'Please select both source and destination bank accounts')),
         );
         return;
       }
       if (_fromBankId == _toBankId) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Source and destination bank accounts cannot be the same')),
+          SnackBar(content: Text(loc?.sourceAndDestinationCannotBeSame ?? 'Source and destination bank accounts cannot be the same')),
         );
         return;
       }
@@ -290,21 +292,21 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
               ),
             ),
             const SizedBox(width: 14),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Account Transfer',
-                  style: TextStyle(
+                  loc?.accountTransfer ?? 'Account Transfer',
+                  style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F172A),
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Transfer funds between Cash and Bank Accounts',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  loc?.transferFundsBetweenCashAndBank ?? 'Transfer funds between Cash and Bank Accounts',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                 ),
               ],
             ),
@@ -333,8 +335,8 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'TRANSFER AMOUNT',
+              Text(
+                loc?.transferAmountUpper ?? 'TRANSFER AMOUNT',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -343,7 +345,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
                 ),
               ),
               Text(
-                'Available: Rs ${CurrencyFormatter.format(_sourceAvailableBalance)}',
+                '${loc?.available ?? "Available"}: Rs ${CurrencyFormatter.format(_sourceAvailableBalance)}',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -382,9 +384,9 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
                     contentPadding: EdgeInsets.zero,
                   ),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter amount';
+                    if (v == null || v.trim().isEmpty) return loc?.pleaseEnterAmount ?? 'Please enter amount';
                     final num? val = num.tryParse(v.trim());
-                    if (val == null || val <= 0) return 'Invalid amount';
+                    if (val == null || val <= 0) return loc?.invalidAmount ?? 'Invalid amount';
                     return null;
                   },
                   onChanged: (_) => setState(() {}),
@@ -460,19 +462,19 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
   }
 
   Widget _buildVisualFlowCards() {
-    String fromName = 'Cash in Hand';
-    String toName = _toBank?['bank_name'] ?? 'Bank Account';
+    String fromName = loc?.cashInHand ?? 'Cash in Hand';
+    String toName = _toBank?['bank_name'] ?? (loc?.bankAccount ?? 'Bank Account');
     double fromBal = _cashInHand;
     double toBal = (_toBank?['balance'] as num?)?.toDouble() ?? 0.0;
 
     if (_transferType == 'bank_to_cash') {
-      fromName = _fromBank?['bank_name'] ?? 'Bank Account';
-      toName = 'Cash in Hand';
+      fromName = _fromBank?['bank_name'] ?? (loc?.bankAccount ?? 'Bank Account');
+      toName = loc?.cashInHand ?? 'Cash in Hand';
       fromBal = (_fromBank?['balance'] as num?)?.toDouble() ?? 0.0;
       toBal = _cashInHand;
     } else if (_transferType == 'bank_to_bank') {
-      fromName = _fromBank?['bank_name'] ?? 'Source Bank';
-      toName = _toBank?['bank_name'] ?? 'Target Bank';
+      fromName = _fromBank?['bank_name'] ?? (loc?.sourceBank ?? 'Source Bank');
+      toName = _toBank?['bank_name'] ?? (loc?.targetBank ?? 'Target Bank');
       fromBal = (_fromBank?['balance'] as num?)?.toDouble() ?? 0.0;
       toBal = (_toBank?['balance'] as num?)?.toDouble() ?? 0.0;
     }
@@ -498,7 +500,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('FROM', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
+                  Text(AppLocalizations.of(context)?.fromLabel ?? 'FROM', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
                   const SizedBox(height: 2),
                   Text(
                     fromName,
@@ -572,7 +574,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.amber.shade200),
         ),
-        child: const Text('No bank accounts found. Please add bank accounts first in Bank Accounts screen.', style: TextStyle(fontSize: 12)),
+        child: Text(loc?.noBankAccountsFoundAddFirst ?? 'No bank accounts found. Please add bank accounts first in Bank Accounts screen.', style: const TextStyle(fontSize: 12)),
       );
     }
 
@@ -582,7 +584,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
             ? _toBankId
             : _bankAccounts.first['id'] as int,
         decoration: InputDecoration(
-          labelText: 'Deposit To Bank Account',
+          labelText: loc?.depositToBankAccount ?? 'Deposit To Bank Account',
           prefixIcon: const Icon(Icons.account_balance, size: 20),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -608,7 +610,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
             ? _fromBankId
             : _bankAccounts.first['id'] as int,
         decoration: InputDecoration(
-          labelText: 'Withdraw From Bank Account',
+          labelText: loc?.withdrawFromBankAccount ?? 'Withdraw From Bank Account',
           prefixIcon: const Icon(Icons.account_balance, size: 20),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -637,7 +639,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
                 ? _fromBankId
                 : _bankAccounts.first['id'] as int,
             decoration: InputDecoration(
-              labelText: 'From Bank Account',
+              labelText: loc?.fromBankAccount ?? 'From Bank Account',
               prefixIcon: const Icon(Icons.account_balance, size: 20),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -663,7 +665,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
                 ? _toBankId
                 : (_bankAccounts.length > 1 ? _bankAccounts[1]['id'] as int : _bankAccounts.first['id'] as int),
             decoration: InputDecoration(
-              labelText: 'To Bank Account',
+              labelText: loc?.toBankAccount ?? 'To Bank Account',
               prefixIcon: const Icon(Icons.account_balance, size: 20),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -733,7 +735,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
           child: TextFormField(
             controller: _noteCtrl,
             decoration: InputDecoration(
-              hintText: 'Note / Ref (Optional)',
+              hintText: loc?.noteRefOptional ?? 'Note / Ref (Optional)',
               prefixIcon: const Icon(Icons.notes_rounded, size: 18),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -762,7 +764,7 @@ class _AccountTransferDialogState extends State<AccountTransferDialog> {
             )
           : const Icon(Icons.swap_horiz_rounded, size: 20),
       label: Text(
-        _isSaving ? 'Processing Transfer...' : 'Complete Transfer',
+        _isSaving ? (loc?.processingTransfer ?? 'Processing Transfer...') : (loc?.completeTransfer ?? 'Complete Transfer'),
         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
       ),
     );

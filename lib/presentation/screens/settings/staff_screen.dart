@@ -69,6 +69,7 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Future<void> _showAddStaffDialog() async {
+    final loc = AppLocalizations.of(context);
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
@@ -128,7 +129,7 @@ class _StaffScreenState extends State<StaffScreen> {
                           controller: passwordCtrl,
                           obscureText: obscurePassword,
                           decoration: InputDecoration(
-                            labelText: 'Login Password',
+                            labelText: loc?.loginPassword ?? 'Login Password',
                             border: const OutlineInputBorder(),
                             suffixIcon: IconButton(
                               icon: Icon(
@@ -152,9 +153,9 @@ class _StaffScreenState extends State<StaffScreen> {
                         TextFormField(
                           controller: secretPassCtrl,
                           obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Secret Code (Optional, for Edit/Delete actions)',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: loc?.secretCodeOptional ?? 'Secret Code (Optional, for Edit/Delete actions)',
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -162,15 +163,12 @@ class _StaffScreenState extends State<StaffScreen> {
                         // Role selection dropdown
                         DropdownButtonFormField<String>(
                           initialValue: selectedRole,
-                          decoration: const InputDecoration(
-                            labelText: 'Role',
-                            border: OutlineInputBorder(),
-                          ),
+                          decoration: InputDecoration(labelText: loc?.role ?? 'Role', border: const OutlineInputBorder()),
                           items: [
                             DropdownMenuItem(value: 'BRANCH_ADMIN', child: Text(AppLocalizations.of(context)?.branchAdmin ?? 'Branch Admin')),
                             DropdownMenuItem(value: 'SALESMAN', child: Text(AppLocalizations.of(context)?.salesman ?? 'Salesman')),
                             if (_userRole == 'SUPER_ADMIN')
-                              const DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('Super Admin')),
+                              DropdownMenuItem(value: 'SUPER_ADMIN', child: Text(loc?.superAdmin ?? 'Super Admin')),
                           ],
                           onChanged: (val) {
                             if (val != null) {
@@ -184,10 +182,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         if (_userRole == 'SUPER_ADMIN')
                           DropdownButtonFormField<int?>(
                             initialValue: selectedBusinessId,
-                            decoration: const InputDecoration(
-                              labelText: 'Assign Branch/Business',
-                              border: OutlineInputBorder(),
-                            ),
+                            decoration: InputDecoration(labelText: loc?.assignBranchBusiness ?? 'Assign Branch/Business', border: const OutlineInputBorder()),
                             items: [
                               DropdownMenuItem(value: null, child: Text(AppLocalizations.of(context)?.allBranchesSuperAdmin ?? 'All Branches (Super Admin)')),
                               ..._businesses.map((b) {
@@ -232,10 +227,10 @@ class _StaffScreenState extends State<StaffScreen> {
                             final phone = phoneCtrl.text.trim();
                             final secretCode = secretPassCtrl.text.trim();
 
-                            String userUuid = const Uuid().v4();
+                            String userUuid;
 
                             try {
-                              // Provision user in Supabase Auth via secure RPC (auto-confirmed, no pkce error)
+                              // Provision user in Supabase Auth (via secure RPC or fallback auth.signUp)
                               userUuid = await UserDao.createStaffAuthUser(
                                 email: email,
                                 password: password,
@@ -244,7 +239,18 @@ class _StaffScreenState extends State<StaffScreen> {
                                 role: selectedRole,
                               );
                             } catch (e) {
-                              AppLogger.w('Supabase Auth provisioning note: $e');
+                              AppLogger.e('Supabase Auth provisioning failed: $e');
+                              setDialogState(() => isSubmitting = false);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Failed to create login account in Supabase Auth: $e'),
+                                    backgroundColor: Colors.red,
+                                    duration: const Duration(seconds: 5),
+                                  ),
+                                );
+                              }
+                              return;
                             }
 
                             // Save to local database
@@ -279,7 +285,7 @@ class _StaffScreenState extends State<StaffScreen> {
 
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Staff member "$name" added successfully!'),
+                                content: Text('${loc?.staffMember ?? "Staff member"} "$name" ${loc?.addedSuccessfully ?? "added successfully!"}'),
                                 backgroundColor: Colors.green,
                               ),
                             );
@@ -309,6 +315,7 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Future<void> _showChangePasswordDialog(Map<String, dynamic> member) async {
+    final loc = AppLocalizations.of(context);
     final formKey = GlobalKey<FormState>();
     final passCtrl = TextEditingController();
     final confirmCtrl = TextEditingController();
@@ -323,7 +330,7 @@ class _StaffScreenState extends State<StaffScreen> {
             builder: (context, setDialogState) {
               return AlertDialog(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: Text('Change Password for ${member['name'] ?? 'User'}'),
+                title: Text('${loc?.changePassword ?? "Change Password"} (${member['name'] ?? ""})'),
                 content: Form(
                   key: formKey,
                   child: Column(
@@ -333,7 +340,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         controller: passCtrl,
                         obscureText: obscurePass,
                         decoration: InputDecoration(
-                          labelText: 'New Password',
+                          labelText: loc?.newPassword ?? 'New Password',
                           border: const OutlineInputBorder(),
                           suffixIcon: IconButton(
                             icon: Icon(obscurePass ? Icons.visibility_off : Icons.visibility),
@@ -350,10 +357,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       TextFormField(
                         controller: confirmCtrl,
                         obscureText: obscurePass,
-                        decoration: const InputDecoration(
-                          labelText: 'Confirm Password',
-                          border: OutlineInputBorder(),
-                        ),
+                        decoration: InputDecoration(labelText: loc?.confirmPassword ?? 'Confirm Password', border: const OutlineInputBorder()),
                         validator: (v) {
                           if (v != passCtrl.text) return 'Passwords do not match';
                           return null;
@@ -381,7 +385,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             final userUuid = member['uuid'] as String?;
                             if (userUuid == null || userUuid.isEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Error: User has no valid cloud UUID.'), backgroundColor: Colors.red),
+                                SnackBar(content: Text(loc?.errorUserHasNoValidCloudUuid ?? 'Error: User has no valid cloud UUID.'), backgroundColor: Colors.red),
                               );
                               Navigator.pop(context);
                               return;
@@ -401,13 +405,13 @@ class _StaffScreenState extends State<StaffScreen> {
                               if (!context.mounted) return;
                               setDialogState(() => isSubmitting = false);
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Failed to update password: $e'), backgroundColor: Colors.red),
+                                SnackBar(content: Text('${loc?.failedToUpdatePassword ?? "Failed to update password"}: $e'), backgroundColor: Colors.red),
                               );
                             }
                           },
                     child: isSubmitting
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Update Password'),
+                        : Text(loc?.updatePassword ?? 'Update Password'),
                   ),
                 ],
               );
@@ -424,6 +428,7 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Future<void> _showChangeSecretCodeDialog(Map<String, dynamic> member) async {
+    final loc = AppLocalizations.of(context);
     final formKey = GlobalKey<FormState>();
     final codeCtrl = TextEditingController();
     final confirmCtrl = TextEditingController();
@@ -457,10 +462,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         TextFormField(
                           controller: codeCtrl,
                           obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'New Secret Code',
-                            border: OutlineInputBorder(),
-                          ),
+                          decoration: InputDecoration(labelText: loc?.newSecretCode ?? 'New Secret Code', border: const OutlineInputBorder()),
                           validator: (v) {
                             if (v == null || v.trim().isEmpty) return 'Secret code is required';
                             return null;
@@ -470,10 +472,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         TextFormField(
                           controller: confirmCtrl,
                           obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Confirm Secret Code',
-                            border: OutlineInputBorder(),
-                          ),
+                          decoration: InputDecoration(labelText: loc?.confirmSecretCode ?? 'Confirm Secret Code', border: const OutlineInputBorder()),
                           validator: (v) {
                             if (v != codeCtrl.text) return 'Secret codes do not match';
                             return null;
@@ -508,14 +507,14 @@ class _StaffScreenState extends State<StaffScreen> {
                             Navigator.pop(context);
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Secret code for ${member['name']} updated successfully!'),
+                                content: Text('${loc?.secretCodeOptional ?? "Secret code"} (${member['name']}) ${loc?.addedSuccessfully ?? "updated successfully!"}'),
                                 backgroundColor: Colors.green,
                               ),
                             );
                           },
                     child: isSubmitting
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Save Secret Code'),
+                        : Text(loc?.saveSecretCode ?? 'Save Secret Code'),
                   ),
                 ],
               );
@@ -578,6 +577,7 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Future<void> _deleteStaff(Map<String, dynamic> member) async {
+    final loc = AppLocalizations.of(context);
     final name = member['name'] ?? 'Staff Member';
     final userUuid = member['uuid'] as String?;
     final id = member['id'] as int;
@@ -585,7 +585,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Permanently Delete $name'),
+        title: Text('${loc?.permanentDelete ?? "Permanent Delete"} $name'),
         content: Text(
           'Are you sure you want to permanently delete "$name"? '
           'This will remove their account and credentials from the cloud and prevent them from logging in.',
@@ -598,7 +598,7 @@ class _StaffScreenState extends State<StaffScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Permanent Delete'),
+            child: Text(loc?.permanentDelete ?? 'Permanent Delete'),
           ),
         ],
       ),
@@ -619,7 +619,7 @@ class _StaffScreenState extends State<StaffScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Staff member "$name" has been permanently deleted.'),
+            content: Text('${loc?.staffMember ?? "Staff member"} "$name" ${loc?.deletedSuccessfully ?? "has been permanently deleted"}.'),
             backgroundColor: Colors.red,
           ),
         );
@@ -629,6 +629,7 @@ class _StaffScreenState extends State<StaffScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     final showSidebar = MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
@@ -767,7 +768,7 @@ class _StaffScreenState extends State<StaffScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           const SizedBox(height: 4),
-                                          Text('Email: ${member['email'] ?? '-'}  •  Phone: ${member['phone'] ?? '-'}'),
+                                          Text('${loc?.email ?? "Email"}: ${member['email'] ?? "-"}  •  ${loc?.phone ?? "Phone"}: ${member['phone'] ?? "-"}'),
                                           const SizedBox(height: 2),
                                           Text(
                                             'Role: ${member['role']}  •  Branch: $branchName',
@@ -789,23 +790,23 @@ class _StaffScreenState extends State<StaffScreen> {
                                           }
                                         },
                                         itemBuilder: (context) => [
-                                          const PopupMenuItem(
+                                          PopupMenuItem(
                                             value: 'change_password',
                                             child: Row(
                                               children: [
                                                 Icon(Icons.lock_reset, size: 20, color: Colors.blue),
                                                 SizedBox(width: 8),
-                                                Text('Change Login Password'),
+                                                Text(loc?.changeLoginPassword ?? 'Change Login Password'),
                                               ],
                                             ),
                                           ),
-                                          const PopupMenuItem(
+                                          PopupMenuItem(
                                             value: 'change_secret_code',
                                             child: Row(
                                               children: [
                                                 Icon(Icons.key, size: 20, color: Colors.indigo),
                                                 SizedBox(width: 8),
-                                                Text('Set / Change Secret Code'),
+                                                Text(loc?.setChangeSecretCode ?? 'Set / Change Secret Code'),
                                               ],
                                             ),
                                           ),
@@ -820,18 +821,18 @@ class _StaffScreenState extends State<StaffScreen> {
                                                     color: isBlocked ? Colors.green : Colors.orange,
                                                   ),
                                                   const SizedBox(width: 8),
-                                                  Text(isBlocked ? 'Unblock User' : 'Block User'),
+                                                  Text(isBlocked ? (loc?.unblockUser ?? 'Unblock User') : (loc?.blockUser ?? 'Block User')),
                                                 ],
                                               ),
                                             ),
                                           if (!isSelf)
-                                            const PopupMenuItem(
+                                            PopupMenuItem(
                                               value: 'delete',
                                               child: Row(
                                                 children: [
                                                   Icon(Icons.delete_outline, size: 20, color: Colors.red),
                                                   SizedBox(width: 8),
-                                                  Text('Delete Staff', style: TextStyle(color: Colors.red)),
+                                                  Text(loc?.deleteStaff ?? 'Delete Staff', style: const TextStyle(color: Colors.red)),
                                                 ],
                                               ),
                                             ),

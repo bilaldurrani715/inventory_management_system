@@ -28,6 +28,7 @@ class QuotationScreen extends StatefulWidget {
 }
 
 class _QuotationScreenState extends State<QuotationScreen> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   
   int? _selectedPartyId;
   String _selectedPartyName = '';
@@ -167,7 +168,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
-          title: const Text('Add Party'),
+          title: Text(loc?.addParty ?? 'Add Party'),
           content: Form(
             key: formKey,
             child: SingleChildScrollView(
@@ -176,21 +177,21 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 children: [
                   DropdownButtonFormField<String>(
                     value: type,
-                    items: const [
-                      DropdownMenuItem(value: 'customer', child: Text('Customer')),
-                      DropdownMenuItem(value: 'supplier', child: Text('Supplier')),
+                    items: [
+                      DropdownMenuItem(value: 'customer', child: Text(loc?.customer ?? 'Customer')),
+                      DropdownMenuItem(value: 'supplier', child: Text(loc?.supplier ?? 'Supplier')),
                     ],
                     onChanged: (v) => setDialog(() => type = v!),
-                    decoration: const InputDecoration(labelText: 'Party Type'),
+                    decoration: InputDecoration(labelText: loc?.partyType ?? 'Party Type'),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: nameCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Name',
+                      labelText: loc?.name ?? 'Name',
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.contacts),
-                        tooltip: 'Import from Contacts',
+                        tooltip: loc?.importFromContacts ?? 'Import from Contacts',
                         onPressed: () async {
                           final contact = await ContactHelper.pickContact();
                           if (contact != null) {
@@ -204,23 +205,23 @@ class _QuotationScreenState extends State<QuotationScreen> {
                         },
                       ),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+                    validator: (v) => v == null || v.trim().isEmpty ? (loc?.requiredField ?? 'Required') : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: phoneCtrl,
-                    decoration: const InputDecoration(labelText: 'Phone'),
+                    decoration: InputDecoration(labelText: loc?.phone ?? 'Phone'),
                     keyboardType: TextInputType.phone,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: addressCtrl,
-                    decoration: const InputDecoration(labelText: 'Address'),
+                    decoration: InputDecoration(labelText: loc?.address ?? 'Address'),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: balanceCtrl,
-                    decoration: const InputDecoration(labelText: 'Previous Balance (optional)'),
+                    decoration: InputDecoration(labelText: loc?.previousBalanceOptional ?? 'Previous Balance (optional)'),
                     keyboardType: TextInputType.number,
                   ),
                 ],
@@ -230,10 +231,10 @@ class _QuotationScreenState extends State<QuotationScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+              child: Text(loc?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
-              child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
+              child: Text(loc?.save ?? 'Save'),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
                 
@@ -399,7 +400,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 ),
               ),
               title: Text(
-                AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation',
+                loc?.customQuotation ?? 'Custom Quotation',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               centerTitle: true,
@@ -410,12 +411,12 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 IconButton(
                   onPressed: _shareWhatsApp,
                   icon: const Icon(Icons.share, color: Colors.green),
-                  tooltip: AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp',
+                  tooltip: loc?.whatsapp ?? 'WhatsApp',
                 ),
                 IconButton(
                   onPressed: _generatePdf,
                   icon: const Icon(Icons.picture_as_pdf, color: Colors.blue),
-                  tooltip: AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF',
+                  tooltip: loc?.generatePdf ?? 'Generate PDF',
                 ),
                 const SizedBox(width: 8),
               ],
@@ -440,7 +441,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              AppLocalizations.of(context)?.customQuotation ?? 'Custom Quotation',
+                              loc?.customQuotation ?? 'Custom Quotation',
                               style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
                             ),
                             Row(
@@ -448,14 +449,14 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                 ElevatedButton.icon(
                                   onPressed: _shareWhatsApp,
                                   icon: const Icon(Icons.share),
-                                  label: Text(AppLocalizations.of(context)?.whatsapp ?? 'WhatsApp'),
+                                  label: Text(loc?.whatsapp ?? 'WhatsApp'),
                                   style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
                                 ),
                                 const SizedBox(width: 8),
                                 ElevatedButton.icon(
                                   onPressed: _generatePdf,
                                   icon: const Icon(Icons.picture_as_pdf),
-                                  label: Text(AppLocalizations.of(context)?.generatePdf ?? 'Generate PDF'),
+                                  label: Text(loc?.generatePdf ?? 'Generate PDF'),
                                   style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white),
                                 ),
                               ],
@@ -479,12 +480,12 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                       child: TextField(
                                         controller: _partyNameCtrl,
                                         decoration: InputDecoration(
-                                          labelText: AppLocalizations.of(context)?.party ?? 'Customer / Supplier Name (Custom or Select)',
-                                          hintText: 'Type temporary name or tap search to select saved...',
+                                          labelText: loc?.customerSupplierNameCustomOrSelect ?? 'Customer / Supplier Name (Custom or Select)',
+                                          hintText: loc?.typeTemporaryNameOrSearchParty ?? 'Type temporary name or tap search to select saved...',
                                           border: const OutlineInputBorder(),
                                           suffixIcon: IconButton(
                                             icon: const Icon(Icons.search, color: Colors.blue),
-                                            tooltip: 'Select from Saved List',
+                                            tooltip: loc?.selectFromSavedList ?? 'Select from Saved List',
                                             onPressed: _pickParty,
                                           ),
                                         ),
@@ -515,9 +516,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                     Expanded(
                                       child: TextField(
                                         controller: _partyPhoneCtrl,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Phone Number (Optional for Temporary Quotation)',
-                                          border: OutlineInputBorder(),
+                                        decoration: InputDecoration(
+                                          labelText: loc?.phoneOptionalForTemporaryQuotation ?? 'Phone Number (Optional for Temporary Quotation)',
+                                          border: const OutlineInputBorder(),
                                         ),
                                         keyboardType: TextInputType.phone,
                                       ),
@@ -538,7 +539,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                         },
                                         child: InputDecorator(
                                           decoration: InputDecoration(
-                                            labelText: AppLocalizations.of(context)?.date ?? 'Bill / Quotation Date',
+                                            labelText: loc?.billQuotationDate ?? 'Bill / Quotation Date',
                                             prefixIcon: const Icon(Icons.calendar_today, color: Colors.blue),
                                             border: const OutlineInputBorder(),
                                           ),
@@ -572,9 +573,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                 Expanded(
                                   child: TextField(
                                     controller: _previousAmountCtrl,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Previous Amount / Balance',
-                                      border: OutlineInputBorder(),
+                                    decoration: InputDecoration(
+                                      labelText: loc?.previousAmountBalance ?? 'Previous Amount / Balance',
+                                      border: const OutlineInputBorder(),
                                     ),
                                     keyboardType: TextInputType.number,
                                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
@@ -584,9 +585,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                 Expanded(
                                   child: TextField(
                                     controller: _paidAmountCtrl,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Received / Advance Amount',
-                                      border: OutlineInputBorder(),
+                                    decoration: InputDecoration(
+                                      labelText: loc?.receivedAdvanceAmount ?? 'Received / Advance Amount',
+                                      border: const OutlineInputBorder(),
                                     ),
                                     keyboardType: TextInputType.number,
                                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
@@ -622,15 +623,15 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                               child: TextField(
                                                 controller: row.nameCtrl,
                                                 decoration: InputDecoration(
-                                                  labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name (Custom or Select)',
-                                                  hintText: 'Type temporary name or search...',
+                                                  labelText: loc?.itemNameCustomOrSelect ?? 'Item Name (Custom or Select)',
+                                                  hintText: loc?.typeTemporaryNameOrSearchProduct ?? 'Type temporary name or search...',
                                                 ),
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
                                             IconButton(
                                               icon: const Icon(Icons.search, color: Colors.blue),
-                                              tooltip: 'Select from Saved Products',
+                                              tooltip: loc?.selectFromSavedProducts ?? 'Select from Saved Products',
                                               onPressed: () => _pickProduct(row),
                                             ),
                                           ],
@@ -642,7 +643,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                               flex: 2,
                                               child: TextField(
                                                 controller: row.qtyCtrl,
-                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
+                                                decoration: InputDecoration(labelText: loc?.qty ?? 'Qty'),
                                                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
                                                 keyboardType: TextInputType.number,
                                                 onChanged: (_) => _calculateTotals(),
@@ -655,21 +656,21 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                                 child: DropdownButtonFormField<String>(
                                                   value: row.unit,
                                                   isExpanded: true,
-                                                  decoration: const InputDecoration(
-                                                    labelText: 'Unit',
-                                                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                                  decoration: InputDecoration(
+                                                    labelText: loc?.unit ?? 'Unit',
+                                                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                                                   ),
-                                                  items: const [
-                                                    DropdownMenuItem(value: 'PCS', child: Text('PCS')),
-                                                    DropdownMenuItem(value: 'KG', child: Text('KG')),
-                                                    DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                                                    DropdownMenuItem(value: 'M', child: Text('Meter')),
-                                                    DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                                                    DropdownMenuItem(value: 'SET', child: Text('Set')),
-                                                    DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                                                    DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                                                    DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
-                                                    DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                                                  items: [
+                                                    DropdownMenuItem(value: 'PCS', child: Text(loc?.pcsUnit ?? 'PCS')),
+                                                    const DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                                    DropdownMenuItem(value: 'FT', child: Text(loc?.feet ?? 'Feet')),
+                                                    DropdownMenuItem(value: 'M', child: Text(loc?.meter ?? 'Meter')),
+                                                    DropdownMenuItem(value: 'TON', child: Text(loc?.ton ?? 'Ton')),
+                                                    DropdownMenuItem(value: 'SET', child: Text(loc?.set ?? 'Set')),
+                                                    DropdownMenuItem(value: 'SETS', child: Text(loc?.sets ?? 'Sets')),
+                                                    DropdownMenuItem(value: 'CTN', child: Text(loc?.carton ?? 'Carton')),
+                                                    DropdownMenuItem(value: 'DOZ', child: Text(loc?.dozen ?? 'Dozzen(12)')),
+                                                    DropdownMenuItem(value: 'NONE', child: Text(loc?.noneOption ?? 'NONE')),
                                                   ],
                                                   onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                                 ),
@@ -680,7 +681,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                               flex: 3,
                                               child: TextField(
                                                 controller: row.priceCtrl,
-                                                decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
+                                                decoration: InputDecoration(labelText: loc?.unitPrice ?? 'Unit Price'),
                                                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
                                                 keyboardType: TextInputType.number,
                                                 onChanged: (_) => _calculateTotals(),
@@ -697,7 +698,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                                 alignment: Alignment.centerLeft,
                                                 fit: BoxFit.scaleDown,
                                                 child: Text(
-                                                  '${AppLocalizations.of(context)?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
+                                                  '${loc?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
                                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                                 ),
                                               ),
@@ -721,15 +722,15 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                               child: TextField(
                                                 controller: row.nameCtrl,
                                                 decoration: InputDecoration(
-                                                  labelText: AppLocalizations.of(context)?.itemName ?? 'Item Name (Custom or Select)',
-                                                  hintText: 'Type temporary name or search...',
+                                                  labelText: loc?.itemNameCustomOrSelect ?? 'Item Name (Custom or Select)',
+                                                  hintText: loc?.typeTemporaryNameOrSearchProduct ?? 'Type temporary name or search...',
                                                 ),
                                                 onChanged: (_) => _calculateTotals(),
                                               ),
                                             ),
                                             IconButton(
                                               icon: const Icon(Icons.search, color: Colors.blue),
-                                              tooltip: 'Select from Saved Products',
+                                              tooltip: loc?.selectFromSavedProducts ?? 'Select from Saved Products',
                                               onPressed: () => _pickProduct(row),
                                             ),
                                           ],
@@ -740,7 +741,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                         flex: 2,
                                         child: TextField(
                                           controller: row.qtyCtrl,
-                                          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.qty ?? 'Qty'),
+                                          decoration: InputDecoration(labelText: loc?.qty ?? 'Qty'),
                                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
                                           keyboardType: TextInputType.number,
                                           onChanged: (_) => _calculateTotals(),
@@ -753,21 +754,21 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           child: DropdownButtonFormField<String>(
                                             value: row.unit,
                                             isExpanded: true,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Unit',
-                                              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                            decoration: InputDecoration(
+                                              labelText: loc?.unit ?? 'Unit',
+                                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                                             ),
-                                            items: const [
-                                              DropdownMenuItem(value: 'PCS', child: Text('PCS')),
-                                              DropdownMenuItem(value: 'KG', child: Text('KG')),
-                                              DropdownMenuItem(value: 'FT', child: Text('Feet')),
-                                              DropdownMenuItem(value: 'M', child: Text('Meter')),
-                                              DropdownMenuItem(value: 'TON', child: Text('Ton')),
-                                              DropdownMenuItem(value: 'SET', child: Text('Set')),
-                                              DropdownMenuItem(value: 'SETS', child: Text('Sets')),
-                                              DropdownMenuItem(value: 'CTN', child: Text('Carton')),
-                                              DropdownMenuItem(value: 'DOZ', child: Text('Dozzen(12)')),
-                                              DropdownMenuItem(value: 'NONE', child: Text('NONE')),
+                                            items: [
+                                              DropdownMenuItem(value: 'PCS', child: Text(loc?.pcsUnit ?? 'PCS')),
+                                              const DropdownMenuItem(value: 'KG', child: Text('KG')),
+                                              DropdownMenuItem(value: 'FT', child: Text(loc?.feet ?? 'Feet')),
+                                              DropdownMenuItem(value: 'M', child: Text(loc?.meter ?? 'Meter')),
+                                              DropdownMenuItem(value: 'TON', child: Text(loc?.ton ?? 'Ton')),
+                                              DropdownMenuItem(value: 'SET', child: Text(loc?.set ?? 'Set')),
+                                              DropdownMenuItem(value: 'SETS', child: Text(loc?.sets ?? 'Sets')),
+                                              DropdownMenuItem(value: 'CTN', child: Text(loc?.carton ?? 'Carton')),
+                                              DropdownMenuItem(value: 'DOZ', child: Text(loc?.dozen ?? 'Dozzen(12)')),
+                                              DropdownMenuItem(value: 'NONE', child: Text(loc?.noneOption ?? 'NONE')),
                                             ],
                                             onChanged: (v) => setState(() => row.unit = v ?? 'PCS'),
                                           ),
@@ -778,7 +779,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                         flex: 4,
                                         child: TextField(
                                           controller: row.priceCtrl,
-                                          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.unitPrice ?? 'Unit Price'),
+                                          decoration: InputDecoration(labelText: loc?.unitPrice ?? 'Unit Price'),
                                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d*\.?\d{0,2}'))],
                                           keyboardType: TextInputType.number,
                                           onChanged: (_) => _calculateTotals(),
@@ -791,7 +792,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                           alignment: Alignment.centerLeft,
                                           fit: BoxFit.scaleDown,
                                           child: Text(
-                                            '${AppLocalizations.of(context)?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
+                                            '${loc?.amountPrefix ?? "Amount: Rs "}${_currency.format(row.amount)}',
                                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                           ),
                                         ),
@@ -836,13 +837,13 @@ class _QuotationScreenState extends State<QuotationScreen> {
                   ElevatedButton.icon(
                     onPressed: _addRow,
                     icon: const Icon(Icons.add),
-                    label: Text(AppLocalizations.of(context)?.addItem ?? 'Add Item'),
+                    label: Text(loc?.addItem ?? 'Add Item'),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                     ),
                   ),
                   Text(
-                    '${AppLocalizations.of(context)?.totalPrefix ?? "Total: Rs "}${_currency.format(_grandTotal)}',
+                    '${loc?.totalPrefix ?? "Total: Rs "}${_currency.format(_grandTotal)}',
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
                 ],
@@ -890,8 +891,9 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(AppLocalizations.of(context)?.pickProduct ?? 'Pick Product'),
+      title: Text(loc?.pickProduct ?? 'Pick Product'),
       content: SizedBox(
         width: 400,
         height: 400,
@@ -899,7 +901,7 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              decoration: InputDecoration(hintText: AppLocalizations.of(context)?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
+              decoration: InputDecoration(hintText: loc?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
               onChanged: _filter,
             ),
             const SizedBox(height: 10),
@@ -908,11 +910,11 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
                 itemCount: _filtered.length,
                 itemBuilder: (context, index) {
                   final p = _filtered[index];
-                  final n = p['name'] ?? p['display_name'] ?? 'Unknown';
+                  final n = p['name'] ?? p['display_name'] ?? (loc?.unknown ?? 'Unknown');
                   final sp = p['sale_price'] ?? 0;
                   return ListTile(
                     title: Text(n),
-                    subtitle: Text('Price: $sp'),
+                    subtitle: Text('${loc?.priceColon ?? "Price:"} $sp'),
                     onTap: () => Navigator.pop(context, p),
                   );
                 },
@@ -922,7 +924,7 @@ class _ProductSearchDialogState extends State<_ProductSearchDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.cancel ?? 'Cancel')),
       ],
     );
   }
@@ -960,8 +962,9 @@ class _PartySearchDialogState extends State<_PartySearchDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(AppLocalizations.of(context)?.search ?? 'Search Party'),
+      title: Text(loc?.searchParty ?? 'Search Party'),
       content: SizedBox(
         width: 400,
         height: 400,
@@ -969,7 +972,7 @@ class _PartySearchDialogState extends State<_PartySearchDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              decoration: InputDecoration(hintText: AppLocalizations.of(context)?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
+              decoration: InputDecoration(hintText: loc?.search ?? 'Search...', prefixIcon: const Icon(Icons.search)),
               onChanged: _filter,
             ),
             const SizedBox(height: 10),
@@ -990,7 +993,7 @@ class _PartySearchDialogState extends State<_PartySearchDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(loc?.cancel ?? 'Cancel')),
       ],
     );
   }

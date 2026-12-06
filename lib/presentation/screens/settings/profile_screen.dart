@@ -287,8 +287,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildBusinessCard(Map<String, dynamic> business) {
+    final loc = AppLocalizations.of(context);
     final bId = business['id'] as int;
-    final name = business['name'] as String? ?? 'Unnamed Business';
+    final name = business['name'] as String? ?? (loc?.unnamedBusiness ?? 'Unnamed Business');
     final createdAt = business['created_at'] as String? ?? '';
 
     String formattedDate = '';
@@ -393,7 +394,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     } else if (val == 'edit') {
                       Navigator.pushNamed(context, AppRoutes.businessSettings, arguments: {'businessId': bId});
                     } else if (val == 'details') {
-                      _msg('View Details coming soon.');
+                      _msg(loc?.viewDetailsComingSoon ?? 'View Details coming soon.');
                     }
                   },
                   itemBuilder: (context) => [
@@ -483,6 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _showEditProfileDialog() async {
+    final loc = AppLocalizations.of(context);
     final activeUser = await UserDao.getActiveUserRow();
     final nameCtrl = TextEditingController(text: _name);
     final phoneCtrl = TextEditingController(text: _phone);
@@ -506,17 +508,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     TextField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Name',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: loc?.name ?? 'Name',
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: phoneCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: loc?.phone ?? 'Phone',
+                        border: const OutlineInputBorder(),
                       ),
                       keyboardType: TextInputType.phone,
                     ),
@@ -525,9 +527,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       controller: secretCodeCtrl,
                       obscureText: obscureSecretCode,
                       decoration: InputDecoration(
-                        labelText: 'Personal Secret Code (for Edit/Delete)',
+                        labelText: loc?.personalSecretCodeForEditDelete ?? 'Personal Secret Code (for Edit/Delete)',
                         border: const OutlineInputBorder(),
-                        helperText: 'Used to authorize editing/deleting entries & viewing profit',
+                        helperText: loc?.usedToAuthorizeEditDeleteProfit ?? 'Used to authorize editing/deleting entries & viewing profit',
                         suffixIcon: IconButton(
                           icon: Icon(
                             obscureSecretCode ? Icons.visibility_off : Icons.visibility,
@@ -586,7 +588,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 });
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Profile updated successfully!')),
+                  SnackBar(content: Text(loc?.profileUpdatedSuccessfully ?? 'Profile updated successfully!')),
                 );
               },
               child: Text(AppLocalizations.of(context)?.save ?? 'Save'),

@@ -525,6 +525,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
   }
 
   Widget _buildInvoices(bool isSmall) {
+    final loc = AppLocalizations.of(context);
     if (_invoices.isEmpty) {
       return Center(child: Text(AppLocalizations.of(context)?.noInvoicesFound ?? "No invoices found"));
     }
@@ -695,7 +696,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             size: 16,
                             color: Color(0xFF1152D4),
                           ),
-                          tooltip: "Share Invoice PDF",
+                          tooltip: loc?.shareInvoicePdf ?? "Share Invoice PDF",
                         ),
                         const SizedBox(width: 8),
                         IconButton(
@@ -712,7 +713,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                             size: 16,
                             color: Colors.green,
                           ),
-                          tooltip: "WhatsApp Text Summary",
+                          tooltip: loc?.whatsAppTextSummary ?? "WhatsApp Text Summary",
                         ),
                         const SizedBox(width: 8),
                         TextButton.icon(
@@ -744,6 +745,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
   }
 
   Widget _buildPayments(bool isSmall) {
+    final loc = AppLocalizations.of(context);
     if (_payments.isEmpty) {
       return Center(child: Text(AppLocalizations.of(context)?.noPaymentsFound ?? "No payments found"));
     }
@@ -781,7 +783,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text("Previous Balance:"),
+                      Text(loc?.previousBalanceColon ?? "Previous Balance:"),
                       Text("Rs ${pay['previous_balance'] ?? 0}"),
                     ],
                   ),
@@ -789,13 +791,13 @@ class _PartyStatementScreenState extends State<PartyStatementScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text("Balance Left:"),
+                      Text(loc?.balanceLeftColon ?? "Balance Left:"),
                       Text("Rs ${pay['current_balance'] ?? 0}", style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   ),
                   if (pay['bill_no'] != null && pay['bill_no'] != '-') ...[
                     const Divider(height: 12),
-                    Text("Against Bill #${pay['bill_no']}"),
+                    Text("${loc?.againstBillNo ?? "Against Bill #"} ${pay['bill_no']}"),
                   ],
                   if (isBank) ...[
                     const Divider(height: 12),

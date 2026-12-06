@@ -80,22 +80,22 @@ class _SidebarState extends State<Sidebar> {
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Add New Business'),
+        title: Text(AppLocalizations.of(context)?.addNewBusiness ?? 'Add New Business'),
         content: Form(
           key: formKey,
           child: TextFormField(
             controller: nameCtrl,
-            decoration: const InputDecoration(labelText: 'Business Name'),
+            decoration: InputDecoration(labelText: AppLocalizations.of(context)?.businessName ?? 'Business Name'),
             validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            child: const Text('Create'),
+            child: Text(AppLocalizations.of(context)?.create ?? 'Create'),
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
@@ -393,13 +393,13 @@ class _SidebarState extends State<Sidebar> {
                       _navItem(
                         context,
                         icon: Icons.monetization_on,
-                        title: 'Investors',
+                        title: loc?.investors ?? 'Investors',
                         route: AppRoutes.investors,
                       ),
                     _navItem(
                       context,
                       icon: Icons.point_of_sale,
-                      title: 'Retail POS',
+                      title: loc?.retailPos ?? 'Retail POS',
                       route: AppRoutes.pos,
                     ),
                     _navItem(
@@ -446,7 +446,7 @@ class _SidebarState extends State<Sidebar> {
                       _navItem(
                         context,
                         icon: Icons.account_balance,
-                        title: 'Bank Accounts',
+                        title: loc?.bankAccounts ?? 'Bank Accounts',
                         route: AppRoutes.bankAccounts,
                       ),
 
@@ -454,7 +454,7 @@ class _SidebarState extends State<Sidebar> {
                         _navItem(
                           context,
                           icon: Icons.handshake_outlined,
-                          title: 'Qarza (قرضہ مینجمنٹ)',
+                          title: loc?.qarzaManagement ?? 'Qarza (قرضہ مینجمنٹ)',
                           route: AppRoutes.qarzaHome,
                         ),
 
@@ -486,7 +486,7 @@ class _SidebarState extends State<Sidebar> {
                       _navItem(
                         context,
                         icon: Icons.people_outline,
-                        title: 'Staff Management',
+                        title: loc?.staffManagement ?? 'Staff Management',
                         route: AppRoutes.staff,
                       ),
                   ],

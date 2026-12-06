@@ -1,7 +1,7 @@
 -- =======================================================================================
 -- FIX MISSING SUPABASE COLUMNS & TABLES (SCHEMA REPAIR SCRIPT)
 -- Run this in your Supabase SQL Editor:
--- https://supabase.com/dashboard/project/hhmjgeckkcsqqmyudryq/sql
+-- https://supabase.com/dashboard/project/mjcgynxflwesvqnadgwq/sql
 -- =======================================================================================
 
 -- 1. TRANSACTIONS (Fixes PGRST204 'is_return' and other missing columns)
@@ -127,6 +127,45 @@ CREATE POLICY "Allow public read app_control" ON public.app_control FOR SELECT U
 DROP POLICY IF EXISTS "Allow admin manage app_control" ON public.app_control;
 CREATE POLICY "Allow admin manage app_control" ON public.app_control FOR ALL USING (true) WITH CHECK (true);
 
--- 19. REFRESH SCHEMA CACHE
+-- 19. SALE CUSTOM FIELDS & TRANSACTION ITEM CUSTOM VALUES
+CREATE TABLE IF NOT EXISTS public.sale_custom_fields (
+    uuid TEXT PRIMARY KEY,
+    business_id INTEGER,
+    business_uuid TEXT,
+    name TEXT NOT NULL,
+    type TEXT DEFAULT 'text',
+    is_required INTEGER DEFAULT 0,
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS public.transaction_item_custom_values (
+    uuid TEXT PRIMARY KEY,
+    transaction_id INTEGER,
+    transaction_uuid TEXT,
+    transaction_item_id INTEGER,
+    transaction_item_uuid TEXT,
+    field_id INTEGER,
+    field_uuid TEXT,
+    field_name TEXT,
+    value TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    is_synced INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0
+);
+
+ALTER TABLE public.sale_custom_fields ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Auth access sale_custom_fields" ON public.sale_custom_fields;
+CREATE POLICY "Auth access sale_custom_fields" ON public.sale_custom_fields FOR ALL USING (auth.role() = 'authenticated');
+
+ALTER TABLE public.transaction_item_custom_values ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Auth access transaction_item_custom_values" ON public.transaction_item_custom_values;
+CREATE POLICY "Auth access transaction_item_custom_values" ON public.transaction_item_custom_values FOR ALL USING (auth.role() = 'authenticated');
+
+-- 20. REFRESH SCHEMA CACHE
 NOTIFY pgrst, 'reload schema';
 

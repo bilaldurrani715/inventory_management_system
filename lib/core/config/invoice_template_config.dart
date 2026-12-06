@@ -100,7 +100,7 @@ class InvoiceTemplateConfig {
   static const bool showNajidTemplate = false;
 
   /// Set to false to hide the "Khanbaz Trafalseders (Classic Grid)" template.
-  static const bool showKhanbazTemplate = false;
+  static const bool showKhanbazTemplate = true;
 
   /// Set to false to hide the "Hassan Enterprises (Pharma Distributor)" template.
   static const bool showHassanTemplate = false;
@@ -112,5 +112,8 @@ class InvoiceTemplateConfig {
   static const bool showSufyanTemplate = false;
 
   /// Set to false to hide the "Salman Mobile (Sale & Purchase)" template.
-  static const bool showSalmanMobileTemplate = true;
+  static const bool showSalmanMobileTemplate = false;
+
+  /// Set to false to hide the "Raza and Ahmad Traders" template.
+  static const bool showRazaTemplate = true;
 }

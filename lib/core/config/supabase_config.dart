@@ -12,11 +12,14 @@ enum SupabaseEnvironment {
   khanbazEnv,
   sufyanAndBrothersEnv,
   clientTestEnv,
+  internalTestingEnv,
+  razaAndAhmadEnv,
+  salmanMobileEnv,
 }
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.defaultEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.khanbazEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
@@ -65,6 +68,24 @@ class SupabaseConfig {
   static const String _clientTestAnonKey =
       'sb_publishable_SUXA2TKAGlyY8_gfvVr3ww_Cczr4bh8';
 
+  // ================= INTERNAL TESTING ENV =================
+  static const String _internalTestingUrl =
+      'https://hcbiyyjbsxhtlquqotrd.supabase.co';
+  static const String _internalTestingAnonKey =
+      'sb_publishable_JF1ge90TP7G4ZdDBmu8yFw_2vq7vlIk';
+
+  // ================= RAZA AND AHMAD ENV =================
+  static const String _razaAndAhmadUrl =
+      'https://swgipzmshlrqdnxznmuh.supabase.co';
+  static const String _razaAndAhmadAnonKey =
+      'sb_publishable_9uBTi1hMW2AdmIdPDa5RLQ_L7-m7CHm';
+
+  // ================= SALMAN MOBILE ENV =================
+  static const String _salmanMobileUrl =
+      'https://mjcgynxflwesvqnadgwq.supabase.co';
+  static const String _salmanMobileAnonKey =
+      'sb_publishable_Dux3LlsALWJaM2bciDPAqA_p8Jwd7AR';
+
   static String get url {
     switch (currentEnv) {
       case SupabaseEnvironment.ibrahimEnv:
@@ -85,6 +106,12 @@ class SupabaseConfig {
         return _sufyanAndBrothersUrl;
       case SupabaseEnvironment.clientTestEnv:
         return _clientTestUrl;
+      case SupabaseEnvironment.internalTestingEnv:
+        return _internalTestingUrl;
+      case SupabaseEnvironment.razaAndAhmadEnv:
+        return _razaAndAhmadUrl;
+      case SupabaseEnvironment.salmanMobileEnv:
+        return _salmanMobileUrl;
     }
   }
 
@@ -108,8 +135,17 @@ class SupabaseConfig {
         return _sufyanAndBrothersAnonKey;
       case SupabaseEnvironment.clientTestEnv:
         return _clientTestAnonKey;
+      case SupabaseEnvironment.internalTestingEnv:
+        return _internalTestingAnonKey;
+      case SupabaseEnvironment.razaAndAhmadEnv:
+        return _razaAndAhmadAnonKey;
+      case SupabaseEnvironment.salmanMobileEnv:
+        return _salmanMobileAnonKey;
     }
   }
+
+  static String get supabaseUrl => url;
+  static String get supabasePublishableKey => anonKey;
 
   static Future<void> initialize() async {
     try {
@@ -138,6 +174,12 @@ class SupabaseConfig {
         return 'Greenfield Energy';
       case SupabaseEnvironment.clientTestEnv:
         return 'Client Test';
+      case SupabaseEnvironment.internalTestingEnv:
+        return 'Internal Testing';
+      case SupabaseEnvironment.razaAndAhmadEnv:
+        return 'Raza and Ahmad';
+      case SupabaseEnvironment.salmanMobileEnv:
+        return 'Salman Mobile';
       case SupabaseEnvironment.defaultEnv:
         return 'Admin';
     }

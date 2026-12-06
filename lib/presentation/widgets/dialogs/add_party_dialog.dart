@@ -21,6 +21,7 @@ class AddPartyDialog extends StatefulWidget {
 }
 
 class _AddPartyDialogState extends State<AddPartyDialog> {
+  AppLocalizations? get loc => AppLocalizations.of(context);
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _fatherNameCtrl = TextEditingController();
@@ -105,7 +106,7 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(content: Text('${loc?.error ?? "Error"}: $e')),
         );
       }
     } finally {
@@ -117,6 +118,7 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     final isCustomer = widget.type == 'customer';
 
     return AlertDialog(
@@ -124,11 +126,11 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(isCustomer 
-              ? (AppLocalizations.of(context)?.addCustomer ?? 'Add Customer')
-              : (AppLocalizations.of(context)?.addSupplier ?? 'Add Supplier')),
+              ? (loc?.addCustomer ?? 'Add Customer')
+              : (loc?.addSupplier ?? 'Add Supplier')),
           IconButton(
             icon: const Icon(Icons.contacts, color: Colors.blue),
-            tooltip: 'Import from Contacts',
+            tooltip: loc?.importFromContacts ?? 'Import from Contacts',
             onPressed: _importContact,
           ),
         ],
@@ -142,23 +144,25 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
               TextFormField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
-                  labelText: isCustomer ? 'Customer Name *' : 'Supplier Name *',
-                  hintText: (AppLocalizations.of(context)?.enterCustomerSupplierName ?? 'Enter name'),
+                  labelText: isCustomer
+                      ? (loc?.customerNameRequired ?? 'Customer Name *')
+                      : (loc?.supplierNameRequired ?? 'Supplier Name *'),
+                  hintText: (loc?.enterCustomerSupplierName ?? 'Enter name'),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.import_contacts),
                     onPressed: _importContact,
-                    tooltip: 'Import Contact',
+                    tooltip: loc?.importContact ?? 'Import Contact',
                   ),
                 ),
-                validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+                validator: (v) => v == null || v.trim().isEmpty ? (loc?.requiredField ?? 'Required') : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _phoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
+                decoration: InputDecoration(
+                  labelText: loc?.phoneOptional ?? 'Phone (optional)',
                   hintText: 'e.g. 03000000000',
-                  prefixIcon: Icon(Icons.phone_outlined, size: 20),
+                  prefixIcon: const Icon(Icons.phone_outlined, size: 20),
                 ),
                 keyboardType: TextInputType.phone,
               ),
@@ -167,13 +171,15 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
                 TextFormField(
                   controller: _fatherNameCtrl,
                   decoration: InputDecoration(
-                    labelText: _askFatherName ? "Father's Name *" : "Father's Name (optional)",
+                    labelText: _askFatherName
+                        ? (loc?.fatherNameRequiredField ?? "Father's Name *")
+                        : (loc?.fatherNameOptional ?? "Father's Name (optional)"),
                     hintText: 'e.g. Abdul Rehman',
                     prefixIcon: const Icon(Icons.person_outline, size: 20),
                   ),
                   validator: (v) {
                     if (_askFatherName && (v == null || v.trim().isEmpty)) {
-                      return "Father's name is required for this business";
+                      return loc?.fatherNameRequired ?? "Father's name is required for this business";
                     }
                     return null;
                   },
@@ -182,14 +188,16 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
                 TextFormField(
                   controller: _cnicCtrl,
                   decoration: InputDecoration(
-                    labelText: _askCnic ? 'CNIC / National ID *' : 'CNIC / National ID (optional)',
+                    labelText: _askCnic
+                        ? (loc?.cnicRequiredField ?? 'CNIC / National ID *')
+                        : (loc?.cnicOptional ?? 'CNIC / National ID (optional)'),
                     hintText: 'e.g. 35202-1234567-1',
                     prefixIcon: const Icon(Icons.badge_outlined, size: 20),
                   ),
                   keyboardType: TextInputType.text,
                   validator: (v) {
                     if (_askCnic && (v == null || v.trim().isEmpty)) {
-                      return 'CNIC / National ID is required for this business';
+                      return loc?.cnicRequired ?? 'CNIC / National ID is required for this business';
                     }
                     return null;
                   },
@@ -198,20 +206,20 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _addressCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Address (optional)',
-                  hintText: 'Enter address',
-                  prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                decoration: InputDecoration(
+                  labelText: loc?.addressOptional ?? 'Address (optional)',
+                  hintText: loc?.enterAddress ?? 'Enter address',
+                  prefixIcon: const Icon(Icons.location_on_outlined, size: 20),
                 ),
                 maxLines: 2,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _balanceCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Opening Balance (optional)',
+                decoration: InputDecoration(
+                  labelText: loc?.openingBalanceOptional ?? 'Opening Balance (optional)',
                   hintText: '0.00',
-                  prefixIcon: Icon(Icons.account_balance_wallet_outlined, size: 20),
+                  prefixIcon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
               ),
@@ -222,11 +230,11 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+          child: Text(loc?.cancel ?? 'Cancel'),
         ),
         ElevatedButton(
           onPressed: _isLoading ? null : _save,
-          child: _isLoading ? const CircularProgressIndicator() : Text(AppLocalizations.of(context)?.save ?? 'Save'),
+          child: _isLoading ? const CircularProgressIndicator() : Text(loc?.save ?? 'Save'),
         ),
       ],
     );
