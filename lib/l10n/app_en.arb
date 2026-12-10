@@ -1266,5 +1266,10 @@
   "signInAnotherAccount": "Sign in with another account",
   "firstTimeSetupSuperAdmin": "First Time Setup? Create Super Admin Account",
   "alreadyHaveAccountLogin": "Already have an account? Login",
-  "back": "Back"
+  "back": "Back",
+  "payOrReceive": "Pay / Receive",
+  "payingToCustomer": "Giving money to customer",
+  "receivingFromCustomer": "Receiving money from customer",
+  "payingToSupplier": "Giving money to supplier",
+  "receivingFromSupplier": "Receiving money from supplier"
 }

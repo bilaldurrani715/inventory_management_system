@@ -7701,6 +7701,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back'**
   String get back;
+
+  /// No description provided for @payOrReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay / Receive'**
+  String get payOrReceive;
+
+  /// No description provided for @payingToCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Giving money to customer'**
+  String get payingToCustomer;
+
+  /// No description provided for @receivingFromCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving money from customer'**
+  String get receivingFromCustomer;
+
+  /// No description provided for @payingToSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Giving money to supplier'**
+  String get payingToSupplier;
+
+  /// No description provided for @receivingFromSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving money from supplier'**
+  String get receivingFromSupplier;
 }
 
 class _AppLocalizationsDelegate

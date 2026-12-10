@@ -736,11 +736,14 @@ ORDER BY c.created_at DESC
     String? billNo,
     int? bankAccountId,
     String? note,
+    bool? isCashIn,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
     final now = DateTime.now().toIso8601String();
     final paymentTime = (paymentDate ?? DateTime.now()).toIso8601String();
+    final bool cashIn = isCashIn ?? isCustomer;
+    final bool isNormalDirection = (isCustomer && cashIn) || (!isCustomer && !cashIn);
 
     await db.transaction((txn) async {
       int? effectiveBusinessId;
@@ -810,9 +813,49 @@ ORDER BY c.created_at DESC
       }
 
       /// ---------------------------------------------------------
-      /// BILL PAYMENT (specific invoice)
+      /// REVERSE DIRECTION (Pay to Customer / Receive from Supplier)
       /// ---------------------------------------------------------
-      if (billNo != null) {
+      if (!isNormalDirection) {
+        final partyRes = await txn.query('parties', columns: ['business_id'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
+        final int partyBusinessId = partyRes.isNotEmpty
+            ? ((partyRes.first['business_id'] as num?)?.toInt() ?? 1)
+            : 1;
+        effectiveBusinessId = partyBusinessId;
+
+        final reverseTxnId = await DatabaseHelper.instance.insertSync('transactions', {
+          'business_id': partyBusinessId,
+          'party_id': partyId,
+          'type': 'cash',
+          'total': amount,
+          'bill_no': null,
+          'created_at': paymentTime,
+          'transaction_date': paymentTime,
+        }, executor: txn, triggerSync: false);
+
+        final paymentDetailId = await DatabaseHelper.instance.insertSync('payment_details', {
+          'business_id': partyBusinessId,
+          'transaction_id': reverseTxnId,
+          'payment_type': paymentType,
+          'bank_name': paymentType == 'bank' ? bankName : null,
+          'account': paymentType == 'bank' ? account : null,
+          'transaction_ref': paymentType == 'bank' ? ref : null,
+          'note': note ?? (cashIn ? 'Received from Supplier' : 'Paid / Refunded to Customer'),
+          'payment_date': paymentTime,
+          'created_at': now,
+          'source': 'lump_sum',
+        }, executor: txn, triggerSync: false);
+
+        await DatabaseHelper.instance.insertSync('cash_entries', {
+          'business_id': partyBusinessId,
+          'transaction_id': reverseTxnId,
+          'payment_detail_id': paymentDetailId,
+          'type': cashIn ? 'in' : 'out',
+          'amount': amount,
+          'note': note ?? (cashIn ? 'Received from Supplier' : 'Paid / Refunded to Customer'),
+          'created_at': paymentTime,
+          'source': 'lump_sum',
+        }, executor: txn, triggerSync: false);
+      } else if (billNo != null) {
         final invoice = await txn.query(
           'transactions',
           where: 'party_id = ? AND bill_no = ? AND type IN (?, ?)',
@@ -919,14 +962,14 @@ ORDER BY c.created_at DESC
         final partyRes = await txn.query('parties', columns: ['name'], where: 'id = ?', limit: 1, whereArgs: [partyId]);
         final pName = partyRes.isNotEmpty ? (partyRes.first['name']?.toString() ?? 'Party') : 'Party';
 
-        final bankType = isCustomer ? 'DEPOSIT' : 'WITHDRAWAL';
+        final bankType = cashIn ? 'DEPOSIT' : 'WITHDRAWAL';
         await DatabaseHelper.instance.insertSync('bank_transactions', {
           'business_id': effectiveBusinessId,
           'account_id': bankAccountId,
           'type': bankType,
           'amount': amount,
           'transaction_date': paymentTime,
-          'description': isCustomer
+          'description': cashIn
               ? 'Received from $pName${note != null && note.isNotEmpty ? ' ($note)' : ''}${ref != null && ref.isNotEmpty ? ' - $ref' : ''}'
               : 'Paid to $pName${note != null && note.isNotEmpty ? ' ($note)' : ''}${ref != null && ref.isNotEmpty ? ' - $ref' : ''}',
           'note': note,
@@ -935,7 +978,7 @@ ORDER BY c.created_at DESC
 
         await txn.rawUpdate('''
           UPDATE bank_accounts
-          SET balance = ROUND(balance ${isCustomer ? '+' : '-'} ?, 4), updated_at = ?
+          SET balance = ROUND(balance ${cashIn ? '+' : '-'} ?, 4), updated_at = ?
           WHERE id = ?
         ''', [amount, now, bankAccountId]);
       }
@@ -1056,7 +1099,6 @@ ORDER BY c.created_at DESC
             'type': 'cash',
             'total': remaining,
             'bill_no': null,
-            'note': note ?? 'Advance / Overpayment',
             'created_at': paymentTime,
             'transaction_date': paymentTime,
           }, executor: txn, triggerSync: false);

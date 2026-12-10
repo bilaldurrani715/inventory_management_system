@@ -483,7 +483,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
                         onPressed: () => _deleteParty(p),
                       ),
-                    if (!isZero && (isCustomer || _userRole != 'SALESMAN')) ...[
+                    if (isCustomer || _userRole != 'SALESMAN') ...[
                       const SizedBox(width: 8),
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
@@ -494,7 +494,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ),
                           minimumSize: Size.zero,
                         ),
-                        child: Text(isCustomer ? (pending < -0.001 ? (loc?.refund ?? 'Refund') : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay'))),
+                        child: Text(loc?.payOrReceive ?? 'Pay / Receive'),
                       ),
                     ],
                   ],
@@ -714,7 +714,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                         },
                       ),
                     ),
-                    if (!isZero && (isCustomer || _userRole != 'SALESMAN')) ...[
+                    if (isCustomer || _userRole != 'SALESMAN') ...[
                       const SizedBox(width: 4),
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
@@ -722,7 +722,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           minimumSize: Size.zero,
                         ),
-                        child: Text(isCustomer ? (pending < -0.001 ? (loc?.refund ?? 'Refund') : (loc?.receive ?? 'Receive')) : (pending < -0.001 ? (loc?.receive ?? 'Receive') : (loc?.pay ?? 'Pay'))),
+                        child: Text(loc?.payOrReceive ?? 'Pay / Receive'),
                       ),
                     ],
                     if (_userRole != 'SALESMAN') ...[
@@ -771,6 +771,7 @@ class _PartyListScreenState extends State<PartyListScreen>
 
     _PayMode mode = _PayMode.cash;
     DateTime date = DateTime.now();
+    bool isCashIn = isCustomer ? (pending >= -0.001) : (pending < -0.001);
 
     List<Map<String, dynamic>> pendingBills = [];
     String? selectedBillNo;
@@ -796,10 +797,12 @@ class _PartyListScreenState extends State<PartyListScreen>
       context: context,
       barrierDismissible: false,
       builder: (_) => StatefulBuilder(
-        builder: (context, setM) => AlertDialog(
+        builder: (context, setM) {
+          final bool isNormalDirection = (isCustomer && isCashIn) || (!isCustomer && !isCashIn);
+          return AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
-            isCustomer ? (loc?.receivePayment ?? 'Receive Payment') : (loc?.paySupplier ?? 'Pay Supplier'),
+            loc?.payOrReceive ?? 'Pay / Receive',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
@@ -807,6 +810,71 @@ class _PartyListScreenState extends State<PartyListScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // 🔁 TWO BUTTONS: PAY vs RECEIVE
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => setM(() {
+                          isCashIn = false;
+                          if (!((isCustomer && isCashIn) || (!isCustomer && !isCashIn))) {
+                            selectedBillNo = null;
+                            selectedBillPending = 0;
+                            if (mode == _PayMode.advance) mode = _PayMode.cash;
+                          }
+                        }),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                        label: Text(loc?.pay ?? 'Pay', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: !isCashIn ? Colors.orange.shade700 : Colors.grey.shade200,
+                          foregroundColor: !isCashIn ? Colors.white : Colors.black87,
+                          elevation: !isCashIn ? 2 : 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => setM(() {
+                          isCashIn = true;
+                          if (!((isCustomer && isCashIn) || (!isCustomer && !isCashIn))) {
+                            selectedBillNo = null;
+                            selectedBillPending = 0;
+                            if (mode == _PayMode.advance) mode = _PayMode.cash;
+                          }
+                        }),
+                        icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                        label: Text(loc?.receive ?? 'Receive', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isCashIn ? Colors.green.shade700 : Colors.grey.shade200,
+                          foregroundColor: isCashIn ? Colors.white : Colors.black87,
+                          elevation: isCashIn ? 2 : 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isCashIn
+                      ? (isCustomer
+                          ? (loc?.receivingFromCustomer ?? 'Receiving money from customer')
+                          : (loc?.receivingFromSupplier ?? 'Receiving money from supplier'))
+                      : (isCustomer
+                          ? (loc?.payingToCustomer ?? 'Giving money to customer')
+                          : (loc?.payingToSupplier ?? 'Giving money to supplier')),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isCashIn ? Colors.green.shade800 : Colors.orange.shade900,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 // 📊 TOTAL PAYABLE / RECEIVABLE SUMMARY CARD
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -918,7 +986,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   ),
                 ),
 
-                if (uniquePendingBills.isNotEmpty) ...[
+                if (isNormalDirection && uniquePendingBills.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
@@ -1042,11 +1110,11 @@ class _PartyListScreenState extends State<PartyListScreen>
 
                 /// PAYMENT MODE
                 ToggleButtons(
-                  isSelected: availableAdv > 0.01
+                  isSelected: (isNormalDirection && availableAdv > 0.01)
                       ? [mode == _PayMode.cash, mode == _PayMode.bank, mode == _PayMode.advance]
                       : [mode == _PayMode.cash, mode == _PayMode.bank],
                   onPressed: (i) => setM(() {
-                    if (availableAdv > 0.01) {
+                    if (isNormalDirection && availableAdv > 0.01) {
                       mode = _PayMode.values[i];
                       if (mode == _PayMode.advance) {
                         final maxNeeded = selectedBillPending > 0 ? selectedBillPending : (pending > 0 ? pending : availableAdv);
@@ -1060,7 +1128,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   children: [
                     Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
                     Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
-                    if (availableAdv > 0.01)
+                    if (isNormalDirection && availableAdv > 0.01)
                       Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Text(loc?.advanceCredit ?? 'Advance / Extra')),
                   ],
                 ),
@@ -1205,6 +1273,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                           billNo: selectedBillNo,
                           bankAccountId: mode == _PayMode.bank ? selectedBankAccountId : null,
                           note: noteCtrl.text.trim().isNotEmpty ? noteCtrl.text.trim() : null,
+                          isCashIn: isCashIn,
                         );
 
                         if (!context.mounted) return;
@@ -1225,7 +1294,8 @@ class _PartyListScreenState extends State<PartyListScreen>
                   : Text(loc?.save ?? 'Save'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }

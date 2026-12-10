@@ -3991,4 +3991,19 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get back => 'واپس';
+
+  @override
+  String get payOrReceive => 'ادائیگی / وصولی';
+
+  @override
+  String get payingToCustomer => 'کسٹمر کو رقم دی جا رہی ہے';
+
+  @override
+  String get receivingFromCustomer => 'کسٹمر سے رقم وصول کی جا رہی ہے';
+
+  @override
+  String get payingToSupplier => 'سپلائر کو رقم دی جا رہی ہے';
+
+  @override
+  String get receivingFromSupplier => 'سپلائر سے رقم وصول کی جا رہی ہے';
 }

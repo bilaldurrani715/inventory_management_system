@@ -3986,4 +3986,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get back => 'Back';
+
+  @override
+  String get payOrReceive => 'Pay / Receive';
+
+  @override
+  String get payingToCustomer => 'Giving money to customer';
+
+  @override
+  String get receivingFromCustomer => 'Receiving money from customer';
+
+  @override
+  String get payingToSupplier => 'Giving money to supplier';
+
+  @override
+  String get receivingFromSupplier => 'Receiving money from supplier';
 }

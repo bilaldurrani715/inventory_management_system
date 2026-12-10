@@ -498,7 +498,6 @@ class TransactionService {
             'type': 'cash',
             'total': excessPaid,
             'bill_no': null,
-            'note': 'Advance / Overpayment from Bill #$finalBillNo',
             'created_at': paymentDate.toIso8601String(),
             'transaction_date': paymentDate.toIso8601String(),
           }, executor: txn, triggerSync: false);

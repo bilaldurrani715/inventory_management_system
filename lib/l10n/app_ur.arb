@@ -1266,5 +1266,10 @@
   "signInAnotherAccount": "دوسرے اکاؤنٹ سے سائن ان کریں",
   "firstTimeSetupSuperAdmin": "پہلی بار سیٹ اپ؟ سپر ایڈمن اکاؤنٹ بنائیں",
   "alreadyHaveAccountLogin": "پہلے سے اکاؤنٹ موجود ہے؟ لاگ ان کریں",
-  "back": "واپس"
+  "back": "واپس",
+  "payOrReceive": "ادائیگی / وصولی",
+  "payingToCustomer": "کسٹمر کو رقم دی جا رہی ہے",
+  "receivingFromCustomer": "کسٹمر سے رقم وصول کی جا رہی ہے",
+  "payingToSupplier": "سپلائر کو رقم دی جا رہی ہے",
+  "receivingFromSupplier": "سپلائر سے رقم وصول کی جا رہی ہے"
 }
