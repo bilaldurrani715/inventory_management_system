@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/animations/animated_card.dart';
 
 class AppCard extends StatelessWidget {
   final Widget child;
@@ -18,14 +19,12 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Container(
-        margin: margin,
-        width: width,
-        height: height,
-        padding: padding,
-        child: child,
-      ),
+    return AnimatedInteractiveCard(
+      margin: margin,
+      width: width,
+      height: height,
+      padding: padding,
+      child: child,
     );
   }
 }

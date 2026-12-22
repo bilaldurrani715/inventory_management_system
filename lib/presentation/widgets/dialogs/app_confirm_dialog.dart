@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/animations/animated_dialog.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_button.dart';
 
 class AppConfirmDialog {
@@ -14,7 +15,7 @@ class AppConfirmDialog {
     IconData? icon,
     Color? confirmColor,
   }) async {
-    final result = await showDialog<bool>(
+    final result = await showAnimatedDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) {

@@ -1699,11 +1699,18 @@ class TransactionService {
 
         // Delete any linked excess advance transaction created during bill overpayment
         if (partyId != null && finalBillNo != null && finalBillNo.isNotEmpty) {
-          final linkedAdv = await txn.query(
-            'transactions',
-            columns: ['id'],
-            where: "party_id = ? AND type = 'cash' AND is_deleted = 0 AND note LIKE ?",
-            whereArgs: [partyId, '%Bill #$finalBillNo%'],
+          final linkedAdv = await txn.rawQuery(
+            '''
+            SELECT DISTINCT t.id
+            FROM transactions t
+            INNER JOIN payment_details pd ON pd.transaction_id = t.id
+            WHERE t.party_id = ?
+              AND t.type = 'cash'
+              AND t.is_deleted = 0
+              AND pd.is_deleted = 0
+              AND pd.note LIKE ?
+            ''',
+            [partyId, '%Bill #$finalBillNo%'],
           );
           for (final a in linkedAdv) {
             final aId = a['id'] as int;
@@ -1797,6 +1804,204 @@ class TransactionService {
       });
     } catch (e, stack) {
       AppLogger.e('❌ deleteTransaction ERROR: $e', e, stack);
+      rethrow;
+    }
+  }
+
+  static Future<void> restoreTransaction(int transactionId) async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction((txn) async {
+        // 1️⃣ Get transaction
+        final tx = await txn.query(
+          'transactions',
+          where: 'id = ? AND is_deleted = 1',
+          whereArgs: [transactionId],
+          limit: 1,
+        );
+
+        if (tx.isEmpty) throw Exception('Deleted transaction not found');
+
+        final type = tx.first['type'] as String;
+        final partyId = tx.first['party_id'] as int?;
+
+        // 2️⃣ Get transaction items
+        final items = await txn.query(
+          'transaction_items',
+          where: 'transaction_id = ?',
+          whereArgs: [transactionId],
+        );
+
+        // 3️⃣ VALIDATE & APPLY STOCK
+        for (final item in items) {
+          final productId = item['product_id'] as int;
+          double baseQty = (item['base_quantity'] as num?)?.toDouble() ?? 0;
+          if (baseQty == 0) baseQty = (item['quantity'] as num).toDouble();
+
+          final productQuery = await txn.query(
+            'products',
+            columns: ['name', 'stock'],
+            where: 'id = ?',
+            whereArgs: [productId],
+          );
+          final productName = productQuery.first['name'] as String;
+          final currentStock = (productQuery.first['stock'] as num).toDouble();
+
+          if (type == 'sale') {
+            final batchId = item['batch_id'] as int?;
+            if (batchId == null) {
+              await txn.rawUpdate(
+                'UPDATE products SET reserved_qty = ROUND(reserved_qty + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                [baseQty, DateTime.now().toIso8601String(), productId],
+              );
+            } else {
+              if (currentStock < baseQty) {
+                throw Exception(
+                  'Cannot restore. Insufficient stock for: $productName. Required: $baseQty, Available: $currentStock',
+                );
+              }
+
+              final batchQuery = await txn.query(
+                'stock_batches',
+                columns: ['remaining_qty'],
+                where: 'id = ?',
+                whereArgs: [batchId],
+              );
+              if (batchQuery.isNotEmpty &&
+                  (batchQuery.first['remaining_qty'] as num).toDouble() >= baseQty) {
+                await txn.rawUpdate(
+                  'UPDATE stock_batches SET remaining_qty = ROUND(remaining_qty - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                  [baseQty, DateTime.now().toIso8601String(), batchId],
+                );
+              } else {
+                await TransactionDao.applySaleStock(
+                  executor: txn,
+                  productId: productId,
+                  baseQty: baseQty,
+                );
+              }
+              await txn.rawUpdate(
+                'UPDATE products SET stock = ROUND(stock - ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+                [baseQty, DateTime.now().toIso8601String(), productId],
+              );
+            }
+          } else {
+            await txn.update(
+              'stock_batches',
+              {
+                'is_deleted': 0,
+                'is_synced': 0,
+                'updated_at': DateTime.now().toIso8601String(),
+              },
+              where: 'source_transaction_id = ? AND product_id = ?',
+              whereArgs: [transactionId, productId],
+            );
+            await txn.rawUpdate(
+              'UPDATE products SET stock = ROUND(stock + ?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
+              [baseQty, DateTime.now().toIso8601String(), productId],
+            );
+          }
+        }
+
+        // 4️⃣ RESTORE RECORDS
+        final now = DateTime.now().toIso8601String();
+        final updateMap = {'is_deleted': 0, 'is_synced': 0, 'updated_at': now};
+
+        await txn.update('transactions', updateMap, where: 'id = ?', whereArgs: [transactionId]);
+        await txn.update('transaction_items', updateMap, where: 'transaction_id = ?', whereArgs: [transactionId]);
+        await txn.update('cash_entries', updateMap, where: 'transaction_id = ?', whereArgs: [transactionId]);
+        await txn.update('payment_details', updateMap, where: 'transaction_id = ?', whereArgs: [transactionId]);
+        await txn.update('transaction_charges', updateMap, where: 'transaction_id = ?', whereArgs: [transactionId]);
+
+        final journalEntryIds = (await txn.query(
+          'journal_entries',
+          columns: ['id'],
+          where: 'source_id = ?',
+          whereArgs: [transactionId],
+        )).map((e) => e['id'] as int).toList();
+        if (journalEntryIds.isNotEmpty) {
+          await txn.update('journal_entries', updateMap, where: 'id IN (${journalEntryIds.join(',')})');
+          await txn.update('journal_lines', updateMap, where: 'journal_entry_id IN (${journalEntryIds.join(',')})');
+        }
+
+        // 5️⃣ RECONCILE PARTY BALANCE
+        if (partyId != null) {
+          await PartyDao.reconcileBalance(partyId, db: txn);
+        }
+      });
+    } catch (e, stack) {
+      AppLogger.e('❌ restoreTransaction ERROR: $e', e, stack);
+      rethrow;
+    }
+  }
+
+  static Future<void> restoreCashEntry(int cashEntryId) async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction((txn) async {
+        final cashEntry = await txn.query(
+          'cash_entries',
+          where: 'id = ?',
+          whereArgs: [cashEntryId],
+          limit: 1,
+        );
+        if (cashEntry.isEmpty) throw Exception('Cash entry not found');
+
+        final transactionId = cashEntry.first['transaction_id'] as int?;
+        final paymentDetailId = cashEntry.first['payment_detail_id'] as int?;
+
+        if (transactionId != null) {
+          final tx = await txn.query(
+            'transactions',
+            where: 'id = ?',
+            whereArgs: [transactionId],
+            limit: 1,
+          );
+          if (tx.isNotEmpty) {
+            final isTxDeleted = (tx.first['is_deleted'] as int) == 1;
+            final isSettlement = (tx.first['total'] as num).toDouble() == 0;
+
+            if (isTxDeleted && isSettlement) {
+              await txn.update(
+                'transactions',
+                {
+                  'is_deleted': 0,
+                  'is_synced': 0,
+                  'updated_at': DateTime.now().toIso8601String(),
+                },
+                where: 'id = ?',
+                whereArgs: [transactionId],
+              );
+            } else if (isTxDeleted && !isSettlement) {
+              throw Exception(
+                'Cannot restore payment because the associated Bill is deleted. Restore the Bill first.',
+              );
+            }
+          }
+        }
+
+        final now = DateTime.now().toIso8601String();
+        final updateMap = {'is_deleted': 0, 'is_synced': 0, 'updated_at': now};
+
+        await txn.update('cash_entries', updateMap, where: 'id = ?', whereArgs: [cashEntryId]);
+        if (paymentDetailId != null) {
+          await txn.update('payment_details', updateMap, where: 'id = ?', whereArgs: [paymentDetailId]);
+        }
+
+        if (transactionId != null) {
+          final tx = await txn.query(
+            'transactions',
+            columns: ['party_id'],
+            where: 'id = ?',
+            whereArgs: [transactionId],
+          );
+          if (tx.isNotEmpty && tx.first['party_id'] != null) {
+            await PartyDao.reconcileBalance(tx.first['party_id'] as int, db: txn);
+          }
+        }
+      });
+    } catch (e, stack) {
+      AppLogger.e('❌ restoreCashEntry ERROR: $e', e, stack);
       rethrow;
     }
   }

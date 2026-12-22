@@ -35,7 +35,7 @@ class PdfService {
     BuildContext? context,
   }) async {
     if (context != null && !share) {
-      Navigator.push(
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => Scaffold(
@@ -402,6 +402,18 @@ class PdfService {
             template == 'Raza & Ahmad Traders') &&
         InvoiceTemplateConfig.showRazaTemplate) {
       return generateRazaInvoicePdf(
+        party: normalizedParty,
+        invoice: normalizedInvoice,
+        items: items,
+        share: share,
+        businessId: businessId,
+        settings: settings,
+        context: context,
+      );
+    } else if ((template == 'Inam Khattak' ||
+            template == 'Inam Khattak Iron Store') &&
+        InvoiceTemplateConfig.showInamKhattakTemplate) {
+      return generateInamKhattakInvoicePdf(
         party: normalizedParty,
         invoice: normalizedInvoice,
         items: items,
@@ -2766,7 +2778,7 @@ class PdfService {
       ),
     );
 
-    await _handleOutput(pdf, share, "Receipt_$invoiceNumber");
+    await _handleOutput(pdf, share, "Receipt_$invoiceNumber", context: context);
   }
 
   static Future<void> generateKhanbazInvoicePdf({
@@ -2922,7 +2934,7 @@ class PdfService {
                     pw.Text(
                       businessName.toUpperCase(),
                       style: pw.TextStyle(
-                        fontSize: 14,
+                        fontSize: 18,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
@@ -9316,6 +9328,556 @@ class PdfService {
     final safeNumber = invoiceNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
     if (context == null || context.mounted) {
       await _handleOutput(pdf, share, 'Raza_Ahmad_Invoice_$safeNumber.pdf', context: context);
+    }
+  }
+
+  // ===========================================================================
+  // INAM KHATTAK IRON STORE LATAMBER TEMPLATE (Authentic Urdu Bill Pad)
+  // ===========================================================================
+  static Future<pw.Document> buildInamKhattakInvoiceDocument({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    required dynamic businessId,
+    dynamic settings,
+  }) async {
+    items = _mergeDuplicateItems(items);
+    final pdf = pw.Document();
+
+    final font = pw.Font.ttf(
+      await rootBundle.load("assets/fonts/Roboto-Regular.ttf"),
+    );
+
+    pw.Font? urduFont;
+    try {
+      urduFont = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Amiri-Regular.ttf'),
+      );
+    } catch (_) {}
+    if (urduFont == null) {
+      try {
+        urduFont = pw.Font.ttf(
+          await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
+        );
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.amiriRegular();
+      } catch (_) {}
+    }
+    if (urduFont == null) {
+      try {
+        urduFont = await PdfGoogleFonts.notoNaskhArabicRegular();
+      } catch (_) {}
+    }
+
+    final fallbackList = <pw.Font>[if (urduFont != null) urduFont];
+
+    pw.Widget uText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+    }) {
+      return pw.Text(
+        UrduReshaper.reshape(text),
+        textDirection: pw.TextDirection.rtl,
+        textAlign: textAlign,
+        style: style != null
+            ? style.copyWith(font: urduFont ?? style.font)
+            : pw.TextStyle(font: urduFont),
+      );
+    }
+
+    pw.Widget smartText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+    }) {
+      final hasUrdu = RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]').hasMatch(text);
+      if (hasUrdu) {
+        return uText(text, style: style, textAlign: textAlign);
+      }
+      return pw.Text(
+        text,
+        textAlign: textAlign,
+        style: style != null
+            ? style.copyWith(fontFallback: fallbackList)
+            : pw.TextStyle(font: font, fontFallback: fallbackList),
+      );
+    }
+
+    // Authentic navy-blue bill pad palette
+    const navy = PdfColor.fromInt(0xFF1F2B6C);
+    const softBlueBg = PdfColor.fromInt(0xFFE8ECF8);
+    const lightRowBg = PdfColor.fromInt(0xFFF6F8FD);
+    const borderBlue = PdfColor.fromInt(0xFF34458C);
+
+    final rawDate = invoice['transaction_date'] ?? invoice['created_at'] ?? DateTime.now().toIso8601String();
+    String formattedDate = '-';
+    try {
+      formattedDate = DateFormat('dd/MM/yyyy').format(DateTime.parse(rawDate.toString()));
+    } catch (_) {}
+
+    final rawInvoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    final invoiceNumber = rawInvoiceNo.toString().isNotEmpty && rawInvoiceNo.toString() != '-'
+        ? rawInvoiceNo.toString()
+        : '14531';
+
+    final partyName = (party['name'] ?? 'Walk-in Customer').toString();
+    final partyPhone = (party['phone'] ?? '').toString().trim();
+    final partyAddress = (party['address'] ?? '').toString().trim();
+
+    final rawTotal = (invoice['total'] as num?)?.toDouble() ?? 0.0;
+    final discount = (invoice['discount'] as num?)?.toDouble() ?? 0.0;
+    final received = (invoice['received'] ?? invoice['paid_amount'] as num?)?.toDouble() ?? 0.0;
+    final prevBalance = (invoice['previous_balance'] as num?)?.toDouble() ?? 0.0;
+    final netBalance = prevBalance + rawTotal - received;
+
+    String fmtNum(num v) {
+      if (v % 1 == 0) return v.toInt().toString();
+      return v.toStringAsFixed(2);
+    }
+
+    // Build table rows (minimum 20 rows on A4 so the bill pad fills the full page)
+    final totalRows = items.length > 20 ? items.length : 20;
+    final List<pw.TableRow> tableRows = [
+      // Header Row (RTL: left-to-right in PDF table = Amount | Rate | Description | Qty | No.)
+      pw.TableRow(
+        decoration: const pw.BoxDecoration(color: navy),
+        children: [
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: pw.Center(
+              child: uText('رقم', style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: pw.Center(
+              child: uText('ریٹ', style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+            child: pw.Center(
+              child: uText('تفصیل', style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: pw.Center(
+              child: uText('تعداد', style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+            child: pw.Center(
+              child: uText('نمبر', style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    for (int i = 0; i < totalRows; i++) {
+      final hasItem = i < items.length;
+      final item = hasItem ? items[i] : null;
+
+      String qtyText = '';
+      String descText = '';
+      String rateText = '';
+      String amountText = '';
+
+      if (item != null) {
+        final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+        final unit = (item['sale_unit'] ?? item['base_unit'] ?? '').toString().trim();
+        final rate = (item['price'] as num?)?.toDouble() ?? 0.0;
+        final lineTotal = (item['total'] as num?)?.toDouble() ?? (qty * rate);
+
+        qtyText = unit.isNotEmpty ? '${fmtNum(qty)} $unit' : fmtNum(qty);
+        descText = (item['product_name'] ?? item['name'] ?? '').toString();
+        rateText = fmtNum(rate);
+        amountText = fmtNum(lineTotal);
+      }
+
+      tableRows.add(
+        pw.TableRow(
+          decoration: pw.BoxDecoration(
+            color: i % 2 == 1 ? lightRowBg : PdfColors.white,
+          ),
+          children: [
+            pw.Container(
+              height: 25,
+              alignment: pw.Alignment.center,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4),
+              child: pw.Text(
+                amountText,
+                style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black, fontFallback: fallbackList),
+              ),
+            ),
+            pw.Container(
+              height: 25,
+              alignment: pw.Alignment.center,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4),
+              child: pw.Text(
+                rateText,
+                style: pw.TextStyle(fontSize: 10.5, color: PdfColors.black, fontFallback: fallbackList),
+              ),
+            ),
+            pw.Container(
+              height: 25,
+              alignment: pw.Alignment.centerRight,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 6),
+              child: smartText(
+                descText,
+                style: const pw.TextStyle(fontSize: 10.5, color: PdfColors.black),
+                textAlign: pw.TextAlign.right,
+              ),
+            ),
+            pw.Container(
+              height: 25,
+              alignment: pw.Alignment.center,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4),
+              child: smartText(
+                qtyText,
+                style: const pw.TextStyle(fontSize: 10, color: PdfColors.black),
+              ),
+            ),
+            pw.Container(
+              height: 25,
+              color: navy,
+              alignment: pw.Alignment.center,
+              child: pw.Text(
+                '${i + 1}',
+                style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(20),
+        theme: pw.ThemeData.withFont(base: font, bold: font, fontFallback: fallbackList),
+        build: (ctx) => [
+          // ================= HEADER BANNER =================
+          pw.Container(
+            decoration: pw.BoxDecoration(
+              color: softBlueBg,
+              border: pw.Border.all(color: borderBlue, width: 1.5),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Padding(
+                  padding: const pw.EdgeInsets.fromLTRB(10, 8, 10, 6),
+                  child: pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      // Left decorative steel rebar stack graphic (matching bill pad)
+                      pw.Container(
+                        width: 68,
+                        height: 46,
+                        padding: const pw.EdgeInsets.all(4),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.white,
+                          border: pw.Border.all(color: borderBlue, width: 0.8),
+                          borderRadius: pw.BorderRadius.circular(4),
+                        ),
+                        child: pw.Column(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+                          children: [
+                            for (int r = 0; r < 4; r++)
+                              pw.Row(
+                                mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  for (int c = 0; c < 6; c++)
+                                    pw.Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: pw.BoxDecoration(
+                                        color: (r + c) % 2 == 0 ? navy : borderBlue,
+                                        shape: pw.BoxShape.circle,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      pw.SizedBox(width: 8),
+                      // Right Store Title & Tagline
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.end,
+                          children: [
+                            uText(
+                              'انعام خٹک آئرن سٹور لتمبر',
+                              style: pw.TextStyle(
+                                color: navy,
+                                fontSize: 20,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                              textAlign: pw.TextAlign.right,
+                            ),
+                            pw.SizedBox(height: 3),
+                            uText(
+                              'ہمارے ہاں ہر قسم کے گارڈر، ٹی آئرن، سریا، پلاسٹک اور پینٹ بازار سے با رعایت دستیاب ہے۔',
+                              style: pw.TextStyle(
+                                color: navy,
+                                fontSize: 9.5,
+                              ),
+                              textAlign: pw.TextAlign.right,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Dark Blue Phone & Serial Number Strip
+                pw.Container(
+                  color: navy,
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Row(
+                        children: [
+                          pw.Text(
+                            invoiceNumber,
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.SizedBox(width: 4),
+                          uText(
+                            'نمبر:',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      pw.Row(
+                        children: [
+                          pw.Text(
+                            '0315-9402614 / 0345-9772898',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.SizedBox(width: 5),
+                          uText(
+                            'انعام خٹک:',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          pw.SizedBox(height: 6),
+
+          // ================= CUSTOMER & DATE LINE =================
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Row(
+                children: [
+                  pw.Text(
+                    formattedDate,
+                    style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy),
+                  ),
+                  pw.SizedBox(width: 4),
+                  uText('تاریخ:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: navy)),
+                ],
+              ),
+              pw.Expanded(
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.end,
+                  children: [
+                    pw.Flexible(
+                      child: smartText(
+                        [
+                          partyName,
+                          if (partyPhone.isNotEmpty) partyPhone,
+                          if (partyAddress.isNotEmpty) partyAddress,
+                        ].join(' - '),
+                        style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                        textAlign: pw.TextAlign.right,
+                      ),
+                    ),
+                    pw.SizedBox(width: 6),
+                    uText('بل بنام:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: navy)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          pw.SizedBox(height: 5),
+
+          // ================= 5-COLUMN RTL TABLE =================
+          pw.Table(
+            border: pw.TableBorder.all(color: borderBlue, width: 0.9),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1.5), // رقم (Amount)
+              1: pw.FlexColumnWidth(1.3), // ریٹ (Rate)
+              2: pw.FlexColumnWidth(4.0), // تفصیل (Description)
+              3: pw.FlexColumnWidth(1.2), // تعداد (Qty)
+              4: pw.FixedColumnWidth(24), // نمبر (No.)
+            },
+            children: tableRows,
+          ),
+
+          // ================= TOTAL & SUMMARY BAR =================
+          pw.Table(
+            border: pw.TableBorder.all(color: borderBlue, width: 0.9),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1.5),
+              1: pw.FlexColumnWidth(6.5),
+            },
+            children: [
+              pw.TableRow(
+                children: [
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+                    alignment: pw.Alignment.center,
+                    child: pw.Text(
+                      fmtNum(rawTotal),
+                      style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: navy),
+                    ),
+                  ),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+                    color: navy,
+                    alignment: pw.Alignment.center,
+                    child: uText(
+                      'ٹوٹل رقم',
+                      style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              if (discount > 0)
+                pw.TableRow(
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(fmtNum(discount), style: const pw.TextStyle(fontSize: 9)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+                      alignment: pw.Alignment.centerRight,
+                      child: uText('رعایت (Discount)', style: pw.TextStyle(fontSize: 9, color: navy)),
+                    ),
+                  ],
+                ),
+              if (received > 0)
+                pw.TableRow(
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(fmtNum(received), style: const pw.TextStyle(fontSize: 9)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+                      alignment: pw.Alignment.centerRight,
+                      child: uText('وصول (Paid)', style: pw.TextStyle(fontSize: 9, color: navy)),
+                    ),
+                  ],
+                ),
+              if (InvoiceTemplateConfig.showPreviousBalanceInInvoice && prevBalance != 0)
+                pw.TableRow(
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(fmtNum(prevBalance), style: const pw.TextStyle(fontSize: 9)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+                      alignment: pw.Alignment.centerRight,
+                      child: uText('سابقہ بقایا (Previous Balance)', style: pw.TextStyle(fontSize: 9, color: navy)),
+                    ),
+                  ],
+                ),
+              if (InvoiceTemplateConfig.showPreviousBalanceInInvoice && (prevBalance != 0 || received > 0))
+                pw.TableRow(
+                  children: [
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                      alignment: pw.Alignment.center,
+                      child: pw.Text(fmtNum(netBalance), style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                    ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                      alignment: pw.Alignment.centerRight,
+                      child: uText('کل بقایا (Net Balance)', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+
+          pw.SizedBox(height: 16),
+
+          // ================= FOOTER (SIGNATURE & ADDRESS) =================
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Row(
+                children: [
+                  pw.Container(width: 75, height: 1, color: borderBlue),
+                  pw.SizedBox(width: 4),
+                  uText('دستخط', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+                ],
+              ),
+              uText(
+                'کالج کالونی نزد باچا محل لتمبر',
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: navy),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return pdf;
+  }
+
+  static Future<void> generateInamKhattakInvoicePdf({
+    required Map<String, dynamic> party,
+    required Map<String, dynamic> invoice,
+    required List<Map<String, dynamic>> items,
+    bool share = false,
+    required dynamic businessId,
+    dynamic settings,
+    BuildContext? context,
+  }) async {
+    final pdf = await buildInamKhattakInvoiceDocument(
+      party: party,
+      invoice: invoice,
+      items: items,
+      businessId: businessId,
+      settings: settings,
+    );
+
+    final rawInvoiceNo = invoice['invoice_no'] ?? invoice['bill_no'] ?? '-';
+    final invoiceNumber = rawInvoiceNo.toString().isNotEmpty && rawInvoiceNo.toString() != '-'
+        ? rawInvoiceNo.toString()
+        : '14531';
+    final safeNumber = invoiceNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (context == null || context.mounted) {
+      await _handleOutput(pdf, share, 'Inam_Khattak_Invoice_$safeNumber.pdf', context: context);
     }
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/animations/shimmer_loading.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/data/daos/bank_account_dao.dart';
@@ -66,11 +67,19 @@ class _PartyListScreenState extends State<PartyListScreen>
 
 
   Future<void> _load() async {
-    _userRole = await UserDao.getUserRole();
-    final businessId = await UserDao.getActiveBusinessId();
-    await PartyDao.reconcileAllBalances(businessId);
-    customers = await PartyDao.getPartySummary(businessId: businessId, type: 'customer');
-    suppliers = await PartyDao.getPartySummary(businessId: businessId, type: 'supplier');
+    final results = await Future.wait([
+      UserDao.getUserRole(),
+      UserDao.getActiveBusinessId(),
+    ]);
+    _userRole = results[0] as String;
+    final businessId = results[1] as int;
+
+    final partyLists = await Future.wait([
+      PartyDao.getPartySummary(businessId: businessId, type: 'customer'),
+      PartyDao.getPartySummary(businessId: businessId, type: 'supplier'),
+    ]);
+    customers = partyLists[0];
+    suppliers = partyLists[1];
 
     filteredCustomers = List.from(customers);
     filteredSuppliers = List.from(suppliers);
@@ -209,7 +218,7 @@ class _PartyListScreenState extends State<PartyListScreen>
                   child: Padding(
                     padding: EdgeInsets.all(width < 600 ? 16 : 24),
                     child: loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const ListShimmerSkeleton(itemCount: 7, itemHeight: 68)
                         : _content(isMobile: width < 600),
                   ),
                 ),

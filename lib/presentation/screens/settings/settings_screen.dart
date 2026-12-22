@@ -41,6 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _showInvestors = InvoiceTemplateConfig.showInvestors;
   bool _showQarza = InvoiceTemplateConfig.showQarza;
   bool _showDirectSales = InvoiceTemplateConfig.showDirectSales;
+  bool _showReserveStock = InvoiceTemplateConfig.showReserveStock;
   bool _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
   bool _enableStockAdjustment = InvoiceTemplateConfig.enableStockAdjustment;
 
@@ -87,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _showInvestors = InvoiceTemplateConfig.showInvestors;
       _showQarza = InvoiceTemplateConfig.showQarza;
       _showDirectSales = InvoiceTemplateConfig.showDirectSales;
+      _showReserveStock = InvoiceTemplateConfig.showReserveStock;
       _enableRoleBasedAccess = InvoiceTemplateConfig.enableRoleBasedAccess;
       _enableStockAdjustment = InvoiceTemplateConfig.enableStockAdjustment;
 
@@ -137,6 +139,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (name == 'show_direct_sales') {
         InvoiceTemplateConfig.showDirectSales = val;
         _showDirectSales = val;
+      } else if (name == 'show_reserve_stock') {
+        InvoiceTemplateConfig.showReserveStock = val;
+        _showReserveStock = val;
       } else if (name == 'enable_role_based_access') {
         InvoiceTemplateConfig.enableRoleBasedAccess = val;
         _enableRoleBasedAccess = val;
@@ -410,6 +415,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 const SizedBox(height: 24),
                                 _securitySection(),
                                 const SizedBox(height: 24),
+                                if (_userRole != 'SALESMAN') ...[
+                                  _recycleBinSection(),
+                                  const SizedBox(height: 24),
+                                ],
                                 _dataSection(),
                                 const SizedBox(height: 24),
                                 _logoutSection(),
@@ -629,6 +638,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
+          title: const Text('Show Reserve Stock Module?'),
+          subtitle: const Text('Enable or disable Reserved Sales screen and reserve stock option in sales.'),
+          value: _showReserveStock,
+          onChanged: (val) => _toggleFeature('show_reserve_stock', val),
+          activeThumbColor: const Color(0xFF1152D4),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
           title: Text(loc?.enableRoleBasedAccess ?? 'Enable Role-Based Access & Staff Management?'),
           subtitle: Text(loc?.enableRoleRestrictionsDesc ?? 'Enable role restrictions (e.g., restrict salesman from deleting entries) and show Staff Management.'),
           value: _enableRoleBasedAccess,
@@ -677,6 +694,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: _changeSecretCodeDialog,
             ),
           ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _recycleBinSection() => _Section(
+    icon: Icons.delete_sweep_outlined,
+    title: 'Data Recovery',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'View and restore deleted bills and payments.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.restore_from_trash),
+          label: const Text('Recycle Bin'),
+          onPressed: () {
+            Navigator.pushNamed(context, AppRoutes.deletedItems);
+          },
         ),
       ],
     ),

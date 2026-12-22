@@ -292,14 +292,16 @@ class _LoginScreenState extends State<LoginScreen> {
         if (pass.isEmpty) throw 'Please enter your local PIN';
         setState(() => isSyncing = true);
 
-        // 🔒 Remote check blocked status
-        await UserDao.checkRemoteUserBlockedStatus();
         if (await UserDao.isCurrentUserBlocked()) {
           throw 'Your account has been blocked by the administrator. Please contact your Super Admin to restore access.';
         }
 
         final ok = await UserDao.login(pass);
         if (!ok) throw 'Invalid PIN';
+
+        // 🔒 Refresh remote blocked status in the background without blocking UI navigation
+        UserDao.checkRemoteUserBlockedStatus().catchError((_) => false);
+
         if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(context, AppRoutes.dashboard, (route) => false);
       } else if (mode == AuthMode.createNew) {

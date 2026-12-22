@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import 'package:inventory_management_system/core/animations/app_animations.dart';
 import 'package:inventory_management_system/core/routes/app_routes.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 import 'package:inventory_management_system/core/theme/app_colors.dart';
@@ -22,7 +23,6 @@ import 'package:inventory_management_system/core/config/invoice_template_config.
 import 'package:inventory_management_system/core/utils/currency_formatter.dart';
 import 'package:inventory_management_system/l10n/app_localizations.dart';
 
-import '../../../data/daos/party_dao.dart';
 
 /* ========================= BREAKPOINTS ========================= */
 
@@ -57,6 +57,8 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   bool loading = true;
+  double _loadingProgress = 0.1;
+  String _loadingStatus = 'Initializing dashboard...';
   Timer? _searchDebounce;
 
   int totalProducts = 0;
@@ -149,42 +151,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _loadDashboard() async {
+    if (mounted) {
+      setState(() {
+        _loadingProgress = 0.15;
+        _loadingStatus = 'Loading business settings...';
+      });
+    }
     final businessId = await UserDao.getActiveBusinessId();
-    await InvoiceTemplateConfig.initialize(businessId);
-    _userRole = await UserDao.getUserRole();
-    await PartyDao.reconcileAllBalances(businessId);
 
-    final b = await BusinessDao.getById(businessId);
+    if (mounted) {
+      setState(() {
+        _loadingProgress = 0.45;
+        _loadingStatus = 'Calculating totals & stock...';
+      });
+    }
+    final initResults = await Future.wait([
+      InvoiceTemplateConfig.initialize(businessId),
+      UserDao.getUserRole(),
+      BusinessDao.getById(businessId),
+      DashboardDao.cashInHand(businessId),
+      DashboardDao.todaysSales(businessId),
+      DashboardDao.todaysPurchases(businessId),
+      DashboardDao.recentSales(businessId, searchQuery: _searchQuery),
+      DashboardDao.recentPurchases(businessId, searchQuery: _searchQuery),
+      DashboardDao.getDailySales(businessId, days: 7),
+      DashboardDao.getBusinessStats(
+        businessId,
+        startDate: _startDate,
+        endDate: _endDate,
+      ),
+    ]);
+
+    if (mounted) {
+      setState(() {
+        _loadingProgress = 0.9;
+        _loadingStatus = 'Preparing overview...';
+      });
+    }
+
+    _userRole = initResults[1] as String;
+    final b = initResults[2] as Map<String, dynamic>?;
     if (b != null && b['name'] != null) {
       businessName = b['name'].toString();
     } else {
       businessName = 'Dashboard';
     }
 
-    totalProducts = await DashboardDao.totalProducts(businessId);
-    totalReceivable = await DashboardDao.totalReceivable(businessId);
-    totalPayable = await DashboardDao.totalPayable(businessId);
-    totalStockValue = await DashboardDao.totalStockValue(businessId);
-    cashInHand = await DashboardDao.cashInHand(businessId);
+    cashInHand = initResults[3] as double;
+    todaysSales = initResults[4] as double;
+    todaysPurchases = initResults[5] as double;
+    recentSales = initResults[6] as List<Map<String, dynamic>>;
+    recentPurchases = initResults[7] as List<Map<String, dynamic>>;
+    dailySales = initResults[8] as List<Map<String, dynamic>>;
 
-    todaysSales = await DashboardDao.todaysSales(businessId);
-    todaysPurchases = await DashboardDao.todaysPurchases(businessId);
-
-    recentSales = await DashboardDao.recentSales(
-      businessId,
-      searchQuery: _searchQuery,
-    );
-    recentPurchases = await DashboardDao.recentPurchases(
-      businessId,
-      searchQuery: _searchQuery,
-    );
-    dailySales = await DashboardDao.getDailySales(businessId, days: 7);
-
-    final stats = await DashboardDao.getBusinessStats(
-      businessId,
-      startDate: _startDate,
-      endDate: _endDate,
-    );
+    final stats = initResults[9] as Map<String, dynamic>;
+    totalProducts = (stats['products'] as num?)?.toInt() ?? 0;
+    totalReceivable = (stats['receivable'] as num?)?.toDouble() ?? 0.0;
+    totalPayable = (stats['payable'] as num?)?.toDouble() ?? 0.0;
+    totalStockValue = (stats['inventory_value'] as num?)?.toDouble() ?? 0.0;
     periodSales = (stats['sales'] as num?)?.toDouble() ?? 0.0;
     periodPurchases = (stats['purchases'] as num?)?.toDouble() ?? 0.0;
     periodExpenses = (stats['expenses'] as num?)?.toDouble() ?? 0.0;
@@ -243,7 +267,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < kTabletWidth;
+            return Stack(
+              children: [
+                DashboardShimmerSkeleton(isMobile: isMobile),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 24,
+                  child: Center(
+                    child: Container(
+                      width: 320,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 16,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _loadingStatus,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: _loadingProgress,
+                              minHeight: 6,
+                              backgroundColor: const Color(0xFFE8ECF8),
+                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
     }
 
     return PopScope(
@@ -605,6 +683,60 @@ class _StatsGridState extends State<_StatsGrid> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final cards = <Widget>[
+      _card(
+        context,
+        0,
+        loc?.totalProducts ?? 'Total Products',
+        widget.totalProducts,
+        Icons.inventory_2,
+        AppColors.primary,
+        isCurrency: false,
+      ),
+      _card(
+        context,
+        1,
+        loc?.receivable ?? 'Receivable',
+        widget.receivable,
+        Icons.arrow_downward,
+        AppColors.success,
+      ),
+      _card(
+        context,
+        2,
+        loc?.payable ?? 'Payable',
+        widget.payable,
+        Icons.arrow_upward,
+        Theme.of(context).colorScheme.error,
+      ),
+      _card(
+        context,
+        3,
+        loc?.stockValue ?? 'Stock Value',
+        widget.stockValue,
+        Icons.store,
+        AppColors.textDark,
+      ),
+      _profitCard(
+        context,
+        4,
+        loc?.grossProfit ?? 'Gross Profit',
+        widget.grossProfit,
+        widget.grossProfit >= 0
+            ? AppColors.success
+            : Theme.of(context).colorScheme.error,
+      ),
+      _profitCard(
+        context,
+        5,
+        loc?.netProfit ?? 'Net Profit',
+        widget.netProfit,
+        widget.netProfit >= 0
+            ? AppColors.success
+            : Theme.of(context).colorScheme.error,
+      ),
+    ];
+
     if (widget.isMobile) {
       return GridView.count(
         crossAxisCount: 2,
@@ -613,52 +745,7 @@ class _StatsGridState extends State<_StatsGrid> {
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
         childAspectRatio: 1.1,
-        children: [
-          _card(
-            context,
-            loc?.totalProducts ?? 'Total Products',
-            '${widget.totalProducts}',
-            Icons.inventory_2,
-            AppColors.primary,
-          ),
-          _card(
-            context,
-            loc?.receivable ?? 'Receivable',
-            'Rs ${_currency.format(widget.receivable)}',
-            Icons.arrow_downward,
-            AppColors.success,
-          ),
-          _card(
-            context,
-            loc?.payable ?? 'Payable',
-            'Rs ${_currency.format(widget.payable)}',
-            Icons.arrow_upward,
-            Theme.of(context).colorScheme.error,
-          ),
-          _card(
-            context,
-            loc?.stockValue ?? 'Stock Value',
-            'Rs ${_currency.format(widget.stockValue)}',
-            Icons.store,
-            AppColors.textDark,
-          ),
-          _profitCard(
-            context,
-            loc?.grossProfit ?? 'Gross Profit',
-            widget.grossProfit,
-            widget.grossProfit >= 0
-                ? AppColors.success
-                : Theme.of(context).colorScheme.error,
-          ),
-          _profitCard(
-            context,
-            loc?.netProfit ?? 'Net Profit',
-            widget.netProfit,
-            widget.netProfit >= 0
-                ? AppColors.success
-                : Theme.of(context).colorScheme.error,
-          ),
-        ],
+        children: cards,
       );
     }
 
@@ -671,118 +758,25 @@ class _StatsGridState extends State<_StatsGrid> {
         mainAxisSpacing: 10,
         childAspectRatio: 1.7,
       ),
-      children: [
-        _card(
-          context,
-          loc?.totalProducts ?? 'Total Products',
-          '${widget.totalProducts}',
-          Icons.inventory_2,
-          AppColors.primary,
-        ),
-        _card(
-          context,
-          loc?.receivable ?? 'Receivable',
-          'Rs ${_currency.format(widget.receivable)}',
-          Icons.arrow_downward,
-          AppColors.success,
-        ),
-        _card(
-          context,
-          loc?.payable ?? 'Payable',
-          'Rs ${_currency.format(widget.payable)}',
-          Icons.arrow_upward,
-          Theme.of(context).colorScheme.error,
-        ),
-        _card(
-          context,
-          loc?.stockValue ?? 'Stock Value',
-          'Rs ${_currency.format(widget.stockValue)}',
-          Icons.store,
-          AppColors.textDark,
-        ),
-        _profitCard(
-          context,
-          loc?.grossProfit ?? 'Gross Profit',
-          widget.grossProfit,
-          widget.grossProfit >= 0
-              ? AppColors.success
-              : Theme.of(context).colorScheme.error,
-        ),
-        _profitCard(
-          context,
-          loc?.netProfit ?? 'Net Profit',
-          widget.netProfit,
-          widget.netProfit >= 0
-              ? AppColors.success
-              : Theme.of(context).colorScheme.error,
-        ),
-      ],
+      children: cards,
     );
   }
 
   Widget _card(
     BuildContext context,
+    int index,
     String title,
-    String value,
+    num value,
     IconData icon,
-    Color accentColor,
-  ) {
+    Color accentColor, {
+    bool isCurrency = true,
+  }) {
     final textTheme = Theme.of(context).textTheme;
 
-    return AppCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textLight,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(icon, color: accentColor),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: accentColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _profitCard(
-    BuildContext context,
-    String title,
-    double value,
-    Color accentColor,
-  ) {
-    final loc = AppLocalizations.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final formattedAmount = _currency.format(value.abs());
-    final displayValue = _showProfit
-        ? (value < 0 ? '-Rs $formattedAmount' : 'Rs $formattedAmount')
-        : 'Rs ****';
-    final icon = _showProfit ? Icons.visibility : Icons.visibility_off;
-
-    return AppCard(
-      padding: const EdgeInsets.all(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: _toggleProfitVisibility,
+    return AnimatedEntranceCard(
+      index: index,
+      child: AppCard(
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -800,33 +794,89 @@ class _StatsGridState extends State<_StatsGrid> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton(
-                  icon: Icon(
-                    icon,
-                    color: accentColor,
-                    size: 20,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: _toggleProfitVisibility,
-                  tooltip: _showProfit
-                      ? (loc?.hideProfit ?? 'Hide Profit')
-                      : (InvoiceTemplateConfig.requirePasswordForProfit
-                          ? (loc?.showProfitSecretRequired ??
-                              'Show Profit (Secret Password required)')
-                          : (loc?.showProfit ?? 'Show Profit')),
-                ),
+                Icon(icon, color: accentColor),
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              displayValue,
+            AnimatedCounter(
+              value: value,
+              isCurrency: isCurrency,
               style: textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: accentColor,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profitCard(
+    BuildContext context,
+    int index,
+    String title,
+    double value,
+    Color accentColor,
+  ) {
+    final loc = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final icon = _showProfit ? Icons.visibility : Icons.visibility_off;
+
+    return AnimatedEntranceCard(
+      index: index,
+      child: AppCard(
+        padding: const EdgeInsets.all(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _toggleProfitVisibility,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textLight,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: Icon(
+                      icon,
+                      color: accentColor,
+                      size: 20,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: _toggleProfitVisibility,
+                    tooltip: _showProfit
+                        ? (loc?.hideProfit ?? 'Hide Profit')
+                        : (InvoiceTemplateConfig.requirePasswordForProfit
+                            ? (loc?.showProfitSecretRequired ??
+                                'Show Profit (Secret Password required)')
+                            : (loc?.showProfit ?? 'Show Profit')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AnimatedCounter(
+                value: value,
+                isCurrency: true,
+                masked: !_showProfit,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: accentColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -932,26 +982,30 @@ class _PeriodSummaryCards extends StatelessWidget {
   ) {
     final textTheme = Theme.of(context).textTheme;
 
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodyMedium?.copyWith(color: AppColors.textLight),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Rs ${_currency.format(value)}',
-            style: textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: accentColor,
+    return AnimatedEntranceCard(
+      index: 6,
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodyMedium?.copyWith(color: AppColors.textLight),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            AnimatedCounter(
+              value: value,
+              isCurrency: true,
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: accentColor,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -972,35 +1026,38 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : [],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          title,
-          style: TextStyle(
-            color: isSelected ? Colors.white : Colors.grey.shade700,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+    return AnimatedPressButton(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppAnimations.normalDuration,
+          curve: AppAnimations.interactionCurve,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.grey.shade200,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : [],
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            title,
+            style: TextStyle(
+              color: isSelected ? Colors.white : Colors.grey.shade700,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
           ),
         ),
       ),
@@ -1098,12 +1155,15 @@ class _ExpandableTxList extends StatelessWidget {
         final isReturn = (head['is_return'] as num?)?.toInt() == 1 ||
             (head['bill_no']?.toString().startsWith('RET-') ?? false);
 
-        return AppCard(
-          padding: EdgeInsets.zero,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              leading: CircleAvatar(
+        return AnimatedListItem(
+          key: ValueKey('tx_$txId'),
+          index: index,
+          child: AppCard(
+            padding: EdgeInsets.zero,
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                leading: CircleAvatar(
                 backgroundColor: isReturn
                     ? Colors.deepOrange.withValues(alpha: 0.12)
                     : (isSale
@@ -1432,6 +1492,7 @@ class _ExpandableTxList extends StatelessWidget {
               }).toList(),
             ),
           ),
+        ),
         );
       },
     );

@@ -1266,4 +1266,75 @@ WHERE t.party_id = ?
     }
     return 0.0;
   }
+
+  static Future<List<Map<String, dynamic>>> fetchDeletedTransactions({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    String where = 't.is_deleted = 1';
+    List<dynamic> args = [];
+
+    if (fromDate != null && toDate != null) {
+      where += ' AND date(COALESCE(t.transaction_date, t.created_at)) BETWEEN date(?) AND date(?)';
+      args.addAll([fromDate, toDate]);
+    }
+
+    return await db.rawQuery('''
+      SELECT 
+        t.id,
+        t.type,
+        t.total,
+        t.bill_no,
+        COALESCE(t.transaction_date, t.created_at) as created_at,
+        t.sale_mode,
+        t.sale_status,
+        p.name as party_name,
+        GROUP_CONCAT(pr.name, ', ') as product_names
+      FROM transactions t
+      LEFT JOIN parties p ON t.party_id = p.id
+      LEFT JOIN transaction_items i ON t.id = i.transaction_id
+      LEFT JOIN products pr ON pr.id = i.product_id
+      WHERE $where
+      GROUP BY t.id
+      ORDER BY t.updated_at DESC
+    ''', args);
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchDeletedCashEntries({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+
+    String where = 'ce.is_deleted = 1 AND (t.id IS NULL OR t.is_deleted = 0)';
+    List<dynamic> args = [];
+
+    if (fromDate != null && toDate != null) {
+      where += ' AND date(ce.created_at) BETWEEN date(?) AND date(?)';
+      args.addAll([fromDate, toDate]);
+    }
+
+    return await db.rawQuery('''
+      SELECT 
+        ce.id,
+        ce.type,
+        ce.amount,
+        ce.created_at,
+        t.bill_no,
+        t.id as transaction_id,
+        p.name as party_name,
+        pd.payment_type,
+        pd.bank_name,
+        pd.account,
+        pd.transaction_ref
+      FROM cash_entries ce
+      LEFT JOIN transactions t ON ce.transaction_id = t.id
+      LEFT JOIN parties p ON t.party_id = p.id
+      LEFT JOIN payment_details pd ON ce.payment_detail_id = pd.id
+      WHERE $where
+      ORDER BY ce.updated_at DESC
+    ''', args);
+  }
 }

@@ -187,21 +187,56 @@ class _SalesmanDetailScreenState extends State<SalesmanDetailScreen> with Single
                   Text(loc?.selectAll ?? 'Select All'),
                 ],
               ),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.picture_as_pdf),
-                label: Text(loc?.printPdf ?? 'Print PDF'),
-                onPressed: selectedCustomerIds.isEmpty
-                    ? null
-                    : () async {
-                        final selected = customerSummary
-                            .where((c) => selectedCustomerIds.contains(c['customer_id']))
-                            .toList();
-                        await PdfService.generateSalesmanCustomerReportPdf(
-                          salesman: widget.salesman,
-                          customers: selected,
-                          context: context,
-                        );
-                      },
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.print, size: 20),
+                    label: Text(loc?.printRecoverySheet ?? 'Print Recovery Sheet'),
+                    onPressed: selectedCustomerIds.isEmpty
+                        ? null
+                        : () async {
+                            final recoveryCustomers = customerSummary
+                                .where((c) => selectedCustomerIds.contains(c['customer_id']))
+                                .map((c) => {
+                                      'id': c['customer_id'],
+                                      'name': c['customer_name'],
+                                      'address': c['customer_address'] ??
+                                          c['address'] ??
+                                          c['customer_phone'] ??
+                                          '-',
+                                      'total_amount': (c['total_sale'] as num?)?.toDouble() ?? 0.0,
+                                      'settled_amount': (c['received_amount'] as num?)?.toDouble() ?? 0.0,
+                                    })
+                                .toList();
+                            await PdfService.generateCustomerRecoverySheet(
+                              context: context,
+                              customers: recoveryCustomers,
+                            );
+                          },
+                  ),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: Text(loc?.printPdf ?? 'Print PDF'),
+                    onPressed: selectedCustomerIds.isEmpty
+                        ? null
+                        : () async {
+                            final selected = customerSummary
+                                .where((c) => selectedCustomerIds.contains(c['customer_id']))
+                                .toList();
+                            await PdfService.generateSalesmanCustomerReportPdf(
+                              salesman: widget.salesman,
+                              customers: selected,
+                              context: context,
+                            );
+                          },
+                  ),
+                ],
               ),
             ],
           ),

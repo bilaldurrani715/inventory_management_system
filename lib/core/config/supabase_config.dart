@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:inventory_management_system/core/utils/logger_service.dart';
@@ -15,11 +20,12 @@ enum SupabaseEnvironment {
   internalTestingEnv,
   razaAndAhmadEnv,
   salmanMobileEnv,
+  inamKhattakEnv,
 }
 
 class SupabaseConfig {
   // 🔥 Toggle this variable to switch between configurations
-  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.razaAndAhmadEnv;
+  static const SupabaseEnvironment currentEnv = SupabaseEnvironment.khanbazEnv;
 
   // 🔥 Toggle this to enable/disable Staff Management UI
   static const bool enableStaffManagement = false;
@@ -86,6 +92,12 @@ class SupabaseConfig {
   static const String _salmanMobileAnonKey =
       'sb_publishable_Dux3LlsALWJaM2bciDPAqA_p8Jwd7AR';
 
+  // ================= INAM KHATTAK ENV =================
+  static const String _inamKhattakUrl =
+      'https://abyseetipkrwtsecuygt.supabase.co';
+  static const String _inamKhattakAnonKey =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFieXNlZXRpcGtyd3RzZWN1eWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MTczNjUsImV4cCI6MjA5MTI5MzM2NX0.sgdUm5A9vYgbbtE7FSbyCad3Dc_psAe0RRNDGE_6kdg';
+
   static String get url {
     switch (currentEnv) {
       case SupabaseEnvironment.ibrahimEnv:
@@ -112,6 +124,8 @@ class SupabaseConfig {
         return _razaAndAhmadUrl;
       case SupabaseEnvironment.salmanMobileEnv:
         return _salmanMobileUrl;
+      case SupabaseEnvironment.inamKhattakEnv:
+        return _inamKhattakUrl;
     }
   }
 
@@ -141,6 +155,8 @@ class SupabaseConfig {
         return _razaAndAhmadAnonKey;
       case SupabaseEnvironment.salmanMobileEnv:
         return _salmanMobileAnonKey;
+      case SupabaseEnvironment.inamKhattakEnv:
+        return _inamKhattakAnonKey;
     }
   }
 
@@ -148,11 +164,43 @@ class SupabaseConfig {
   static String get supabasePublishableKey => anonKey;
 
   static Future<void> initialize() async {
+    await _cleanCorruptedWindowsPrefsIfNeeded();
     try {
       await Supabase.initialize(url: url, anonKey: anonKey);
       AppLogger.i('Supabase initialized successfully');
     } catch (e) {
       AppLogger.e('Supabase initialization failed: $e', e);
+    }
+  }
+
+  /// Removes a corrupted or NUL-filled `shared_preferences.json` on Windows
+  /// so `shared_preferences` can recreate it and persist Supabase auth sessions.
+  static Future<void> _cleanCorruptedWindowsPrefsIfNeeded() async {
+    if (!Platform.isWindows) return;
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final prefsFile = File(p.join(supportDir.path, 'shared_preferences.json'));
+      if (!await prefsFile.exists()) return;
+
+      final bytes = await prefsFile.readAsBytes();
+      bool isCorrupted = bytes.isEmpty || bytes.contains(0);
+      if (!isCorrupted) {
+        try {
+          final decoded = jsonDecode(utf8.decode(bytes));
+          if (decoded is! Map) {
+            isCorrupted = true;
+          }
+        } catch (_) {
+          isCorrupted = true;
+        }
+      }
+
+      if (isCorrupted) {
+        await prefsFile.delete();
+        AppLogger.w('Removed corrupted Windows shared_preferences.json at ${prefsFile.path}');
+      }
+    } catch (e) {
+      AppLogger.w('Failed to validate Windows shared_preferences.json: $e');
     }
   }
 
@@ -180,6 +228,8 @@ class SupabaseConfig {
         return 'Raza and Ahmad';
       case SupabaseEnvironment.salmanMobileEnv:
         return 'Salman Mobile';
+      case SupabaseEnvironment.inamKhattakEnv:
+        return 'Inam Khattak';
       case SupabaseEnvironment.defaultEnv:
         return 'Admin';
     }

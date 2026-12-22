@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:intl/intl.dart';
 
+import 'package:inventory_management_system/core/config/invoice_template_config.dart';
 import 'package:inventory_management_system/core/domain/enums/cash_type.dart';
 
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
@@ -38,6 +39,8 @@ import 'package:inventory_management_system/services/pdf_service.dart';
 import 'package:inventory_management_system/services/transaction_service.dart';
 
 import '../../../l10n/app_localizations.dart';
+
+enum _CheckoutPrintMode { none, thermal, normal }
 
 class RetailPosScreen extends StatefulWidget {
 
@@ -131,6 +134,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
   Map<String, dynamic>? selectedCustomer;
   Map<String, String>? walkInDetails;
   bool enableImeiSerial = false;
+  bool isReservedSale = false;
   List<Map<String, dynamic>> saleCustomFields = [];
   bool askCustomerFatherName = false;
   bool askCustomerCnic = false;
@@ -156,6 +160,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
   PaymentType selectedPaymentType = PaymentType.cash;
 
   bool isSaving = false;
+  _CheckoutPrintMode? _activePrintMode;
 
   bool isLoading = true;
 
@@ -1533,7 +1538,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
   }
 
-  Future<void> _completeCheckout({required bool printThermal}) async {
+  Future<void> _completeCheckout({_CheckoutPrintMode printMode = _CheckoutPrintMode.none}) async {
 
     if (cart.isEmpty) {
 
@@ -1567,7 +1572,10 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
     }
 
-    setState(() => isSaving = true);
+    setState(() {
+      isSaving = true;
+      _activePrintMode = printMode;
+    });
 
     try {
 
@@ -1613,7 +1621,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
         paymentDate: DateTime.now(),
 
-        isReservedSale: false,
+        isReservedSale: InvoiceTemplateConfig.showReserveStock && isReservedSale,
 
         discount: calculatedDiscount,
 
@@ -1629,9 +1637,9 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
       );
 
-      // Print thermal receipt if requested
+      // Print receipt or normal invoice if requested
 
-      if (printThermal && mounted) {
+      if (printMode != _CheckoutPrintMode.none && mounted) {
 
         try {
 
@@ -1646,21 +1654,28 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
             if (walkInDetails!['address']?.isNotEmpty == true) printParty['address'] = walkInDetails!['address'];
           }
 
-          await PdfService.generateThermalInvoicePdf(
+          final itemsList = List<Map<String, dynamic>>.from(txDetails['items'] ?? []);
 
-            party: printParty,
-
-            invoice: txDetails,
-
-            items: List<Map<String, dynamic>>.from(txDetails['items'] ?? []),
-
-            context: context,
-
-          );
+          if (printMode == _CheckoutPrintMode.thermal) {
+            await PdfService.generateThermalInvoicePdf(
+              party: printParty,
+              invoice: txDetails,
+              items: itemsList,
+              context: context,
+            );
+          } else if (printMode == _CheckoutPrintMode.normal) {
+            await PdfService.generateInvoicePdf(
+              party: printParty,
+              invoice: txDetails,
+              items: itemsList,
+              share: false,
+              context: context,
+            );
+          }
 
         } catch (printErr) {
 
-          debugPrint('Thermal receipt print error: $printErr');
+          debugPrint('Receipt/Invoice print error: $printErr');
 
         }
 
@@ -1695,6 +1710,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
         cart.clear();
 
         walkInDetails = null;
+        isReservedSale = false;
 
         discountCtrl.text = '0';
 
@@ -1724,7 +1740,12 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
     } finally {
 
-      if (mounted) setState(() => isSaving = false);
+      if (mounted) {
+        setState(() {
+          isSaving = false;
+          _activePrintMode = null;
+        });
+      }
 
       _refocusBarcode();
 
@@ -2724,6 +2745,21 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
                     ),
                   ),
                 ),
+              if (InvoiceTemplateConfig.showReserveStock)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      loc?.reserveProduct ?? 'Reserve product (deliver later)',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                    value: isReservedSale,
+                    onChanged: (val) => setState(() => isReservedSale = val),
+                    activeThumbColor: const Color(0xFF0D9488),
+                  ),
+                ),
             ],
           ),
 
@@ -3463,74 +3499,29 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
             children: [
 
-              // Instant Save Without Printing
-
-              Expanded(
-
-                child: ElevatedButton.icon(
-
-                  style: ElevatedButton.styleFrom(
-
-                    backgroundColor: Colors.blueGrey.shade700,
-
-                    foregroundColor: Colors.white,
-
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-
-                  ),
-
-                  icon: isSaving
-
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-
-                      : const Icon(Icons.check_circle_outline, size: 18),
-
-                  label: Text(loc?.saveSale ?? 'Save Sale', style: const TextStyle(fontWeight: FontWeight.bold)),
-
-                  onPressed: isSaving ? null : () => _completeCheckout(printThermal: false),
-
-                ),
-
+              _buildCheckoutButton(
+                mode: _CheckoutPrintMode.none,
+                backgroundColor: Colors.blueGrey.shade700,
+                icon: Icons.check_circle_outline,
+                label: loc?.saveSale ?? 'Save Sale',
               ),
 
               const SizedBox(width: 8),
 
-              // Save & Thermal Receipt
+              _buildCheckoutButton(
+                mode: _CheckoutPrintMode.normal,
+                backgroundColor: const Color(0xFF4F46E5),
+                icon: Icons.receipt_long,
+                label: 'Print Invoice',
+              ),
 
-              Expanded(
+              const SizedBox(width: 8),
 
-                flex: 2,
-
-                child: ElevatedButton.icon(
-
-                  style: ElevatedButton.styleFrom(
-
-                    backgroundColor: const Color(0xFF0D9488),
-
-                    foregroundColor: Colors.white,
-
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-
-                    elevation: 2,
-
-                  ),
-
-                  icon: isSaving
-
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-
-                      : const Icon(Icons.print, size: 18),
-
-                  label: Text(loc?.printThermalReceipt ?? 'Print Receipt (Thermal)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-
-                  onPressed: isSaving ? null : () => _completeCheckout(printThermal: true),
-
-                ),
-
+              _buildCheckoutButton(
+                mode: _CheckoutPrintMode.thermal,
+                backgroundColor: const Color(0xFF0D9488),
+                icon: Icons.print,
+                label: loc?.printThermalReceipt ?? 'Print Receipt (Thermal)',
               ),
 
             ],
@@ -3543,6 +3534,43 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
     );
 
+  }
+
+  Widget _buildCheckoutButton({
+    required _CheckoutPrintMode mode,
+    required Color backgroundColor,
+    required IconData icon,
+    required String label,
+  }) {
+    final isThisLoading = isSaving && _activePrintMode == mode;
+    return Expanded(
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: backgroundColor,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          elevation: mode == _CheckoutPrintMode.none ? null : 2,
+        ),
+        icon: isThisLoading
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.grey.shade700,
+                ),
+              )
+            : Icon(icon, size: 18),
+        label: Text(
+          label,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onPressed: isSaving ? null : () => _completeCheckout(printMode: mode),
+      ),
+    );
   }
 
   Widget _quickCashButton(String label, double amount) {

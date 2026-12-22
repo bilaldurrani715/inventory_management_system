@@ -580,52 +580,79 @@ class CloudSyncService {
       if (onProgress != null) {
         onProgress('parties_balance', _syncTables.length, _syncTables.length + 2, totalSynced);
       }
-      final parties = await db.query('parties', where: 'is_deleted = 0');
-      for (var party in parties) {
-        final id = party['id'] as int;
-        final type = party['type'] as String;
+      final parties = await db.query(
+        'parties',
+        columns: ['id', 'type', 'balance'],
+        where: 'is_deleted = 0',
+      );
 
-        final salesRes = await db.rawQuery('''
-          SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-          FROM transactions
-          WHERE party_id = ? AND type = 'sale' AND is_deleted = 0
-        ''', [id]);
-        final double sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
+      final txTotals = await db.rawQuery('''
+        SELECT party_id, type,
+          ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
+        FROM transactions
+        WHERE is_deleted = 0 AND type IN ('sale', 'purchase') AND party_id IS NOT NULL
+        GROUP BY party_id, type
+      ''');
 
-        final purRes = await db.rawQuery('''
-          SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-          FROM transactions
-          WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0
-        ''', [id]);
-        final double purchases = (purRes.first['total'] as num?)?.toDouble() ?? 0.0;
+      final cashTotals = await db.rawQuery('''
+        SELECT t.party_id, c.type,
+          ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
+        FROM cash_entries c
+        JOIN transactions t ON t.id = c.transaction_id
+        WHERE t.is_deleted = 0 AND c.is_deleted = 0 AND t.party_id IS NOT NULL
+        GROUP BY t.party_id, c.type
+      ''');
 
-        final cashInRes = await db.rawQuery('''
-          SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-          FROM cash_entries c
-          JOIN transactions t ON t.id = c.transaction_id
-          WHERE t.party_id = ? AND c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
-        ''', [id]);
-        final double cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-        final cashOutRes = await db.rawQuery('''
-          SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-          FROM cash_entries c
-          JOIN transactions t ON t.id = c.transaction_id
-          WHERE t.party_id = ? AND c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
-        ''', [id]);
-        final double cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-        double balance = 0.0;
-        if (type == 'customer') {
-          balance = sales - purchases - cashIn + cashOut;
+      final Map<int, double> salesByParty = {};
+      final Map<int, double> purchasesByParty = {};
+      for (final row in txTotals) {
+        final pid = row['party_id'] as int?;
+        if (pid == null) continue;
+        final val = (row['total'] as num?)?.toDouble() ?? 0.0;
+        if (row['type'] == 'sale') {
+          salesByParty[pid] = val;
         } else {
-          balance = purchases - sales - cashOut + cashIn;
+          purchasesByParty[pid] = val;
         }
-
-        await db.update('parties', {
-          'balance': balance,
-        }, where: 'id = ?', whereArgs: [id]);
       }
+
+      final Map<int, double> cashInByParty = {};
+      final Map<int, double> cashOutByParty = {};
+      for (final row in cashTotals) {
+        final pid = row['party_id'] as int?;
+        if (pid == null) continue;
+        final val = (row['total'] as num?)?.toDouble() ?? 0.0;
+        if (row['type'] == 'in') {
+          cashInByParty[pid] = val;
+        } else if (row['type'] == 'out') {
+          cashOutByParty[pid] = val;
+        }
+      }
+
+      final batch = db.batch();
+      for (final party in parties) {
+        final id = party['id'] as int;
+        final type = party['type'] as String?;
+        final double sales = salesByParty[id] ?? 0.0;
+        final double purchases = purchasesByParty[id] ?? 0.0;
+        final double cashIn = cashInByParty[id] ?? 0.0;
+        final double cashOut = cashOutByParty[id] ?? 0.0;
+
+        final double balance = (type == 'customer')
+            ? (sales - purchases - cashIn + cashOut)
+            : (purchases - sales - cashOut + cashIn);
+
+        final oldBalance = (party['balance'] as num?)?.toDouble() ?? 0.0;
+        if ((balance - oldBalance).abs() > 0.0001) {
+          batch.update(
+            'parties',
+            {'balance': balance},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+      }
+      await batch.commit(noResult: true);
 
       if (onProgress != null) {
         onProgress('reconcile_stock', _syncTables.length + 1, _syncTables.length + 2, totalSynced);

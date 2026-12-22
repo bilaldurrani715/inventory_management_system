@@ -2,5 +2,5 @@
 
 const bool kAllowMultipleBusinesses = true;
 const bool kAllowDirectSale = true;
-const bool kAllowReserveStock = false;
+const bool kAllowReserveStock = true;
 const bool kAllowUnitConversion = false;

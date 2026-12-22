@@ -121,14 +121,29 @@ void main() async {
 
   // 📡 SETUP CONNECTIVITY LISTENER FOR AUTO-SYNC
   try {
+    bool isInitialConnectivityEvent = true;
+    bool wasOffline = false;
     Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
-      if (results.contains(ConnectivityResult.mobile) || 
-          results.contains(ConnectivityResult.wifi) || 
-          results.contains(ConnectivityResult.ethernet)) {
-        AppLogger.i('Network Restored: Triggering Auto-Sync');
-        CloudSyncService().sync().catchError((e) {
-          AppLogger.e('Auto-Sync failed', e);
+      final isOnline = results.contains(ConnectivityResult.mobile) ||
+          results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+
+      if (isInitialConnectivityEvent) {
+        isInitialConnectivityEvent = false;
+        wasOffline = !isOnline;
+        return;
+      }
+
+      if (isOnline && wasOffline) {
+        wasOffline = false;
+        AppLogger.i('Network Restored: Scheduling Auto-Sync');
+        Future.delayed(const Duration(seconds: 3), () {
+          CloudSyncService().sync().catchError((e) {
+            AppLogger.e('Auto-Sync failed', e);
+          });
         });
+      } else if (!isOnline) {
+        wasOffline = true;
       }
     });
   } catch (e) {

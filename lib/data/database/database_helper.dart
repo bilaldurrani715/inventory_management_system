@@ -469,6 +469,31 @@ await db.execute('''
     await _addColumnIfMissing(db, 'business_settings', 'enable_imei_serial', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'business_settings', 'print_imei_on_invoice', 'INTEGER DEFAULT 1');
 
+    // ⚡ PERFORMANCE INDEXES (Eliminates multi-second full-table scans on large databases)
+    final perfIndexes = <String>[
+      'CREATE INDEX IF NOT EXISTS idx_tx_party_type_del ON transactions(party_id, type, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_tx_bus_type_del ON transactions(business_id, type, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_tx_uuid ON transactions(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_ce_tx_del_type ON cash_entries(transaction_id, is_deleted, type)',
+      'CREATE INDEX IF NOT EXISTS idx_ce_uuid ON cash_entries(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_ti_tx_del ON transaction_items(transaction_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_ti_prod_del ON transaction_items(product_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_ti_uuid ON transaction_items(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_parties_bus_type_del ON parties(business_id, type, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_parties_uuid ON parties(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_products_bus_del ON products(business_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_products_uuid ON products(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_sb_prod_del ON stock_batches(product_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_sb_source_tx ON stock_batches(source_transaction_id)',
+      'CREATE INDEX IF NOT EXISTS idx_je_source ON journal_entries(source_id)',
+      'CREATE INDEX IF NOT EXISTS idx_jl_entry ON journal_lines(journal_entry_id)',
+    ];
+    for (final idxSql in perfIndexes) {
+      try {
+        await db.execute(idxSql);
+      } catch (_) {}
+    }
+
 
 
     // 🔥 CRITICAL HOTFIX: Backfill missing business_id on existing tables

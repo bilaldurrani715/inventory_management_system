@@ -80,6 +80,8 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
         if (InvoiceTemplateConfig.showMasterAutoTemplate) 'Master Auto',
         if (InvoiceTemplateConfig.showSufyanTemplate) 'Sufyan and Brothers',
         if (InvoiceTemplateConfig.showSalmanMobileTemplate) 'Salman Mobile',
+        if (InvoiceTemplateConfig.showRazaTemplate) 'Raza and Ahmad',
+        if (InvoiceTemplateConfig.showInamKhattakTemplate) 'Inam Khattak',
       ];
       if (!validTemplates.contains(_template)) {
         _template = validTemplates.isNotEmpty ? validTemplates.first : 'Sufyan and Brothers';
@@ -512,6 +514,11 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
               DropdownMenuItem(
                 value: 'Raza and Ahmad',
                 child: Text(loc?.razaAndAhmadTraders ?? 'Raza and Ahmad Traders'),
+              ),
+            if (InvoiceTemplateConfig.showInamKhattakTemplate)
+              const DropdownMenuItem(
+                value: 'Inam Khattak',
+                child: Text('Inam Khattak Iron Store'),
               ),
           ],
           onChanged: (val) => setState(() => _template = val!),
@@ -1074,6 +1081,61 @@ class _BusinessSettingsScreenState extends State<BusinessSettingsScreen>
                     'invoice_footer': _footerCtrl.text,
                     'phone': _phoneCtrl.text,
                     'address': _addressCtrl.text,
+                  },
+                  context: context,
+                );
+              },
+            ),
+          ),
+        if (_template == 'Inam Khattak' && InvoiceTemplateConfig.showInamKhattakTemplate)
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Preview Inam Khattak Template'),
+              onPressed: () {
+                PdfService.generateInamKhattakInvoicePdf(
+                  party: {
+                    'name': 'سلیم سر چوکارہ سپلائیرز',
+                    'phone': '0333-1234567',
+                    'address': 'لتمبر',
+                  },
+                  invoice: {
+                    'bill_no': '14448',
+                    'created_at': DateTime.now().toIso8601String(),
+                    'total': 36100.0,
+                    'paid_amount': 36100.0,
+                    'received': 36100.0,
+                  },
+                  items: [
+                    {
+                      'product_name': 'سریا 1/2',
+                      'quantity': 164.5,
+                      'price': 214.0,
+                      'base_unit': 'kg',
+                    },
+                    {
+                      'product_name': 'بائنڈنگ وائر',
+                      'quantity': 1,
+                      'price': 400.0,
+                      'base_unit': 'kg',
+                    },
+                    {
+                      'product_name': 'مزدوری',
+                      'quantity': 1,
+                      'price': 497.0,
+                      'base_unit': '',
+                    },
+                  ],
+                  share: true,
+                  businessId: widget.businessId,
+                  settings: {
+                    'invoice_prefix': _prefixCtrl.text,
+                    'invoice_footer': _footerCtrl.text,
+                    'phone': _phoneCtrl.text,
+                    'address': _addressCtrl.text,
+                    'currency': _currencyCtrl.text,
+                    'invoice_template': _template,
                   },
                   context: context,
                 );

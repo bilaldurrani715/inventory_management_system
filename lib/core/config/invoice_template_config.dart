@@ -11,6 +11,7 @@
 
 
 import 'package:sqflite/sqflite.dart';
+import 'package:inventory_management_system/core/config/feature_flags.dart';
 import '../../data/daos/business_settings_dao.dart';
 import '../../data/database/database_helper.dart';
 
@@ -38,6 +39,9 @@ class InvoiceTemplateConfig {
 
   /// 🔥 Show Direct Sales Module (Sidebar menu and direct sales tracking).
   static bool showDirectSales = true;
+
+  /// 🔥 Show Reserve Stock Module (Sidebar menu and sale reserve toggle).
+  static bool showReserveStock = kAllowReserveStock;
 
   /// 🔥 Enable Role-Based Access Control & Staff Management.
   static bool enableRoleBasedAccess = false;
@@ -69,6 +73,8 @@ class InvoiceTemplateConfig {
         showQarza = enabled;
       } else if (name == 'show_direct_sales') {
         showDirectSales = enabled;
+      } else if (name == 'show_reserve_stock') {
+        showReserveStock = enabled;
       } else if (name == 'enable_role_based_access') {
         enableRoleBasedAccess = enabled;
         hasExplicitRoleFeature = true;
@@ -115,5 +121,8 @@ class InvoiceTemplateConfig {
   static const bool showSalmanMobileTemplate = false;
 
   /// Set to false to hide the "Raza and Ahmad Traders" template.
-  static const bool showRazaTemplate = true;
+  static const bool showRazaTemplate = false;
+
+  /// Set to false to hide the "Inam Khattak Iron Store" template.
+  static const bool showInamKhattakTemplate = false;
 }

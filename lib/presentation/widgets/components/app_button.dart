@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/animations/animated_button.dart';
 
 enum AppButtonVariant { filled, outline, text }
 
@@ -42,41 +43,50 @@ class AppButton extends StatelessWidget {
 
     switch (variant) {
       case AppButtonVariant.filled:
-        return ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: scheme.primary,
-            foregroundColor: scheme.onPrimary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        return AnimatedPressButton(
+          enabled: !isLoading && onPressed != null,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            onPressed: isLoading ? null : onPressed,
+            child: child,
           ),
-          onPressed: isLoading ? null : onPressed,
-          child: child,
         );
 
       case AppButtonVariant.outline:
-        return OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: scheme.primary,
-            side: BorderSide(color: scheme.primary),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        return AnimatedPressButton(
+          enabled: !isLoading && onPressed != null,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.primary,
+              side: BorderSide(color: scheme.primary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            onPressed: isLoading ? null : onPressed,
+            child: child,
           ),
-          onPressed: isLoading ? null : onPressed,
-          child: child,
         );
 
       case AppButtonVariant.text:
-        return TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: scheme.primary,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        return AnimatedPressButton(
+          enabled: !isLoading && onPressed != null,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            ),
+            onPressed: isLoading ? null : onPressed,
+            child: child,
           ),
-          onPressed: isLoading ? null : onPressed,
-          child: child,
         );
     }
   }

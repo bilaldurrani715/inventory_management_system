@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/core/config/invoice_template_config.dart';
@@ -28,25 +29,51 @@ class UserDao {
   // ---------------------------------------------------------
 
   static Future<void> setActiveBusinessId(int id) async {
-    await _storage.write(key: _activeBusinessKey, value: id.toString());
+    try {
+      await _storage.write(key: _activeBusinessKey, value: id.toString());
+    } catch (e) {
+      AppLogger.w('SecureStorage write failed for activeBusinessId: $e');
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_activeBusinessKey, id);
+    } catch (e) {
+      AppLogger.w('SharedPreferences write failed for activeBusinessId: $e');
+    }
+  }
+
+  static Future<int?> _readSavedActiveBusinessId() async {
+    try {
+      final str = await _storage.read(key: _activeBusinessKey);
+      if (str != null) {
+        final parsed = int.tryParse(str);
+        if (parsed != null) return parsed;
+      }
+    } catch (e) {
+      AppLogger.w('SecureStorage read failed for activeBusinessId: $e');
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt(_activeBusinessKey);
+    } catch (e) {
+      AppLogger.w('SharedPreferences read failed for activeBusinessId: $e');
+    }
+    return null;
   }
 
   static Future<int> getActiveBusinessId() async {
     final db = await DatabaseHelper.instance.database;
-    final str = await _storage.read(key: _activeBusinessKey);
-    if (str != null) {
-      final savedId = int.tryParse(str);
-      if (savedId != null) {
-        final exists = await db.query(
-          'businesses',
-          columns: ['id'],
-          where: 'id = ? AND is_deleted = 0',
-          whereArgs: [savedId],
-          limit: 1,
-        );
-        if (exists.isNotEmpty) {
-          return savedId;
-        }
+    final savedId = await _readSavedActiveBusinessId();
+    if (savedId != null) {
+      final exists = await db.query(
+        'businesses',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [savedId],
+        limit: 1,
+      );
+      if (exists.isNotEmpty) {
+        return savedId;
       }
     }
 
@@ -78,7 +105,13 @@ class UserDao {
   }
 
   static Future<void> clearActiveBusinessId() async {
-    await _storage.delete(key: _activeBusinessKey);
+    try {
+      await _storage.delete(key: _activeBusinessKey);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeBusinessKey);
+    } catch (_) {}
   }
 
   static Future<List<Map<String, dynamic>>> getAllBusinesses() async {
@@ -96,6 +129,7 @@ class UserDao {
   /// =========================
   static Future<bool> hasPassword() async {
     final pass = await getPassword();
+    // print(pass);
     return pass != null && pass.isNotEmpty;
   }
 
@@ -339,9 +373,14 @@ class UserDao {
 
         isBlockedNotifier.value = isBlocked;
 
-        // If assigned business is specified, set it
+        // If assigned business is specified, set it only for non-super-admins
+        // or when no last-selected business is saved yet
         final assignedUuid = remoteUser['assigned_business_uuid'] as String?;
-        if (assignedUuid != null && assignedUuid.isNotEmpty) {
+        final role = (remoteUser['role'] ?? 'SUPER_ADMIN').toString().toUpperCase();
+        final existingSavedId = await _readSavedActiveBusinessId();
+        if (assignedUuid != null &&
+            assignedUuid.isNotEmpty &&
+            (role != 'SUPER_ADMIN' || existingSavedId == null)) {
           final bizRes = await db.query(
             'businesses',
             columns: ['id'],
@@ -755,7 +794,7 @@ class UserDao {
 
   static Future<void> logout() async {
     await clearAllPinData();
-    await _storage.delete(key: _activeBusinessKey);
+    await clearActiveBusinessId();
 
     final db = await DatabaseHelper.instance.database;
     await DatabaseHelper.instance.clearLocalDataExceptSettings();

@@ -35,6 +35,7 @@ import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/screens/transaction_return_screen.dart';
 import 'package:inventory_management_system/data/daos/transaction_dao.dart';
 import 'package:inventory_management_system/services/cloud_sync_service.dart';
+import 'package:inventory_management_system/services/pdf_service.dart';
 
 /* ========================= BREAKPOINT ========================= */
 
@@ -90,6 +91,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   bool transportBorneBySupplier = false;
   bool labourBorneBySupplier = false;
   bool _isSaving = false;
+  bool? _savingPrintInvoice;
 
   @override
   void initState() {
@@ -1119,7 +1121,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   /* ========================= SAVE ========================= */
 
-  Future<void> _saveTransaction() async {
+  Future<void> _handleSavePressed({required bool printInvoice}) async {
+    setState(() {
+      _isSaving = true;
+      _savingPrintInvoice = printInvoice;
+    });
+    try {
+      await _saveTransaction(printInvoice: printInvoice);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _savingPrintInvoice = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _saveTransaction({bool printInvoice = false}) async {
     final charges = <TransactionCharge>[];
     try {
       if (selectedPartyId == null && flow == CashFlow.cashIn) {
@@ -1358,7 +1377,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         );
       }
 
-      await TransactionService.createTransaction(
+      final txId = await TransactionService.createTransaction(
         businessId: currentBusinessId,
         charges: charges,
         flow: flow,
@@ -1396,6 +1415,31 @@ class _TransactionScreenState extends State<TransactionScreen> {
             ? refCtrl.text.trim()
             : null,
       );
+
+      if (printInvoice && mounted) {
+        try {
+          final txDetails = await TransactionDao.getTransactionWithItems(txId);
+          final dbParty = await PartyDao.getById(selectedPartyId!);
+          final printParty = Map<String, dynamic>.from(
+            dbParty ?? {'id': selectedPartyId},
+          );
+          final itemsList = List<Map<String, dynamic>>.from(
+            txDetails['items'] ?? [],
+          );
+          await PdfService.generateInvoicePdf(
+            party: printParty,
+            invoice: txDetails,
+            items: itemsList,
+            share: false,
+            context: context,
+          );
+        } catch (printErr) {
+          AppLogger.e('Invoice print error: $printErr', printErr);
+          if (mounted) {
+            _msg('Saved, but failed to print invoice: $printErr');
+          }
+        }
+      }
 
       if (!mounted) return;
 
@@ -1577,7 +1621,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                 _partySelector(),
                                 const SizedBox(height: 16),
                                 if (flow == CashFlow.cashIn &&
-                                    kAllowReserveStock)
+                                    InvoiceTemplateConfig.showReserveStock)
                                   SwitchListTile(
                                     title: Text(
                                       (AppLocalizations.of(
@@ -1787,30 +1831,56 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                 const SizedBox(height: 24),
                                 Align(
                                   alignment: Alignment.centerRight,
-                                  child: ElevatedButton(
-                                    onPressed: _isSaving
-                                        ? null
-                                        : () async {
-                                            setState(() => _isSaving = true);
-                                            await _saveTransaction();
-                                            if (mounted) {
-                                              setState(() => _isSaving = false);
-                                            }
-                                          },
-                                    child: _isSaving
-                                        ? const SizedBox(
-                                            height: 18,
-                                            width: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : Text(
-                                            (AppLocalizations.of(
-                                                  context,
-                                                )?.saveTransaction ??
-                                                'Save Transaction'),
-                                          ),
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    spacing: 12,
+                                    runSpacing: 8,
+                                    children: [
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF4F46E5),
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        onPressed: _isSaving
+                                            ? null
+                                            : () => _handleSavePressed(
+                                                  printInvoice: true,
+                                                ),
+                                        icon: (_isSaving && _savingPrintInvoice == true)
+                                            ? SizedBox(
+                                                height: 18,
+                                                width: 18,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.grey.shade700,
+                                                ),
+                                              )
+                                            : const Icon(Icons.print, size: 18),
+                                        label: const Text('Save & Print Invoice'),
+                                      ),
+                                      ElevatedButton(
+                                        onPressed: _isSaving
+                                            ? null
+                                            : () => _handleSavePressed(
+                                                  printInvoice: false,
+                                                ),
+                                        child: (_isSaving && _savingPrintInvoice == false)
+                                            ? SizedBox(
+                                                height: 18,
+                                                width: 18,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.grey.shade700,
+                                                ),
+                                              )
+                                            : Text(
+                                                (AppLocalizations.of(
+                                                      context,
+                                                    )?.saveTransaction ??
+                                                    'Save Transaction'),
+                                              ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 SizedBox(height: 20),

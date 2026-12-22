@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventory_management_system/core/animations/animated_dialog.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/presentation/widgets/components/app_textfield.dart';
 
@@ -11,7 +12,7 @@ class AppPasswordDialog {
 
     if (!context.mounted) return false;
 
-    final result = await showDialog<bool>(
+    final result = await showAnimatedDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => const _PasswordDialogContent(),
