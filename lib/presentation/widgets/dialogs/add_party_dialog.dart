@@ -75,7 +75,8 @@ class _AddPartyDialogState extends State<AddPartyDialog> {
       final cnic = _cnicCtrl.text.trim();
       final phone = _phoneCtrl.text.trim();
       final address = _addressCtrl.text.trim();
-      final balance = double.tryParse(_balanceCtrl.text) ?? 0.0;
+      final balance =
+          double.tryParse(_balanceCtrl.text.replaceAll(',', '').trim()) ?? 0.0;
       
       final partyId = await PartyDao.insertParty(
         businessId: widget.businessId,

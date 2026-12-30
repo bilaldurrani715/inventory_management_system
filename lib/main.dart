@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,12 +48,75 @@ void callbackDispatcher() {
   });
 }
 
+void _installDesktopKeyboardStateGuard() {
+  final Set<int> trackedPressedKeys = <int>{
+    for (final k in HardwareKeyboard.instance.physicalKeysPressed) k.usbHidUsage,
+  };
+
+  Future<void> resyncKeyboard() async {
+    try {
+      await HardwareKeyboard.instance.syncKeyboardState();
+    } catch (_) {}
+    trackedPressedKeys
+      ..clear()
+      ..addAll(
+        HardwareKeyboard.instance.physicalKeysPressed.map((k) => k.usbHidUsage),
+      );
+  }
+
+  final prevOnKeyData = WidgetsBinding.instance.platformDispatcher.onKeyData;
+  if (prevOnKeyData != null) {
+    WidgetsBinding.instance.platformDispatcher.onKeyData = (ui.KeyData data) {
+      if (data.physical != 0) {
+        final physicalKey = PhysicalKeyboardKey(data.physical);
+        final isKnownPressed = trackedPressedKeys.contains(data.physical) ||
+            HardwareKeyboard.instance.physicalKeysPressed.contains(physicalKey);
+
+        if (data.type == ui.KeyEventType.down) {
+          if (isKnownPressed) {
+            // Release stale key state missed across Hot Restart or window focus switch
+            prevOnKeyData(
+              ui.KeyData(
+                timeStamp: data.timeStamp,
+                type: ui.KeyEventType.up,
+                physical: data.physical,
+                logical: data.logical,
+                character: null,
+                synthesized: true,
+              ),
+            );
+          }
+          trackedPressedKeys.add(data.physical);
+        } else if (data.type == ui.KeyEventType.up) {
+          trackedPressedKeys.remove(data.physical);
+          if (!isKnownPressed) {
+            return false;
+          }
+        } else if (data.type == ui.KeyEventType.repeat) {
+          if (!isKnownPressed) {
+            return false;
+          }
+        }
+      }
+      return prevOnKeyData(data);
+    };
+  }
+
+  AppLifecycleListener(
+    onResume: resyncKeyboard,
+    onInactive: resyncKeyboard,
+    onHide: resyncKeyboard,
+  );
+  unawaited(resyncKeyboard());
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // 💻 DESKTOP INITIALIZATION
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     try {
+      _installDesktopKeyboardStateGuard();
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
 

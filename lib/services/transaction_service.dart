@@ -139,7 +139,10 @@ class TransactionService {
       final db = await DatabaseHelper.instance.database;
       final createdTxId = await db.transaction<int>((txn) async {
         double itemsTotal = _round(items.fold(0.0, (s, i) => s + i.total));
-        double grandTotal = _round(itemsTotal - discount);
+        double saleChargesTotal = flow == CashFlow.cashIn
+            ? charges.fold<double>(0.0, (s, c) => s + c.amount)
+            : 0.0;
+        double grandTotal = _round(itemsTotal - discount + saleChargesTotal);
 
         final saleMode = isReservedSale ? 'RESERVED' : 'DIRECT';
         final saleStatus = isReservedSale ? 'RESERVED' : 'COMPLETED';
@@ -225,6 +228,8 @@ class TransactionService {
               'note': '${charge.type.toUpperCase()} for Bill $billNo (Adjusted from Supplier)',
               'created_at': DateTime.now().toIso8601String(),
             }, executor: txn);
+          } else if (charge.borneBy == 'customer' || flow == CashFlow.cashIn) {
+            // Added directly to customer bill total (grandTotal); do not log as company expense
           } else {
             final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
               'business_id': businessId,
@@ -744,7 +749,8 @@ class TransactionService {
         );
 
         // The final total of the invoice includes items and charges
-        final finalTotal = newTotal + charges.fold<double>(0, (sum, c) => sum + c.amount);
+        final chargesSum = charges.fold<double>(0, (sum, c) => sum + c.amount);
+        final finalTotal = oldType == 'sale' ? newTotal : (newTotal + chargesSum);
         // The total paid will be the existing vouchers plus the newly submitted bill paidAmount
         final totalNewPaid = otherPaid + paidAmount;
 
@@ -955,6 +961,8 @@ class TransactionService {
               'note': '${charge.type.toUpperCase()} for Bill $newBillNo (Adjusted from Supplier)',
               'created_at': DateTime.now().toIso8601String(),
             }, executor: txn);
+          } else if (charge.borneBy == 'customer' || oldType == 'sale') {
+            // Added directly to customer bill total (newTotal); do not log as company expense
           } else {
             final expenseId = await DatabaseHelper.instance.insertSync('expenses', {
               'business_id': businessId,

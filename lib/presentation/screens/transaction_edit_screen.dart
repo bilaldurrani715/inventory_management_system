@@ -466,9 +466,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           TransactionCharge(
             type: 'transport',
             amount: transport,
-            borneBy: (txType == 'purchase' && transportBorneBySupplier)
-                ? 'supplier'
-                : 'company',
+            borneBy: txType == 'sale'
+                ? 'customer'
+                : (transportBorneBySupplier ? 'supplier' : 'company'),
           ),
         );
       }
@@ -479,9 +479,9 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           TransactionCharge(
             type: 'labour',
             amount: labour,
-            borneBy: (txType == 'purchase' && labourBorneBySupplier)
-                ? 'supplier'
-                : 'company',
+            borneBy: txType == 'sale'
+                ? 'customer'
+                : (labourBorneBySupplier ? 'supplier' : 'company'),
           ),
         );
       }
@@ -606,7 +606,8 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         return sum + (qty * price);
       });
 
-      final newTotal = itemTotal - calculatedDiscount;
+      final chargesTotal = charges.fold<double>(0.0, (sum, c) => sum + c.amount);
+      final newTotal = itemTotal - calculatedDiscount + (txType == 'sale' ? chargesTotal : 0.0);
 
       if (newTotal < initialPaidAmount) {
         throw Exception(

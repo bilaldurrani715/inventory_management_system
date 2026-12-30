@@ -319,18 +319,35 @@ class DashboardDao {
 
     if (isSearching) {
       txSubQuery = '''
-        SELECT t.* FROM transactions t
+        SELECT
+          t.*,
+          pr.name    AS party_name,
+          pr.phone   AS party_phone,
+          pr.address AS party_address,
+          pr.balance AS party_balance,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+          (SELECT MAX(payment_date) FROM payment_details WHERE transaction_id = t.id AND is_deleted = 0) AS payment_date,
+          CASE
+            WHEN t.bill_no = ? THEN 0
+            WHEN t.bill_no LIKE ? THEN 1
+            ELSE 2
+          END AS search_rank
+        FROM transactions t
         LEFT JOIN parties pr ON pr.id = t.party_id
         WHERE t.type = 'sale' AND t.is_deleted = 0 AND t.business_id = ?
           AND (
-            pr.name LIKE ? 
-            OR pr.phone LIKE ? 
-            OR t.bill_no LIKE ?
+            t.bill_no LIKE ?
+            OR pr.name LIKE ?
+            OR pr.phone LIKE ?
             OR t.salesman LIKE ?
           )
-        ORDER BY t.id DESC
+        ORDER BY search_rank ASC, t.id DESC
+        LIMIT 50
       ''';
       queryArgs = [
+        cleanQuery,
+        '$cleanQuery%',
         businessId,
         '%$cleanQuery%',
         '%$cleanQuery%',
@@ -339,9 +356,21 @@ class DashboardDao {
       ];
     } else {
       txSubQuery = '''
-        SELECT * FROM transactions 
-        WHERE type = 'sale' AND is_deleted = 0 AND business_id = ?
-        ORDER BY id DESC LIMIT 50
+        SELECT
+          t.*,
+          pr.name    AS party_name,
+          pr.phone   AS party_phone,
+          pr.address AS party_address,
+          pr.balance AS party_balance,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+          (SELECT MAX(payment_date) FROM payment_details WHERE transaction_id = t.id AND is_deleted = 0) AS payment_date,
+          0 AS search_rank
+        FROM transactions t
+        LEFT JOIN parties pr ON pr.id = t.party_id
+        WHERE t.type = 'sale' AND t.is_deleted = 0 AND t.business_id = ?
+        ORDER BY t.id DESC
+        LIMIT 50
       ''';
       queryArgs = [businessId];
     }
@@ -360,14 +389,14 @@ class DashboardDao {
       t.discount_percent      AS discount_percent,
       t.is_return             AS is_return,
       t.customer_details      AS customer_details,
-      (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
-      (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+      t.paid_amount           AS paid_amount,
+      t.charges               AS charges,
 
       t.party_id              AS party_id,
-      pr.name                 AS party_name,
-      pr.phone                AS party_phone,
-      pr.address              AS party_address,
-      pr.balance              AS party_balance,
+      t.party_name            AS party_name,
+      t.party_phone           AS party_phone,
+      t.party_address         AS party_address,
+      t.party_balance         AS party_balance,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -378,15 +407,12 @@ class DashboardDao {
       ti.price                AS price,
 
       sb.container_no         AS container_no,
-      pd_dates.payment_date   AS payment_date,
-      COALESCE(t.transaction_date, pd_dates.payment_date, t.created_at) AS display_date
+      t.payment_date          AS payment_date,
+      COALESCE(t.transaction_date, t.payment_date, t.created_at) AS display_date
 
     FROM (
       $txSubQuery
     ) t
-
-    LEFT JOIN parties pr
-      ON pr.id = t.party_id
 
     LEFT JOIN transaction_items ti
       ON ti.transaction_id = t.id AND ti.is_deleted = 0
@@ -397,14 +423,7 @@ class DashboardDao {
     LEFT JOIN stock_batches sb
       ON sb.id = ti.batch_id
 
-    LEFT JOIN (
-      SELECT transaction_id, MAX(payment_date) as payment_date
-      FROM payment_details
-      WHERE is_deleted = 0
-      GROUP BY transaction_id
-    ) pd_dates ON pd_dates.transaction_id = t.id
-
-    ORDER BY t.id DESC
+    ORDER BY t.search_rank ASC, t.id DESC
   ''',
       queryArgs,
     );
@@ -426,18 +445,35 @@ class DashboardDao {
 
     if (isSearching) {
       txSubQuery = '''
-        SELECT t.* FROM transactions t
+        SELECT
+          t.*,
+          pr.name    AS party_name,
+          pr.phone   AS party_phone,
+          pr.address AS party_address,
+          pr.balance AS party_balance,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+          (SELECT MAX(payment_date) FROM payment_details WHERE transaction_id = t.id AND is_deleted = 0) AS payment_date,
+          CASE
+            WHEN t.bill_no = ? THEN 0
+            WHEN t.bill_no LIKE ? THEN 1
+            ELSE 2
+          END AS search_rank
+        FROM transactions t
         LEFT JOIN parties pr ON pr.id = t.party_id
         WHERE t.type = 'purchase' AND t.is_deleted = 0 AND t.business_id = ?
           AND (
-            pr.name LIKE ? 
-            OR pr.phone LIKE ? 
-            OR t.bill_no LIKE ?
+            t.bill_no LIKE ?
+            OR pr.name LIKE ?
+            OR pr.phone LIKE ?
             OR t.salesman LIKE ?
           )
-        ORDER BY t.id DESC
+        ORDER BY search_rank ASC, t.id DESC
+        LIMIT 50
       ''';
       queryArgs = [
+        cleanQuery,
+        '$cleanQuery%',
         businessId,
         '%$cleanQuery%',
         '%$cleanQuery%',
@@ -446,9 +482,21 @@ class DashboardDao {
       ];
     } else {
       txSubQuery = '''
-        SELECT * FROM transactions 
-        WHERE type = 'purchase' AND is_deleted = 0 AND business_id = ?
-        ORDER BY id DESC LIMIT 50
+        SELECT
+          t.*,
+          pr.name    AS party_name,
+          pr.phone   AS party_phone,
+          pr.address AS party_address,
+          pr.balance AS party_balance,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
+          (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+          (SELECT MAX(payment_date) FROM payment_details WHERE transaction_id = t.id AND is_deleted = 0) AS payment_date,
+          0 AS search_rank
+        FROM transactions t
+        LEFT JOIN parties pr ON pr.id = t.party_id
+        WHERE t.type = 'purchase' AND t.is_deleted = 0 AND t.business_id = ?
+        ORDER BY t.id DESC
+        LIMIT 50
       ''';
       queryArgs = [businessId];
     }
@@ -467,14 +515,14 @@ class DashboardDao {
       t.discount_percent      AS discount_percent,
       t.is_return             AS is_return,
       t.customer_details      AS customer_details,
-      (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM cash_entries WHERE transaction_id = t.id AND is_deleted = 0) AS paid_amount,
-      (SELECT ROUND(IFNULL(SUM(amount), 0), 4) FROM transaction_charges WHERE transaction_id = t.id) AS charges,
+      t.paid_amount           AS paid_amount,
+      t.charges               AS charges,
 
       t.party_id              AS party_id,
-      pr.name                 AS party_name,
-      pr.phone                AS party_phone,
-      pr.address              AS party_address,
-      pr.balance              AS party_balance,
+      t.party_name            AS party_name,
+      t.party_phone           AS party_phone,
+      t.party_address         AS party_address,
+      t.party_balance         AS party_balance,
 
       ti.id                   AS item_id,
       p.name                  AS product_name,
@@ -485,15 +533,12 @@ class DashboardDao {
       ti.price                AS price,
 
       sb.container_no         AS container_no,
-      pd.payment_date         AS payment_date,
-      COALESCE(t.transaction_date, pd.payment_date, t.created_at) AS display_date
+      t.payment_date          AS payment_date,
+      COALESCE(t.transaction_date, t.payment_date, t.created_at) AS display_date
 
     FROM (
       $txSubQuery
     ) t
-
-    LEFT JOIN parties pr
-      ON pr.id = t.party_id
 
     LEFT JOIN transaction_items ti
       ON ti.transaction_id = t.id AND ti.is_deleted = 0
@@ -504,15 +549,7 @@ class DashboardDao {
     LEFT JOIN stock_batches sb
       ON sb.id = ti.batch_id
 
-    LEFT JOIN (
-      SELECT transaction_id, MAX(payment_date) AS payment_date
-      FROM payment_details
-      WHERE is_deleted = 0
-      GROUP BY transaction_id
-    ) pd
-    ON pd.transaction_id = t.id
-
-    ORDER BY t.id DESC
+    ORDER BY t.search_rank ASC, t.id DESC
   ''',
       queryArgs,
     );

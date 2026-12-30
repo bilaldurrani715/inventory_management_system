@@ -1099,7 +1099,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
     return d;
   }
 
-  double get grandTotal => totalAmount - calculatedDiscount;
+  double get grandTotal =>
+      totalAmount - calculatedDiscount + (flow == CashFlow.cashIn ? chargesTotal : 0.0);
 
   double get advanceToAdjust {
     if (availableAdvance <= 0.0001) return 0.0;
@@ -1225,9 +1226,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
           TransactionCharge(
             type: 'transport',
             amount: transport,
-            borneBy: (flow == CashFlow.cashOut && transportBorneBySupplier)
-                ? 'supplier'
-                : 'company',
+            borneBy: flow == CashFlow.cashIn
+                ? 'customer'
+                : (transportBorneBySupplier ? 'supplier' : 'company'),
           ),
         );
       }
@@ -1238,9 +1239,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
           TransactionCharge(
             type: 'labour',
             amount: labour,
-            borneBy: (flow == CashFlow.cashOut && labourBorneBySupplier)
-                ? 'supplier'
-                : 'company',
+            borneBy: flow == CashFlow.cashIn
+                ? 'customer'
+                : (labourBorneBySupplier ? 'supplier' : 'company'),
           ),
         );
       }

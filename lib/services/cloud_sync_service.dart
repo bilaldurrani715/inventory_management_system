@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:inventory_management_system/core/config/supabase_config.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 import 'package:inventory_management_system/data/daos/user_dao.dart';
 import 'package:inventory_management_system/data/daos/product_dao.dart';
+import 'package:inventory_management_system/data/daos/party_dao.dart';
 import 'package:inventory_management_system/core/utils/logger_service.dart';
 
 enum SyncState { idle, syncing, pending, error }
@@ -29,6 +32,183 @@ class CloudSyncService {
   ); // 🔥 Notifies UI to refresh
 
   bool _lastPushHadErrors = false;
+  bool _hasRescuedImportedBalancesThisSession = false;
+  bool _isRunningSyncOp = false;
+  bool _inCompositeSync = false;
+  Duration _serverClockOffset = Duration.zero;
+  bool _hasServerClock = false;
+  bool _forcePullAfterClockHeal = false;
+  final Set<String> _justPushedKeys = <String>{};
+  final Map<String, Set<String>> _tableColumnsCache = <String, Set<String>>{};
+
+  /// Returns true UTC time aligned with the Supabase server (immune to wrong
+  /// device/Windows system clocks such as a laptop set months in the future).
+  DateTime nowUtc() => DateTime.now().toUtc().add(_serverClockOffset);
+
+  String nowUtcIso() => nowUtc().toIso8601String();
+
+  /// Syncs `_serverClockOffset` from Supabase's HTTP `Date` header and heals
+  /// any future-dated local `last_sync_time` / `updated_at` timestamps that
+  /// would otherwise block pulling changes made on other devices (e.g. phone).
+  Future<void> _syncServerClockAndHealSkew(Database db) async {
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+      final uri = Uri.parse('${SupabaseConfig.supabaseUrl}/rest/v1/');
+      final req = await client.headUrl(uri).timeout(const Duration(seconds: 5));
+      req.headers.set('apikey', SupabaseConfig.supabasePublishableKey);
+      final resp = await req.close().timeout(const Duration(seconds: 5));
+      await resp.drain<void>();
+      final DateTime? serverDate = resp.headers.date;
+      if (serverDate != null) {
+        _serverClockOffset =
+            serverDate.toUtc().difference(DateTime.now().toUtc());
+        _hasServerClock = true;
+      }
+    } catch (e) {
+      AppLogger.w('Server clock probe skipped: $e');
+    } finally {
+      client?.close(force: true);
+    }
+
+    if (!_hasServerClock) return;
+
+    final DateTime serverNow = nowUtc();
+    final String serverNowIso = serverNow.toIso8601String();
+    final String futureThresholdIso =
+        serverNow.add(const Duration(minutes: 5)).toIso8601String();
+
+    try {
+      final settings =
+          await db.query('app_settings', where: 'id = 1', limit: 1);
+      final String? lastSyncStr = settings.isNotEmpty
+          ? settings.first['last_sync_time'] as String?
+          : null;
+
+      bool hadFutureTimestamps = false;
+      if (lastSyncStr != null &&
+          lastSyncStr.compareTo(futureThresholdIso) > 0) {
+        hadFutureTimestamps = true;
+        await db.update(
+          'app_settings',
+          {'last_sync_time': null},
+          where: 'id = 1',
+        );
+      }
+
+      for (final table in _syncTables) {
+        try {
+          final int fixedSynced = await db.rawUpdate(
+            "UPDATE $table SET updated_at = '1970-01-01T00:00:00.000Z' WHERE is_synced = 1 AND updated_at IS NOT NULL AND updated_at > ?",
+            [futureThresholdIso],
+          );
+          final int fixedUnsynced = await db.rawUpdate(
+            'UPDATE $table SET updated_at = ? WHERE is_synced = 0 AND updated_at IS NOT NULL AND updated_at > ?',
+            [serverNowIso, futureThresholdIso],
+          );
+          if (fixedSynced > 0 || fixedUnsynced > 0) {
+            hadFutureTimestamps = true;
+          }
+        } catch (_) {}
+      }
+
+      if (hadFutureTimestamps) {
+        _forcePullAfterClockHeal = true;
+        AppLogger.i(
+          '🕒 Healed future local clock skew against Supabase server UTC ($serverNowIso); full pull scheduled.',
+        );
+      }
+    } catch (e) {
+      AppLogger.w('Clock skew heal warning: $e');
+    }
+  }
+
+  /// Rescues parties whose `parties.balance` in Supabase is non-zero (e.g. set
+  /// on phone or imported) while local balance was wiped to 0, and triggers a
+  /// full pull if local future clock skew had blocked phone transactions.
+  Future<int> rescueImportedPartyBalances({
+    bool forceCheck = false,
+    bool triggerBackgroundSync = true,
+  }) async {
+    if (_hasRescuedImportedBalancesThisSession && !forceCheck) {
+      return 0;
+    }
+    final db = await DatabaseHelper.instance.database;
+
+    await _syncServerClockAndHealSkew(db);
+    await PartyDao.deduplicateOpeningBalances(db: db);
+
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      final healedOffline =
+          await PartyDao.materializeMissingOpeningBalances(db: db);
+      return healedOffline;
+    }
+
+    try {
+      final zeroLocalOrphans = await db.rawQuery('''
+        SELECT p.id, p.uuid
+        FROM parties p
+        WHERE p.is_deleted = 0
+          AND p.uuid IS NOT NULL
+          AND ABS(IFNULL(p.balance, 0)) < 0.001
+          AND NOT EXISTS (
+            SELECT 1 FROM transactions t
+            WHERE t.party_id = p.id
+              AND (t.uuid IS NULL OR t.uuid NOT LIKE '0b0b0b0b-%')
+          )
+      ''');
+
+      int restoredFromRemote = 0;
+      if (zeroLocalOrphans.isNotEmpty) {
+        final Map<String, int> orphanIdByUuid = {
+          for (final r in zeroLocalOrphans)
+            if (r['uuid'] != null)
+              r['uuid'].toString(): (r['id'] as num).toInt(),
+        };
+
+        final List<dynamic> remoteParties = await _supabase
+            .from('parties')
+            .select('uuid, balance')
+            .eq('is_deleted', 0)
+            .neq('balance', 0)
+            .limit(5000)
+            .timeout(const Duration(seconds: 15));
+
+        for (final rem in remoteParties) {
+          final String? rUuid = rem['uuid']?.toString();
+          if (rUuid == null || !orphanIdByUuid.containsKey(rUuid)) continue;
+          final double rBal = (rem['balance'] as num?)?.toDouble() ?? 0.0;
+          if (rBal.abs() < 0.001) continue;
+
+          final int localPid = orphanIdByUuid[rUuid]!;
+          await db.update(
+            'parties',
+            {
+              'balance': double.parse(rBal.toStringAsFixed(4)),
+              'is_synced': 1,
+            },
+            where: 'id = ?',
+            whereArgs: [localPid],
+          );
+          restoredFromRemote++;
+        }
+      }
+
+      _hasRescuedImportedBalancesThisSession = true;
+
+      // Always trigger a background sync once per session when opening Parties/Ledger
+      // so any phone-synced Opening Balances or missing remote transactions pull immediately.
+      if (triggerBackgroundSync && !_isRunningSyncOp && state.value != SyncState.syncing) {
+        unawaited(sync());
+      }
+
+      return restoredFromRemote;
+    } catch (e) {
+      AppLogger.w('Imported party balance rescue notice: $e');
+      return 0;
+    }
+  }
 
   static const List<String> _syncTables = [
     'businesses',
@@ -161,6 +341,12 @@ class CloudSyncService {
     Function(String table, int progress, int total, int syncedCount)?
     onProgress,
   }) async {
+    if (!_inCompositeSync) {
+      if (_isRunningSyncOp || state.value == SyncState.syncing) return;
+      _isRunningSyncOp = true;
+      state.value = SyncState.syncing;
+    }
+    try {
     // 🛡️ GUARD: Verify we have a valid auth session before pushing.
     final session = _supabase.auth.currentSession;
     if (session == null) {
@@ -171,8 +357,9 @@ class CloudSyncService {
 
     final expiresAt = session.expiresAt;
     if (expiresAt != null) {
-      final expiryTime = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
-      if (expiryTime.isBefore(DateTime.now())) {
+      final expiryTime =
+          DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000, isUtc: true);
+      if (expiryTime.isBefore(nowUtc())) {
         try {
           await _supabase.auth.refreshSession();
         } catch (e) {
@@ -184,7 +371,9 @@ class CloudSyncService {
     }
 
     final db = await DatabaseHelper.instance.database;
+    await rescueImportedPartyBalances(forceCheck: true, triggerBackgroundSync: false);
     int totalSynced = 0;
+    int processedInPush = 0;
     _lastPushHadErrors = false;
 
     for (int i = 0; i < _syncTables.length; i++) {
@@ -196,6 +385,10 @@ class CloudSyncService {
       final unsynced = await db.query(table, where: 'is_synced = 0');
 
       for (final row in unsynced) {
+        processedInPush++;
+        if (processedInPush % 20 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
         final data = Map<String, dynamic>.from(row);
 
         data.remove('id');
@@ -252,6 +445,11 @@ class CloudSyncService {
             }
           }
 
+          // Stamp push-time UTC updated_at so offline/delayed phone pushes
+          // always have updated_at > other devices' last_sync_time cursor.
+          final String pushTimestamp = nowUtcIso();
+          data['updated_at'] = pushTimestamp;
+
           const conflictTarget = 'uuid';
           int attempts = 0;
           while (true) {
@@ -286,10 +484,13 @@ class CloudSyncService {
 
           await db.update(
             table,
-            {'is_synced': 1},
+            {'is_synced': 1, 'updated_at': pushTimestamp},
             where: 'uuid = ?',
             whereArgs: [row['uuid']],
           );
+          if (row['uuid'] != null) {
+            _justPushedKeys.add('$table:${row['uuid']}');
+          }
           totalSynced++;
           if (onProgress != null) {
             onProgress(table, i, _syncTables.length, totalSynced);
@@ -301,6 +502,14 @@ class CloudSyncService {
             e,
           );
           // Continue to next row even if one fails
+        }
+      }
+    }
+    } finally {
+      if (!_inCompositeSync) {
+        _isRunningSyncOp = false;
+        if (state.value == SyncState.syncing) {
+          state.value = SyncState.idle;
         }
       }
     }
@@ -322,14 +531,15 @@ class CloudSyncService {
   Future<int?> _insertOrUpdateRemoteRow(
     Database db,
     String table,
-    Map<String, dynamic> remoteRow,
-  ) async {
+    Map<String, dynamic> remoteRow, {
+    bool forceOverwrite = false,
+  }) async {
     final uuid = remoteRow['uuid'] as String?;
     if (uuid == null) return null;
 
     final local = await db.query(
       table,
-      columns: ['id'],
+      columns: ['id', 'is_synced', 'updated_at'],
       where: 'uuid = ?',
       whereArgs: [uuid],
       limit: 1,
@@ -344,6 +554,31 @@ class CloudSyncService {
     }
     if (data['created_at'] != null) {
       data['created_at'] = _normalizeUtcTimestamp(data['created_at']);
+    }
+
+    // 🛡️ Never overwrite unsynced local edits, or overwrite local SQLite 64-bit precision
+    // with an immediate self-echoed row (or older/equal timestamp) coming back from remote float4 columns.
+    if (local.isNotEmpty && !forceOverwrite) {
+      final int localSynced = (local.first['is_synced'] as num?)?.toInt() ?? 1;
+      if (localSynced == 0) {
+        return null;
+      }
+      if (_justPushedKeys.contains('$table:$uuid')) {
+        return null;
+      }
+      final String? localUpdated =
+          _normalizeUtcTimestamp(local.first['updated_at']);
+      final String? remoteUpdated = data['updated_at'] as String?;
+      if (remoteUpdated == null && localUpdated != null) {
+        return null;
+      }
+      if (localUpdated != null && remoteUpdated != null) {
+        final localDt = DateTime.tryParse(localUpdated);
+        final remoteDt = DateTime.tryParse(remoteUpdated);
+        if (localDt != null && remoteDt != null && !remoteDt.isAfter(localDt)) {
+          return null;
+        }
+      }
     }
 
     if (_tableRelations.containsKey(table)) {
@@ -436,11 +671,15 @@ class CloudSyncService {
       }
     }
 
-    final List<Map<String, dynamic>> tableInfo = await db.rawQuery(
-      'PRAGMA table_info($table)',
-    );
-    final localColumns = tableInfo.map((c) => c['name'] as String).toSet();
-    data.removeWhere((key, value) => !localColumns.contains(key));
+    Set<String>? localColumns = _tableColumnsCache[table];
+    if (localColumns == null) {
+      final List<Map<String, dynamic>> tableInfo = await db.rawQuery(
+        'PRAGMA table_info($table)',
+      );
+      localColumns = tableInfo.map((c) => c['name'] as String).toSet();
+      _tableColumnsCache[table] = localColumns;
+    }
+    data.removeWhere((key, value) => !localColumns!.contains(key));
 
     if (local.isEmpty) {
       data['is_synced'] = 1;
@@ -470,6 +709,12 @@ class CloudSyncService {
     Function(String table, int progress, int total, int syncedCount)?
     onProgress,
   }) async {
+    if (!_inCompositeSync) {
+      if (_isRunningSyncOp || state.value == SyncState.syncing) return;
+      _isRunningSyncOp = true;
+      state.value = SyncState.syncing;
+    }
+    try {
     // 🛡️ GUARD: Verify we have a valid auth session before pulling.
     final session = _supabase.auth.currentSession;
     if (session == null) {
@@ -481,8 +726,9 @@ class CloudSyncService {
     // Check if the token is expired
     final expiresAt = session.expiresAt;
     if (expiresAt != null) {
-      final expiryTime = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
-      if (expiryTime.isBefore(DateTime.now())) {
+      final expiryTime =
+          DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000, isUtc: true);
+      if (expiryTime.isBefore(nowUtc())) {
         try {
           await _supabase.auth.refreshSession();
         } catch (e) {
@@ -494,11 +740,15 @@ class CloudSyncService {
     }
 
     final db = await DatabaseHelper.instance.database;
+    await rescueImportedPartyBalances(forceCheck: true, triggerBackgroundSync: false);
     int totalSynced = 0;
+    int processedInPull = 0;
     _lastPushHadErrors = false;
 
+    final bool effectiveFullDownload =
+        forceFullDownload || _forcePullAfterClockHeal;
     final settings = await db.query('app_settings', where: 'id = 1', limit: 1);
-    final lastSyncStr = !forceFullDownload && settings.isNotEmpty
+    final lastSyncStr = !effectiveFullDownload && settings.isNotEmpty
         ? settings.first['last_sync_time'] as String?
         : null;
 
@@ -525,7 +775,11 @@ class CloudSyncService {
 
         var query = _supabase.from(table).select();
         if (lastSyncFilter != null) {
-          query = query.gt('updated_at', lastSyncFilter);
+          if (table == 'parties') {
+            query = query.or('updated_at.gt.$lastSyncFilter,updated_at.is.null');
+          } else {
+            query = query.gt('updated_at', lastSyncFilter);
+          }
         }
 
         List<dynamic> remoteData = [];
@@ -546,11 +800,20 @@ class CloudSyncService {
         }
 
         for (final remoteRow in remoteData) {
+          processedInPull++;
+          if (processedInPull % 25 == 0) {
+            await Future<void>.delayed(Duration.zero);
+          }
           final uuid = remoteRow['uuid'] as String?;
           if (uuid == null) continue;
 
           try {
-            final syncedId = await _insertOrUpdateRemoteRow(db, table, remoteRow);
+            final syncedId = await _insertOrUpdateRemoteRow(
+              db,
+              table,
+              remoteRow,
+              forceOverwrite: effectiveFullDownload,
+            );
             if (syncedId != null) {
               totalSynced++;
             }
@@ -571,6 +834,68 @@ class CloudSyncService {
       }
     }
 
+    // 🛡️ Catch any active remote transactions that were created offline on another
+    // device (e.g. phone running older APK) with updated_at older than lastSyncFilter.
+    try {
+      final remoteTxUuidsRes = await _supabase
+          .from('transactions')
+          .select('uuid')
+          .eq('is_deleted', 0)
+          .limit(10000)
+          .timeout(const Duration(seconds: 15));
+
+      if (remoteTxUuidsRes.isNotEmpty) {
+        final localTxRows = await db.query(
+          'transactions',
+          columns: ['uuid'],
+          where: 'uuid IS NOT NULL',
+        );
+        final Set<String> localTxUuids = {
+          for (final r in localTxRows)
+            if (r['uuid'] != null) r['uuid'].toString(),
+        };
+
+        final List<String> missingTxUuids = [];
+        for (final rem in remoteTxUuidsRes) {
+          final String? u = rem['uuid']?.toString();
+          if (u != null && !localTxUuids.contains(u)) {
+            missingTxUuids.add(u);
+          }
+        }
+
+        const int chunkSize = 100;
+        for (int start = 0; start < missingTxUuids.length; start += chunkSize) {
+          final end = (start + chunkSize < missingTxUuids.length)
+              ? start + chunkSize
+              : missingTxUuids.length;
+          final chunk = missingTxUuids.sublist(start, end);
+          final missingRows = await _supabase
+              .from('transactions')
+              .select()
+              .inFilter('uuid', chunk)
+              .timeout(const Duration(seconds: 15));
+          for (final remoteRow in missingRows) {
+            final syncedId = await _insertOrUpdateRemoteRow(
+              db,
+              'transactions',
+              remoteRow,
+              forceOverwrite: true,
+            );
+            if (syncedId != null) {
+              totalSynced++;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      AppLogger.w('Missing transactions UUID check notice: $e');
+    }
+
+    // Remove any synthetic Opening Balance fallback if a real Opening Balance transaction was pulled from phone,
+    // then materialize Opening Balance only for imported parties that still have 0 transactions in Supabase.
+    await PartyDao.deduplicateOpeningBalances(db: db);
+    await PartyDao.materializeMissingOpeningBalances(db: db);
+
     // 🔥 Only recalculate party balances and reconcile stocks if transactions actually exist in the database.
     // If transactions table has no rows, recalculating would overwrite downloaded balances and stock to 0!
     final txCountRes = await db.rawQuery('SELECT COUNT(*) as cnt FROM transactions WHERE is_deleted = 0');
@@ -585,6 +910,14 @@ class CloudSyncService {
         columns: ['id', 'type', 'balance'],
         where: 'is_deleted = 0',
       );
+
+      final partiesWithAnyTxRows = await db.rawQuery(
+        'SELECT DISTINCT party_id FROM transactions WHERE party_id IS NOT NULL',
+      );
+      final Set<int> partyIdsWithTx = {
+        for (final r in partiesWithAnyTxRows)
+          if (r['party_id'] != null) (r['party_id'] as num).toInt(),
+      };
 
       final txTotals = await db.rawQuery('''
         SELECT party_id, type,
@@ -632,15 +965,15 @@ class CloudSyncService {
       final batch = db.batch();
       for (final party in parties) {
         final id = party['id'] as int;
-        final type = party['type'] as String?;
+        // Never wipe out an imported party's balance if that party has no transactions of its own
+        if (!partyIdsWithTx.contains(id)) continue;
+
         final double sales = salesByParty[id] ?? 0.0;
         final double purchases = purchasesByParty[id] ?? 0.0;
         final double cashIn = cashInByParty[id] ?? 0.0;
         final double cashOut = cashOutByParty[id] ?? 0.0;
 
-        final double balance = (type == 'customer')
-            ? (sales - purchases - cashIn + cashOut)
-            : (purchases - sales - cashOut + cashIn);
+        final double balance = sales - purchases - cashIn + cashOut;
 
         final oldBalance = (party['balance'] as num?)?.toDouble() ?? 0.0;
         if ((balance - oldBalance).abs() > 0.0001) {
@@ -668,8 +1001,9 @@ class CloudSyncService {
       }
     }
 
+    _forcePullAfterClockHeal = false;
     await db.update('app_settings', {
-      'last_sync_time': DateTime.now().toUtc().toIso8601String(),
+      'last_sync_time': nowUtcIso(),
     }, where: 'id = 1');
 
     // 🔥 CRITICAL: If current user is blocked on remote, force immediate lock
@@ -681,13 +1015,21 @@ class CloudSyncService {
 
     // 🔥 Notify all screens that sync has finished and data should be reloaded
     syncFinishedTrigger.value++;
+    } finally {
+      if (!_inCompositeSync) {
+        _isRunningSyncOp = false;
+        if (state.value == SyncState.syncing) {
+          state.value = SyncState.idle;
+        }
+      }
+    }
   }
 
   /// Full Sync (Push then Pull)
   Future<void> sync({
     Function(String status, double percentage, int syncedCount)? onProgress,
   }) async {
-    if (state.value == SyncState.syncing) return;
+    if (_isRunningSyncOp || state.value == SyncState.syncing) return;
 
     final session = _supabase.auth.currentSession;
     if (session == null) {
@@ -696,9 +1038,12 @@ class CloudSyncService {
       return;
     }
 
+    _isRunningSyncOp = true;
+    _inCompositeSync = true;
     state.value = SyncState.syncing;
     progress.value = 0.0;
     syncedCount.value = 0;
+    _justPushedKeys.clear();
 
     try {
       await pushChanges(
@@ -748,6 +1093,9 @@ class CloudSyncService {
       currentAction.value = 'Error: $e';
       rethrow;
     } finally {
+      _inCompositeSync = false;
+      _isRunningSyncOp = false;
+      _justPushedKeys.clear();
       if (state.value == SyncState.syncing) {
         state.value = SyncState.idle;
       }

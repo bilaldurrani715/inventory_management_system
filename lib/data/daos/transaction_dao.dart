@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 import 'package:inventory_management_system/core/domain/enums/payment_type.dart';
 import 'package:inventory_management_system/data/models/edit_item_row.dart';
@@ -121,7 +122,7 @@ class TransactionDao {
 
     return db.query(
       'transaction_charges',
-      where: 'transaction_id = ?',
+      where: 'transaction_id = ? AND (is_deleted = 0 OR is_deleted IS NULL)',
       whereArgs: [transactionId],
     );
   }
@@ -170,24 +171,41 @@ class TransactionDao {
     return result.first;
   }
 
+  static DateTime _parseDateSafe(dynamic raw) {
+    if (raw == null) return DateTime.fromMillisecondsSinceEpoch(0);
+    final str = raw.toString().trim();
+    if (str.isEmpty) return DateTime.fromMillisecondsSinceEpoch(0);
+    return DateTime.tryParse(str)?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  static String _calendarDayKey(DateTime dt) {
+    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  }
+
   static Future<List<Map<String, dynamic>>> fetchPartyLedger({
     required int partyId,
     required String partyType,
   }) async {
     final db = await DatabaseHelper.instance.database;
 
-    // 🔹 Only REAL invoices (sale / purchase)
-    final tx = await db.rawQuery(
+    // 🔹 Real invoices / bills (sale / purchase)
+    final txRaw = await db.rawQuery(
       '''
     SELECT 
       t.id,
       t.bill_no,
       t.type,
       t.total,
+      t.discount,
+      t.discount_percent,
       t.is_return,
       t.salesman,
+      t.vehicle_no,
       t.customer_details,
       COALESCE(t.transaction_date, t.created_at) as created_at,
+      t.created_at as actual_created_at,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'labour') AS labour_charge,
+      (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'transport') AS transport_charge,
       'transaction' as entry_type
     FROM transactions t
     WHERE t.party_id = ?
@@ -196,15 +214,20 @@ class TransactionDao {
   ''',
       [partyId],
     );
+
+    final tx = txRaw.map((r) => Map<String, dynamic>.from(r)).toList();
+
     // 🔹 Payments from cash_entries (consolidating lump sum vouchers)
     final cashRaw = await db.rawQuery(
       '''
   SELECT 
   ce.transaction_id as id,
+  ce.id as cash_entry_id,
   ce.voucher_id,
+  ce.source,
   t.bill_no,
   t.total as bill_total,
-  t.created_at as bill_date,
+  COALESCE(t.transaction_date, t.created_at) as bill_date,
   ce.type,
   ce.amount as total,
   COALESCE(pd.payment_date, ce.created_at) as payment_date,
@@ -213,6 +236,7 @@ class TransactionDao {
   pd.bank_name,
   pd.account,
   pd.transaction_ref,
+  COALESCE(ce.note, pd.note) as note,
 
   'cash' as entry_type
 
@@ -240,9 +264,12 @@ WHERE t.party_id = ?
         final double itemAmt = (row['total'] as num?)?.toDouble() ?? 0.0;
         final double itemBillTotal = (row['bill_total'] as num?)?.toDouble() ?? 0.0;
         final String? itemBillNo = row['bill_no'] as String?;
-        final dynamic itemBillDate = row['bill_date'] ?? row['created_at'];
+        final dynamic itemBillDate = row['bill_date'] ?? row['payment_date'];
+        final int? itemTxId = (row['id'] as num?)?.toInt();
 
-        final billDisplay = itemBillNo ?? (itemBillTotal == 0 ? 'Advance / Excess' : 'Invoice #${row['id']}');
+        final billDisplay = (itemBillNo != null && itemBillNo.trim().isNotEmpty)
+            ? itemBillNo.trim()
+            : (itemBillTotal == 0 ? 'Advance / Excess' : 'Invoice #$itemTxId');
 
         if (!voucherGroups.containsKey(voucherId)) {
           final group = Map<String, dynamic>.from(row);
@@ -250,6 +277,7 @@ WHERE t.party_id = ?
           group['total'] = itemAmt;
           group['settlement_items'] = <Map<String, dynamic>>[
             {
+              'transaction_id': itemTxId,
               'bill_no': billDisplay,
               'paid_amount': itemAmt,
               'bill_total': itemBillTotal,
@@ -262,6 +290,7 @@ WHERE t.party_id = ?
           final group = voucherGroups[voucherId]!;
           group['total'] = ((group['total'] as num?)?.toDouble() ?? 0.0) + itemAmt;
           (group['settlement_items'] as List<Map<String, dynamic>>).add({
+            'transaction_id': itemTxId,
             'bill_no': billDisplay,
             'paid_amount': itemAmt,
             'bill_total': itemBillTotal,
@@ -277,27 +306,547 @@ WHERE t.party_id = ?
 
     for (final group in voucherGroups.values) {
       final items = group['settlement_items'] as List<Map<String, dynamic>>;
-      group['bill_no'] = 'Lump Sum (${items.length} ${items.length == 1 ? 'Bill' : 'Bills'})';
+      final billNums = items
+          .map((it) => it['bill_no']?.toString() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList();
+      group['settled_bill_numbers'] = billNums;
+      if (billNums.length == 1) {
+        final b = billNums.first;
+        group['bill_no'] = b == 'Advance / Excess' ? 'Advance' : b;
+      } else if (billNums.length > 1) {
+        group['bill_no'] = billNums
+            .map((b) => b == 'Advance / Excess' ? 'Adv' : '#$b')
+            .join(', ');
+      } else {
+        group['bill_no'] = 'On Account';
+      }
     }
 
-    final combined = [...tx, ...cash];
+    // Build map of invoice date/sort times so same-day payments never sort before the invoice they settle
+    final Map<int, DateTime> txEffectiveTime = {};
+    final List<Map<String, dynamic>> openingEntries = [];
+    final List<Map<String, dynamic>> regularEntries = [];
 
-    combined.sort((a, b) {
-      final aDateStr = (a['created_at'] ?? a['payment_date'])?.toString();
-      final bDateStr = (b['created_at'] ?? b['payment_date'])?.toString();
+    for (final t in tx) {
+      if (t['bill_no'] == 'Opening Balance') {
+        openingEntries.add(t);
+        continue;
+      }
+      DateTime eff = _parseDateSafe(t['created_at']);
+      final DateTime actual = _parseDateSafe(t['actual_created_at']);
+      if (eff.hour == 0 && eff.minute == 0 && eff.second == 0 && _calendarDayKey(eff) == _calendarDayKey(actual)) {
+        eff = actual;
+      }
+      t['_sort_dt'] = eff;
+      t['_sort_day'] = _calendarDayKey(eff);
+      final int? txId = (t['id'] as num?)?.toInt();
+      if (txId != null) {
+        txEffectiveTime[txId] = eff;
+      }
+      regularEntries.add(t);
+    }
 
-      final aDate = aDateStr != null
-          ? DateTime.parse(aDateStr)
-          : DateTime.fromMillisecondsSinceEpoch(0);
+    for (final c in cash) {
+      DateTime eff = _parseDateSafe(c['payment_date'] ?? c['actual_created_at']);
+      final DateTime actual = _parseDateSafe(c['actual_created_at']);
+      final String dayKey = _calendarDayKey(eff);
+      if (eff.hour == 0 && eff.minute == 0 && eff.second == 0 && dayKey == _calendarDayKey(actual)) {
+        eff = actual;
+      }
 
-      final bDate = bDateStr != null
-          ? DateTime.parse(bDateStr)
-          : DateTime.fromMillisecondsSinceEpoch(0);
+      // Ensure same-day payment against an invoice sorts right after that invoice
+      final linkedIds = <int>[];
+      if (c['is_lump_sum'] == true && c['settlement_items'] is List) {
+        for (final it in (c['settlement_items'] as List)) {
+          final tid = (it['transaction_id'] as num?)?.toInt();
+          if (tid != null) linkedIds.add(tid);
+        }
+      } else {
+        final tid = (c['id'] as num?)?.toInt();
+        if (tid != null) linkedIds.add(tid);
+      }
 
-      return bDate.compareTo(aDate);
+      for (final tid in linkedIds) {
+        final invDt = txEffectiveTime[tid];
+        if (invDt != null && _calendarDayKey(invDt) == dayKey && !eff.isAfter(invDt)) {
+          eff = invDt.add(const Duration(milliseconds: 1));
+        }
+      }
+
+      c['_sort_dt'] = eff;
+      c['_sort_day'] = dayKey;
+      regularEntries.add(c);
+    }
+
+    // Sort OLDEST -> NEWEST deterministically
+    regularEntries.sort((a, b) {
+      final dayCmp = (a['_sort_day'] as String).compareTo(b['_sort_day'] as String);
+      if (dayCmp != 0) return dayCmp;
+
+      final dtA = a['_sort_dt'] as DateTime;
+      final dtB = b['_sort_dt'] as DateTime;
+      final dtCmp = dtA.compareTo(dtB);
+      if (dtCmp != 0) return dtCmp;
+
+      int rank(Map<String, dynamic> e) {
+        if (e['entry_type'] == 'transaction') {
+          final isRet = (e['is_return'] as num?)?.toInt() == 1 ||
+              (e['bill_no']?.toString().startsWith('RET-') ?? false);
+          return isRet ? 1 : 0;
+        }
+        return 2;
+      }
+
+      final rCmp = rank(a).compareTo(rank(b));
+      if (rCmp != 0) return rCmp;
+
+      final actCmp = _parseDateSafe(a['actual_created_at'])
+          .compareTo(_parseDateSafe(b['actual_created_at']));
+      if (actCmp != 0) return actCmp;
+
+      final idA = ((a['cash_entry_id'] ?? a['id']) as num?)?.toInt() ?? 0;
+      final idB = ((b['cash_entry_id'] ?? b['id']) as num?)?.toInt() ?? 0;
+      return idA.compareTo(idB);
     });
 
-    return combined;
+    for (final e in regularEntries) {
+      e.remove('_sort_dt');
+      e.remove('_sort_day');
+    }
+
+    // Opening Balance is always oldest (first in chronological order),
+    // so when returning NEWEST -> OLDEST (as existing callers expect via .reversed),
+    // Opening Balance sits at the very end of `chronological.reversed`.
+    final chronological = [...openingEntries, ...regularEntries];
+    return chronological.reversed.toList();
+  }
+
+  /// Builds a complete, chronologically ordered Customer / Supplier Balance Detail statement
+  /// with full item breakdowns, charges, discounts, payment references, settled bill details,
+  /// and running balances.
+  static Future<Map<String, dynamic>> buildFullPartyStatement({
+    required Map<String, dynamic> party,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final int partyId = party['id'] is int
+        ? party['id'] as int
+        : int.parse(party['id'].toString());
+    final String partyType =
+        (party['type']?.toString().toLowerCase() ?? 'customer');
+    final bool isCustomer = partyType == 'customer';
+
+    final currencyFmt = NumberFormat('#,##0.00', 'en_US');
+    final dateColFmt = DateFormat('dd-MM-yyyy');
+    final dateTimeFmt = DateFormat('dd MMM yyyy, hh:mm a');
+
+    final rawNewestFirst = await fetchPartyLedger(
+      partyId: partyId,
+      partyType: partyType,
+    );
+    final entries = rawNewestFirst.reversed.toList(); // OLDEST -> NEWEST
+
+    final DateTime? filterStart = startDate != null
+        ? DateTime(startDate.year, startDate.month, startDate.day)
+        : null;
+    final DateTime? filterEnd = endDate != null
+        ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59, 999)
+        : null;
+
+    double initialOpeningBalance = 0.0;
+    double broughtForwardBalance = 0.0;
+    double runningBalance = 0.0;
+
+    double periodDebit = 0.0;
+    double periodCredit = 0.0;
+    double periodPrimaryBills = 0.0; // Sales for customer, Purchases for supplier
+    double periodReturns = 0.0;
+    double periodPayments = 0.0;
+    double periodContra = 0.0;
+    double periodRefunds = 0.0;
+
+    final List<Map<String, dynamic>> ledgerRows = [];
+    final List<Map<String, dynamic>> invoicesInPeriod = [];
+    final List<Map<String, dynamic>> paymentsInPeriod = [];
+
+    // 1. Extract initial Opening Balance first so it always anchors the start of the ledger
+    for (final raw in entries) {
+      if (raw['entry_type'] == 'transaction' && raw['bill_no'] == 'Opening Balance') {
+        final amt = (raw['total'] as num?)?.toDouble() ?? 0.0;
+        initialOpeningBalance += amt;
+      }
+    }
+    runningBalance = initialOpeningBalance;
+    broughtForwardBalance = initialOpeningBalance;
+
+    bool addedOpeningRow = false;
+    void ensureOpeningRowInserted() {
+      if (addedOpeningRow) return;
+      addedOpeningRow = true;
+      if (broughtForwardBalance.abs() > 0.0001 || filterStart != null) {
+        final double dr = broughtForwardBalance > 0 ? broughtForwardBalance : 0.0;
+        final double cr = broughtForwardBalance < 0 ? broughtForwardBalance.abs() : 0.0;
+        ledgerRows.add({
+          'entry_kind': 'opening',
+          'type_label': filterStart != null ? 'Opening B/F' : 'Opening Bal',
+          'date': filterStart,
+          'date_str': filterStart != null ? dateColFmt.format(filterStart) : '',
+          'date_time_str': filterStart != null
+              ? 'As of ${dateColFmt.format(filterStart)}'
+              : 'Initial Opening Balance',
+          'num_str': '-',
+          'details': filterStart != null
+              ? 'Balance brought forward prior to ${dateColFmt.format(filterStart)}'
+              : 'Opening Balance brought forward',
+          'items': const <Map<String, dynamic>>[],
+          'settlement_items': const <Map<String, dynamic>>[],
+          'debit': dr,
+          'credit': cr,
+          'amount': broughtForwardBalance,
+          'balance': broughtForwardBalance,
+          'raw_entry': const <String, dynamic>{},
+        });
+      }
+    }
+
+    if (filterStart == null && initialOpeningBalance.abs() > 0.0001) {
+      ensureOpeningRowInserted();
+    }
+
+    // 2. Walk every transaction & payment chronologically (OLDEST -> NEWEST)
+    for (final raw in entries) {
+      if (raw['entry_type'] == 'transaction' && raw['bill_no'] == 'Opening Balance') {
+        continue;
+      }
+
+      final entry = Map<String, dynamic>.from(raw);
+      final double amount = (entry['total'] as num?)?.toDouble() ?? 0.0;
+      if (amount.abs() < 0.0001) continue;
+
+      final String rawDateStr =
+          (entry['payment_date'] ?? entry['created_at'] ?? '').toString();
+      final DateTime entryDate = _parseDateSafe(rawDateStr);
+
+      final bool isBeforeStart =
+          filterStart != null && entryDate.isBefore(filterStart);
+      final bool isAfterEnd = filterEnd != null && entryDate.isAfter(filterEnd);
+
+      String entryKind = 'invoice';
+      String typeLabel = 'Invoice';
+      String numStr = '-';
+      String details = '';
+      double debit = 0.0;
+      double credit = 0.0;
+      double signedEffect = 0.0;
+      List<Map<String, dynamic>> txItems = const [];
+      List<Map<String, dynamic>> settlementItems = const [];
+
+      if (entry['entry_type'] == 'transaction') {
+        final int txId = (entry['id'] as num).toInt();
+        final String txType =
+            (entry['type']?.toString().toLowerCase() ?? 'sale');
+        final bool isReturn = (entry['is_return'] as num?)?.toInt() == 1 ||
+            (entry['bill_no']?.toString().startsWith('RET-') ?? false);
+        entry['is_return'] = isReturn ? 1 : 0;
+
+        final String billNo =
+            (entry['bill_no']?.toString().trim().isNotEmpty ?? false)
+                ? entry['bill_no'].toString().trim()
+                : '$txId';
+        numStr = billNo;
+
+        String cleanBillLabel;
+        if (isCustomer) {
+          if (txType == 'sale') {
+            if (isReturn) {
+              entryKind = 'return';
+              typeLabel = 'Sale Return';
+              cleanBillLabel = 'Sale Return #$numStr';
+              credit = amount;
+              signedEffect = -amount;
+            } else {
+              entryKind = 'invoice';
+              typeLabel = 'Invoice';
+              cleanBillLabel = 'Sale Invoice #$numStr';
+              debit = amount;
+              signedEffect = amount;
+            }
+          } else {
+            // Contra purchase from customer
+            if (isReturn) {
+              entryKind = 'contra';
+              typeLabel = 'Purchase Ret';
+              cleanBillLabel = 'Purchase Return #$numStr';
+              debit = amount;
+              signedEffect = amount;
+            } else {
+              entryKind = 'contra';
+              typeLabel = 'Purchase';
+              cleanBillLabel = 'Purchase (Contra) #$numStr';
+              credit = amount;
+              signedEffect = -amount;
+            }
+          }
+        } else {
+          // Supplier statement (Payable Balance Detail)
+          if (txType == 'purchase') {
+            if (isReturn) {
+              entryKind = 'return';
+              typeLabel = 'Purchase Ret';
+              cleanBillLabel = 'Purchase Return #$numStr';
+              credit = amount;
+              signedEffect = -amount;
+            } else {
+              entryKind = 'invoice';
+              typeLabel = 'Purchase';
+              cleanBillLabel = 'Purchase Bill #$numStr';
+              debit = amount;
+              signedEffect = amount;
+            }
+          } else {
+            // Contra sale to supplier
+            if (isReturn) {
+              entryKind = 'contra';
+              typeLabel = 'Sale Return';
+              cleanBillLabel = 'Sale Return #$numStr';
+              debit = amount;
+              signedEffect = amount;
+            } else {
+              entryKind = 'contra';
+              typeLabel = 'Sale (Contra)';
+              cleanBillLabel = 'Sale (Contra) #$numStr';
+              credit = amount;
+              signedEffect = -amount;
+            }
+          }
+        }
+
+        // Concise summary line without product item details
+        final List<String> summaryParts = [cleanBillLabel];
+        final double disc = (entry['discount'] as num?)?.toDouble() ?? 0.0;
+        final String vehicle = (entry['vehicle_no']?.toString().trim() ?? '');
+        if (disc > 0.009) {
+          summaryParts.add('Disc: ${currencyFmt.format(disc)}');
+        }
+        if (vehicle.isNotEmpty) {
+          summaryParts.add('Veh: $vehicle');
+        }
+        details = summaryParts.join(' • ');
+      } else {
+        // CASH / BANK PAYMENT ENTRY
+        final String ceType = (entry['type']?.toString().toLowerCase() ??
+            (isCustomer ? 'in' : 'out'));
+        final String payMode =
+            (entry['payment_type']?.toString().toLowerCase() ?? 'cash');
+        final String bankName = (entry['bank_name']?.toString().trim() ?? '');
+        final String accountNo = (entry['account']?.toString().trim() ?? '');
+        final String txRef =
+            (entry['transaction_ref']?.toString().trim() ?? '');
+        final String noteStr = (entry['note']?.toString().trim() ?? '');
+        final String sourceStr = (entry['source']?.toString().trim() ?? '');
+        final bool isLumpSum = entry['is_lump_sum'] == true;
+        if (entry['settlement_items'] is List) {
+          settlementItems =
+              List<Map<String, dynamic>>.from(entry['settlement_items'] as List);
+        }
+
+        if (isCustomer) {
+          if (ceType == 'in') {
+            entryKind = 'payment';
+            typeLabel = 'Payment';
+            credit = amount;
+            signedEffect = -amount;
+          } else {
+            entryKind = 'refund';
+            typeLabel = 'Paid Out';
+            debit = amount;
+            signedEffect = amount;
+          }
+        } else {
+          if (ceType == 'out') {
+            entryKind = 'payment';
+            typeLabel = 'Payment';
+            credit = amount;
+            signedEffect = -amount;
+          } else {
+            entryKind = 'refund';
+            typeLabel = 'Received';
+            debit = amount;
+            signedEffect = amount;
+          }
+        }
+
+        // Determine Num / Reference column (Bank Ref if present, else settled Bill #)
+        final String rawBillNo = (entry['bill_no']?.toString().trim() ?? '');
+        if (txRef.isNotEmpty) {
+          numStr = txRef;
+        } else if (isLumpSum && settlementItems.isNotEmpty) {
+          final bNums = settlementItems
+              .map((it) => it['bill_no']?.toString().trim() ?? '')
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList();
+          if (bNums.length == 1) {
+            numStr = bNums.first == 'Advance / Excess' ? 'Adv' : '#${bNums.first}';
+          } else if (bNums.length <= 2) {
+            numStr = bNums
+                .map((b) => b == 'Advance / Excess' ? 'Adv' : '#$b')
+                .join(', ');
+          } else {
+            numStr = '#${bNums.first} +${bNums.length - 1}';
+          }
+        } else if (rawBillNo.isNotEmpty && rawBillNo != '-') {
+          numStr = rawBillNo.startsWith('#') || rawBillNo.startsWith('Bills')
+              ? rawBillNo
+              : '#$rawBillNo';
+        } else {
+          numStr = payMode == 'bank' ? 'BANK' : 'CASH';
+        }
+
+        // Build full payment paid / received details
+        final List<String> payParts = [];
+        if (sourceStr == 'advance_adjustment') {
+          payParts.add('Advance Adjusted');
+        } else if (payMode == 'bank') {
+          String bankDesc =
+              bankName.isNotEmpty ? 'Bank: $bankName' : 'Bank Transfer';
+          if (accountNo.isNotEmpty) bankDesc += ' (Acc: $accountNo)';
+          if (txRef.isNotEmpty) bankDesc += ' [Ref: $txRef]';
+          payParts.add(bankDesc);
+        } else {
+          payParts.add(
+            entryKind == 'payment'
+                ? (isCustomer ? 'Cash Received' : 'Cash Paid')
+                : (ceType == 'in' ? 'Cash Received' : 'Cash Paid'),
+          );
+        }
+
+        if (isLumpSum && settlementItems.isNotEmpty) {
+          if (settlementItems.length == 1) {
+            final b = settlementItems.first['bill_no']?.toString() ?? '';
+            if (b == 'Advance / Excess') {
+              payParts.add('Advance / On Account');
+            } else if (b.isNotEmpty) {
+              payParts.add('Against Bill #$b');
+            }
+          } else {
+            final breakdown = settlementItems.map((it) {
+              final b = it['bill_no']?.toString() ?? '-';
+              final pAmt = (it['paid_amount'] as num?)?.toDouble() ?? 0.0;
+              return b == 'Advance / Excess'
+                  ? 'Advance (${currencyFmt.format(pAmt)})'
+                  : 'Bill #$b (${currencyFmt.format(pAmt)})';
+            }).join(', ');
+            payParts.add('Settled: $breakdown');
+          }
+        } else if (rawBillNo.isNotEmpty &&
+            rawBillNo != '-' &&
+            rawBillNo != 'Opening Balance') {
+          payParts.add('Against Bill #$rawBillNo');
+        } else {
+          payParts.add('On Account / Advance');
+        }
+
+        if (noteStr.isNotEmpty &&
+            noteStr != 'Adjusted from Advance / Over Amount') {
+          payParts.add('Note: $noteStr');
+        }
+
+        details = payParts.join(' • ');
+      }
+
+      if (isBeforeStart) {
+        runningBalance += signedEffect;
+        broughtForwardBalance = runningBalance;
+        continue;
+      }
+
+      if (isAfterEnd) {
+        continue;
+      }
+
+      ensureOpeningRowInserted();
+
+      final double prevBal = runningBalance;
+      runningBalance += signedEffect;
+
+      entry['previous_balance'] = prevBal;
+      entry['current_balance'] = runningBalance;
+      entry['running_balance'] = runningBalance;
+      entry['formatted_details'] = details;
+      entry['type_label'] = typeLabel;
+      entry['num_str'] = numStr;
+      entry['debit'] = debit;
+      entry['credit'] = credit;
+      entry['signed_amount'] = signedEffect;
+
+      periodDebit += debit;
+      periodCredit += credit;
+
+      if (entryKind == 'invoice') {
+        periodPrimaryBills += amount;
+      } else if (entryKind == 'return') {
+        periodReturns += amount;
+      } else if (entryKind == 'payment') {
+        periodPayments += amount;
+      } else if (entryKind == 'contra') {
+        periodContra += amount;
+      } else if (entryKind == 'refund') {
+        periodRefunds += amount;
+      }
+
+      if (entry['entry_type'] == 'transaction') {
+        invoicesInPeriod.add(entry);
+      } else {
+        paymentsInPeriod.add(entry);
+      }
+
+      ledgerRows.add({
+        'entry_kind': entryKind,
+        'type_label': typeLabel,
+        'date': entryDate,
+        'date_str': entryDate.millisecondsSinceEpoch > 0
+            ? dateColFmt.format(entryDate)
+            : '',
+        'date_time_str': entryDate.millisecondsSinceEpoch > 0
+            ? dateTimeFmt.format(entryDate)
+            : '',
+        'num_str': numStr,
+        'details': details,
+        'items': txItems,
+        'settlement_items': settlementItems,
+        'debit': debit,
+        'credit': credit,
+        'amount': signedEffect,
+        'balance': runningBalance,
+        'previous_balance': prevBal,
+        'raw_entry': entry,
+      });
+    }
+
+    if (filterStart != null && !addedOpeningRow) {
+      ensureOpeningRowInserted();
+    }
+
+    return {
+      'party': party,
+      'is_customer': isCustomer,
+      'initial_opening_balance': initialOpeningBalance,
+      'opening_balance': broughtForwardBalance,
+      'total_debit': periodDebit,
+      'total_credit': periodCredit,
+      'closing_balance': runningBalance,
+      'period_primary_bills': periodPrimaryBills,
+      'period_returns': periodReturns,
+      'period_payments': periodPayments,
+      'period_contra': periodContra,
+      'period_refunds': periodRefunds,
+      'ledger_rows': ledgerRows,
+      'invoices': invoicesInPeriod.reversed.toList(),
+      'payments': paymentsInPeriod.reversed.toList(),
+    };
   }
 
   static Future<List<Map<String, dynamic>>> getInvoicesForParty(int partyId) async {
@@ -445,6 +994,7 @@ WHERE t.party_id = ?
         },
         where: 'id = ?',
         whereArgs: [transactionId],
+        executor: txn,
       );
     });
   }

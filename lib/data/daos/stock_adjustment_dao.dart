@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:sqflite_common/sqlite_api.dart';
 import 'package:inventory_management_system/data/database/database_helper.dart';
 
 class StockAdjustmentDao {
@@ -9,11 +10,11 @@ class StockAdjustmentDao {
     required int businessId,
     required int productId,
     required String reason,
+    DatabaseExecutor? executor,
   }) async {
-    final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
-    return await db.transaction<bool>((txn) async {
+    Future<bool> runZeroOut(DatabaseExecutor txn) async {
       // 1. Fetch active batches that currently hold stock
       final activeBatches = await txn.rawQuery(
         '''
@@ -81,7 +82,13 @@ class StockAdjustmentDao {
       );
 
       return true;
-    });
+    }
+
+    if (executor != null) {
+      return await runZeroOut(executor);
+    }
+    final db = await DatabaseHelper.instance.database;
+    return await db.transaction<bool>(runZeroOut);
   }
 
   /// =========================================================
@@ -240,8 +247,13 @@ class StockAdjustmentDao {
       }
 
       if (targetStock <= 0) {
-        // Zero out
-        await zeroOutStock(businessId: businessId, productId: productId, reason: reason);
+        // Zero out (reuse active transaction to avoid nested db.transaction deadlock)
+        await zeroOutStock(
+          businessId: businessId,
+          productId: productId,
+          reason: reason,
+          executor: txn,
+        );
         return;
       }
 

@@ -23,6 +23,8 @@ class DatabaseHelper {
 
   static Database? _db;
 
+  static Future<Database>? _dbOpenFuture;
+
   static const _uuid = Uuid();
 
 
@@ -41,9 +43,15 @@ class DatabaseHelper {
 
     if (_db != null) return _db!;
 
-    _db = await _initDB();
+    _dbOpenFuture ??= _initDB().then((db) {
+      _db = db;
+      return db;
+    }).catchError((Object e, StackTrace st) {
+      _dbOpenFuture = null;
+      Error.throwWithStackTrace(e, st);
+    });
 
-    return _db!;
+    return _dbOpenFuture!;
 
   }
 
@@ -77,8 +85,6 @@ class DatabaseHelper {
 
       sqfliteFfiInit();
 
-      databaseFactory = databaseFactoryFfi;
-
       final dir = await getApplicationDocumentsDirectory();
 
       final path = join(dir.path, 'inventory.db');
@@ -87,7 +93,7 @@ class DatabaseHelper {
       int retries = 0;
       while (true) {
         try {
-          return await databaseFactory.openDatabase(
+          return await databaseFactoryFfi.openDatabase(
             path,
             options: OpenDatabaseOptions(
               version: _dbVersion,
@@ -99,8 +105,8 @@ class DatabaseHelper {
           );
         } catch (e) {
           retries++;
-          if (retries >= 3) rethrow;
-          await Future.delayed(Duration(milliseconds: 300 * retries));
+          if (retries >= 5) rethrow;
+          await Future.delayed(Duration(milliseconds: 400 * retries));
         }
       }
 
@@ -108,26 +114,28 @@ class DatabaseHelper {
 
   }
 
+  Future<void> _applyPragmas(Database db) async {
+    for (final pragma in const [
+      'PRAGMA busy_timeout = 30000;',
+      'PRAGMA journal_mode = WAL;',
+      'PRAGMA synchronous = NORMAL;',
+    ]) {
+      try {
+        await db.rawQuery(pragma);
+      } catch (_) {
+        try {
+          await db.execute(pragma);
+        } catch (_) {}
+      }
+    }
+  }
+
   Future<void> _onConfigure(Database db) async {
-    try {
-      await db.execute('PRAGMA busy_timeout = 10000;');
-    } catch (_) {}
-    try {
-      await db.execute('PRAGMA journal_mode = WAL;');
-    } catch (_) {}
-    try {
-      await db.execute('PRAGMA synchronous = NORMAL;');
-    } catch (_) {}
+    await _applyPragmas(db);
   }
 
   Future<void> _onOpen(Database db) async {
-
-    try {
-      await db.execute('PRAGMA busy_timeout = 10000;');
-    } catch (_) {}
-    try {
-      await db.execute('PRAGMA journal_mode = WAL;');
-    } catch (_) {}
+    await _applyPragmas(db);
 
     // 1. Ensure all supplementary tables exist before applying column migrations
 
@@ -473,11 +481,15 @@ await db.execute('''
     final perfIndexes = <String>[
       'CREATE INDEX IF NOT EXISTS idx_tx_party_type_del ON transactions(party_id, type, is_deleted)',
       'CREATE INDEX IF NOT EXISTS idx_tx_bus_type_del ON transactions(business_id, type, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_tx_bus_type_del_bill ON transactions(business_id, type, is_deleted, bill_no)',
+      'CREATE INDEX IF NOT EXISTS idx_tx_bus_type_del_id ON transactions(business_id, type, is_deleted, id DESC)',
       'CREATE INDEX IF NOT EXISTS idx_tx_uuid ON transactions(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_tc_tx ON transaction_charges(transaction_id)',
       'CREATE INDEX IF NOT EXISTS idx_ce_tx_del_type ON cash_entries(transaction_id, is_deleted, type)',
       'CREATE INDEX IF NOT EXISTS idx_ce_uuid ON cash_entries(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_ti_tx_del ON transaction_items(transaction_id, is_deleted)',
       'CREATE INDEX IF NOT EXISTS idx_ti_prod_del ON transaction_items(product_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_ti_batch_del ON transaction_items(batch_id, is_deleted)',
       'CREATE INDEX IF NOT EXISTS idx_ti_uuid ON transaction_items(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_parties_bus_type_del ON parties(business_id, type, is_deleted)',
       'CREATE INDEX IF NOT EXISTS idx_parties_uuid ON parties(uuid)',
@@ -485,8 +497,15 @@ await db.execute('''
       'CREATE INDEX IF NOT EXISTS idx_products_uuid ON products(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_sb_prod_del ON stock_batches(product_id, is_deleted)',
       'CREATE INDEX IF NOT EXISTS idx_sb_source_tx ON stock_batches(source_transaction_id)',
+      'CREATE INDEX IF NOT EXISTS idx_sb_uuid ON stock_batches(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_pd_tx_del ON payment_details(transaction_id, is_deleted)',
+      'CREATE INDEX IF NOT EXISTS idx_pd_uuid ON payment_details(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_je_source ON journal_entries(source_id)',
+      'CREATE INDEX IF NOT EXISTS idx_je_uuid ON journal_entries(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_jl_entry ON journal_lines(journal_entry_id)',
+      'CREATE INDEX IF NOT EXISTS idx_jl_uuid ON journal_lines(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_exp_uuid ON expenses(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_cl_uuid ON cash_ledger(uuid)',
     ];
     for (final idxSql in perfIndexes) {
       try {
@@ -838,94 +857,88 @@ await db.execute('''
 
 
 
-    // 🔥 CRITICAL HOTFIX: Automatically recalculate all party balances from ledger
-
-    final parties = await db.query('parties', where: 'is_deleted = 0');
-
-    for (var party in parties) {
-
-      final id = party['id'] as int;
-
-      final type = party['type'] as String;
-
-
-
-      final salesRes = await db.rawQuery('''
-
-        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-
+    // 🔥 CRITICAL HOTFIX: Automatically recalculate all party balances from ledger (batched to prevent startup freeze & WAL lock contention)
+    final parties = await db.query(
+      'parties',
+      columns: ['id', 'type', 'balance'],
+      where: 'is_deleted = 0',
+    );
+    if (parties.isNotEmpty) {
+      final txTotals = await db.rawQuery('''
+        SELECT party_id, type,
+          ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
         FROM transactions
+        WHERE is_deleted = 0 AND type IN ('sale', 'purchase') AND party_id IS NOT NULL
+        GROUP BY party_id, type
+      ''');
 
-        WHERE party_id = ? AND type = 'sale' AND is_deleted = 0
-
-      ''', [id]);
-
-      final double sales = (salesRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-
-
-      final purRes = await db.rawQuery('''
-
-        SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) AS total
-
-        FROM transactions
-
-        WHERE party_id = ? AND type = 'purchase' AND is_deleted = 0
-
-      ''', [id]);
-
-      final double purchases = (purRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-
-
-      final cashInRes = await db.rawQuery('''
-
-        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-
+      final cashTotals = await db.rawQuery('''
+        SELECT t.party_id, c.type,
+          ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
         FROM cash_entries c
-
         JOIN transactions t ON t.id = c.transaction_id
+        WHERE t.is_deleted = 0 AND c.is_deleted = 0 AND t.party_id IS NOT NULL
+        GROUP BY t.party_id, c.type
+      ''');
 
-        WHERE t.party_id = ? AND c.type = 'in' AND t.is_deleted = 0 AND c.is_deleted = 0
-
-      ''', [id]);
-
-      final double cashIn = (cashInRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-
-
-      final cashOutRes = await db.rawQuery('''
-
-        SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) AS total
-
-        FROM cash_entries c
-
-        JOIN transactions t ON t.id = c.transaction_id
-
-        WHERE t.party_id = ? AND c.type = 'out' AND t.is_deleted = 0 AND c.is_deleted = 0
-
-      ''', [id]);
-
-      final double cashOut = (cashOutRes.first['total'] as num?)?.toDouble() ?? 0.0;
-
-
-
-      double balance = 0.0;
-
-      if (type == 'customer') {
-
-        balance = sales - purchases - cashIn + cashOut;
-
-      } else {
-
-        balance = purchases - sales - cashOut + cashIn;
-
+      final Map<int, double> salesByParty = {};
+      final Map<int, double> purchasesByParty = {};
+      for (final row in txTotals) {
+        final pid = (row['party_id'] as num?)?.toInt();
+        if (pid == null) continue;
+        final val = (row['total'] as num?)?.toDouble() ?? 0.0;
+        if (row['type'] == 'sale') {
+          salesByParty[pid] = val;
+        } else if (row['type'] == 'purchase') {
+          purchasesByParty[pid] = val;
+        }
       }
 
+      final Map<int, double> cashInByParty = {};
+      final Map<int, double> cashOutByParty = {};
+      for (final row in cashTotals) {
+        final pid = (row['party_id'] as num?)?.toInt();
+        if (pid == null) continue;
+        final val = (row['total'] as num?)?.toDouble() ?? 0.0;
+        if (row['type'] == 'in') {
+          cashInByParty[pid] = val;
+        } else if (row['type'] == 'out') {
+          cashOutByParty[pid] = val;
+        }
+      }
 
+      final partyIdsWithAnyTxRows = await db.rawQuery(
+        'SELECT DISTINCT party_id FROM transactions WHERE party_id IS NOT NULL',
+      );
+      final Set<int> partyIdsWithTx = {
+        for (final r in partyIdsWithAnyTxRows)
+          if (r['party_id'] != null) (r['party_id'] as num).toInt(),
+      };
 
-      await db.update('parties', {'balance': balance}, where: 'id = ?', whereArgs: [id]);
+      final batch = db.batch();
+      int pendingUpdates = 0;
+      for (final party in parties) {
+        final id = party['id'] as int;
+        if (!partyIdsWithTx.contains(id)) continue;
+        final type = party['type'] as String?;
+        final sales = salesByParty[id] ?? 0.0;
+        final purchases = purchasesByParty[id] ?? 0.0;
+        final cashIn = cashInByParty[id] ?? 0.0;
+        final cashOut = cashOutByParty[id] ?? 0.0;
 
+        final double balance = (type == 'customer')
+            ? (sales - purchases - cashIn + cashOut)
+            : (purchases - sales - cashOut + cashIn);
+
+        final oldBal = (party['balance'] as num?)?.toDouble() ?? 0.0;
+        if ((balance - oldBal).abs() > 0.0001) {
+          batch.update('parties', {'balance': balance}, where: 'id = ?', whereArgs: [id]);
+          pendingUpdates++;
+        }
+      }
+      if (pendingUpdates > 0) {
+        await batch.commit(noResult: true);
+      }
     }
 
 
@@ -948,7 +961,7 @@ await db.execute('''
 
 
 
-    // 🔥 Sync cached product stock column with active stock batches
+    // 🔥 Sync cached product stock column with active stock batches (only touch rows with actual mismatch)
 
     await db.execute('''
 
@@ -957,6 +970,7 @@ await db.execute('''
       SET stock = (SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) FROM stock_batches sb WHERE sb.product_id = products.id AND sb.is_deleted = 0)
 
       WHERE is_deleted = 0
+        AND ABS(IFNULL(stock, 0) - IFNULL((SELECT ROUND(IFNULL(SUM(sb.remaining_qty), 0), 4) FROM stock_batches sb WHERE sb.product_id = products.id AND sb.is_deleted = 0), 0)) > 0.0001
 
     ''');
 
@@ -1048,7 +1062,7 @@ await db.execute('''
 
     map['is_deleted'] ??= 0;
 
-    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    map['updated_at'] = CloudSyncService().nowUtcIso();
 
     final result = await db.insert(
 
@@ -1062,7 +1076,11 @@ await db.execute('''
 
     if (triggerSync) {
 
-      CloudSyncService().triggerAutoSync();
+      CloudSyncService().triggerAutoSync(
+        (executor != null && executor is! Database)
+            ? const Duration(milliseconds: 3000)
+            : const Duration(milliseconds: 1000),
+      );
 
     }
 
@@ -1110,7 +1128,7 @@ await db.execute('''
 
     map['is_synced'] = 0;
 
-    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    map['updated_at'] = CloudSyncService().nowUtcIso();
 
     final result = await db.update(
 
@@ -1128,7 +1146,11 @@ await db.execute('''
 
     if (triggerSync) {
 
-      CloudSyncService().triggerAutoSync();
+      CloudSyncService().triggerAutoSync(
+        (executor != null && executor is! Database)
+            ? const Duration(milliseconds: 3000)
+            : const Duration(milliseconds: 1000),
+      );
 
     }
 
@@ -1256,7 +1278,11 @@ await db.execute('''
 
     if (triggerSync) {
 
-      CloudSyncService().triggerAutoSync();
+      CloudSyncService().triggerAutoSync(
+        (executor != null && executor is! Database)
+            ? const Duration(milliseconds: 3000)
+            : const Duration(milliseconds: 1000),
+      );
 
     }
 

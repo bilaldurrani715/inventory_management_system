@@ -124,6 +124,129 @@ class PartyDao {
     return (res.first['count'] as int?) ?? 0;
   }
 
+  static String _openingBalanceTxUuid(String? partyUuid, int partyId) {
+    final trimmed = partyUuid?.trim() ?? '';
+    if (trimmed.length >= 36 && trimmed[8] == '-') {
+      return '0b0b0b0b-${trimmed.substring(9)}';
+    }
+    final hexId = partyId.toRadixString(16).padLeft(12, '0');
+    return '0b0b0b0b-0000-4000-8000-$hexId';
+  }
+
+  /// Removes synthetic `0b0b0b0b-%` Opening Balance rows for any party that
+  /// already has a real `'Opening Balance'` transaction synced from another device (e.g. phone).
+  static Future<void> deduplicateOpeningBalances({
+    DatabaseExecutor? db,
+  }) async {
+    final executor = db ?? await DatabaseHelper.instance.database;
+    await executor.rawDelete('''
+      DELETE FROM transactions
+      WHERE uuid LIKE '0b0b0b0b-%'
+        AND bill_no = 'Opening Balance'
+        AND EXISTS (
+          SELECT 1 FROM transactions real_tx
+          WHERE real_tx.party_id = transactions.party_id
+            AND real_tx.bill_no = 'Opening Balance'
+            AND real_tx.is_deleted = 0
+            AND (real_tx.uuid IS NULL OR real_tx.uuid NOT LIKE '0b0b0b0b-%')
+        )
+    ''');
+  }
+
+  /// Ensures any imported party with a non-zero `parties.balance` and zero
+  /// rows in `transactions` gets a proper `'Opening Balance'` transaction row
+  /// so its balance appears consistently across Party List, Ledger, Settlements,
+  /// Statements, and Cloud Sync without ever being wiped to 0.
+  static Future<int> materializeMissingOpeningBalances({
+    DatabaseExecutor? db,
+    int? partyId,
+    int? businessId,
+  }) async {
+    final executor = db ?? await DatabaseHelper.instance.database;
+
+    final whereParts = <String>[
+      'p.is_deleted = 0',
+      'ABS(IFNULL(p.balance, 0)) > 0.001',
+      'NOT EXISTS (SELECT 1 FROM transactions t WHERE t.party_id = p.id)',
+    ];
+    final args = <Object?>[];
+
+    if (partyId != null) {
+      whereParts.add('p.id = ?');
+      args.add(partyId);
+    }
+    if (businessId != null) {
+      whereParts.add('p.business_id = ?');
+      args.add(businessId);
+    }
+
+    final orphanParties = await executor.rawQuery(
+      '''
+      SELECT p.id, p.uuid, p.business_id, p.type, p.balance, p.created_at
+      FROM parties p
+      WHERE ${whereParts.join(' AND ')}
+      ''',
+      args,
+    );
+
+    if (orphanParties.isEmpty) return 0;
+
+    final nowUtc = CloudSyncService().nowUtcIso();
+    int createdCount = 0;
+
+    for (final p in orphanParties) {
+      final int pid = (p['id'] as num).toInt();
+      final int bid = (p['business_id'] as num?)?.toInt() ?? 1;
+      final String pType = (p['type']?.toString().toLowerCase() ?? 'customer');
+      final bool isCustomer = pType == 'customer';
+      final double bal = (p['balance'] as num?)?.toDouble() ?? 0.0;
+
+      // Customer positive balance -> Opening sale receivable.
+      // Supplier non-zero imported balance -> Opening purchase payable.
+      if (isCustomer && bal <= 0.001) {
+        continue;
+      }
+
+      final double openingAmt =
+          double.parse((isCustomer ? bal : bal.abs()).toStringAsFixed(4));
+      final String txUuid =
+          _openingBalanceTxUuid(p['uuid']?.toString(), pid);
+      final String createdAt =
+          (p['created_at']?.toString().trim().isNotEmpty == true)
+              ? p['created_at'].toString()
+              : nowUtc;
+
+      final existingByUuid = await executor.query(
+        'transactions',
+        columns: ['id'],
+        where: 'uuid = ?',
+        whereArgs: [txUuid],
+        limit: 1,
+      );
+      if (existingByUuid.isNotEmpty) continue;
+
+      await executor.insert(
+        'transactions',
+        {
+          'uuid': txUuid,
+          'business_id': bid,
+          'party_id': pid,
+          'type': isCustomer ? 'sale' : 'purchase',
+          'total': openingAmt,
+          'bill_no': 'Opening Balance',
+          'created_at': createdAt,
+          'updated_at': nowUtc,
+          'is_synced': 0,
+          'is_deleted': 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      createdCount++;
+    }
+
+    return createdCount;
+  }
+
   static Future<double> getOpeningBalance(int partyId) async {
     final db = await DatabaseHelper.instance.database;
     final res = await db.query(
@@ -135,6 +258,24 @@ class PartyDao {
     );
     if (res.isNotEmpty) {
       return (res.first['total'] as num).toDouble();
+    }
+    final txCountRes = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM transactions WHERE party_id = ?',
+      [partyId],
+    );
+    final int totalTxEver = (txCountRes.first['cnt'] as num?)?.toInt() ?? 0;
+    if (totalTxEver == 0) {
+      final pRes = await db.query(
+        'parties',
+        columns: ['balance'],
+        where: 'id = ?',
+        whereArgs: [partyId],
+        limit: 1,
+      );
+      if (pRes.isNotEmpty) {
+        final bal = (pRes.first['balance'] as num?)?.toDouble() ?? 0.0;
+        return bal > 0 ? bal : 0.0;
+      }
     }
     return 0.0;
   }
@@ -180,6 +321,13 @@ class PartyDao {
           where: 'id = ?',
           whereArgs: [existingTx.first['id']],
         );
+      } else {
+        await DatabaseHelper.instance.updateSync(
+          'parties',
+          {'balance': 0.0},
+          where: 'id = ?',
+          whereArgs: [partyId],
+        );
       }
     }
     
@@ -207,17 +355,34 @@ class PartyDao {
       t.sale_status,
       t.is_return,
       t.created_at,
+      COALESCE(t.transaction_date, t.created_at) AS display_date,
+      t.discount AS bill_discount,
+      t.discount_percent AS bill_discount_percent,
+      t.vehicle_no,
+      t.customer_details,
       ti.quantity,
+      ti.base_quantity,
+      ti.sale_unit,
+      ti.base_unit,
       ti.price,
+      ti.discount_type,
+      ti.discount_value,
+      ti.serial_no,
+      ti.custom_attributes,
       p.name AS product_name,
+      p.unit AS product_unit,
+      p.sub_unit AS product_sub_unit,
+      sb.container_no,
       t.total AS bill_total,
+      (SELECT ROUND(IFNULL(SUM(c.amount), 0), 4) FROM cash_entries c WHERE c.transaction_id = t.id AND c.is_deleted = 0) AS paid_amount,
       (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'labour') AS labour_charge,
       (SELECT IFNULL(SUM(amount), 0) FROM transaction_charges WHERE transaction_id = t.id AND charge_type = 'transport') AS transport_charge
     FROM transactions t
     JOIN transaction_items ti ON ti.transaction_id = t.id
     JOIN products p ON p.id = ti.product_id
+    LEFT JOIN stock_batches sb ON sb.id = ti.batch_id
     WHERE t.party_id = ? AND t.is_deleted = 0 AND ti.is_deleted = 0
-    ORDER BY t.created_at DESC
+    ORDER BY COALESCE(t.transaction_date, t.created_at) DESC, t.id DESC, ti.id ASC
 ''',
       [partyId],
     );
@@ -315,7 +480,22 @@ ORDER BY c.created_at DESC
     for (final group in voucherGroups.values) {
       final items = group['settlement_items'] as List<Map<String, dynamic>>;
       group['bills_count'] = items.length;
-      group['bill_no'] = 'Lump Sum (${items.length} ${items.length == 1 ? 'Bill' : 'Bills'})';
+      final billNums = items
+          .map((it) => it['bill_no']?.toString().trim() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList();
+      if (billNums.length == 1) {
+        group['bill_no'] = billNums.first == 'Advance / Excess'
+            ? 'Advance / On Account'
+            : 'Bill #${billNums.first}';
+      } else if (billNums.isNotEmpty) {
+        group['bill_no'] =
+            'Bills: ${billNums.map((b) => b == 'Advance / Excess' ? 'Adv' : '#$b').join(', ')}';
+      } else {
+        group['bill_no'] =
+            'Lump Sum (${items.length} ${items.length == 1 ? 'Bill' : 'Bills'})';
+      }
     }
 
     return {'products': products, 'cash': cash};
@@ -1341,96 +1521,74 @@ ORDER BY c.created_at DESC
 
     return await db.rawQuery(
       '''
+    WITH target_parties AS (
+      SELECT id, name, phone, address, father_name, cnic, type, balance
+      FROM parties
+      WHERE business_id = ? AND type = ? AND is_deleted = 0
+    ),
+    tx_agg AS (
+      SELECT
+        t.party_id,
+        ROUND(SUM(CASE WHEN t.type = '$primaryType' THEN (CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END) END), 4) AS total_amount,
+        ROUND(SUM(CASE WHEN t.type = '$primaryType' AND t.is_return = 1 THEN t.total END), 4) AS return_amount,
+        ROUND(SUM(CASE WHEN t.type = '$contraType' THEN (CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END) END), 4) AS contra_amount
+      FROM transactions t
+      JOIN target_parties tp ON tp.id = t.party_id
+      WHERE t.is_deleted = 0
+        AND t.type IN ('sale', 'purchase')
+      GROUP BY t.party_id
+    ),
+    cash_agg AS (
+      SELECT
+        t.party_id,
+        ROUND(SUM(
+          CASE
+            WHEN c.type = '$directCashType' THEN c.amount
+            ELSE -c.amount
+          END
+        ), 4) AS direct_cash_settled
+      FROM cash_entries c
+      JOIN transactions t ON t.id = c.transaction_id
+      JOIN target_parties tp ON tp.id = t.party_id
+      WHERE t.is_deleted = 0
+        AND c.is_deleted = 0
+      GROUP BY t.party_id
+    )
     SELECT
       p.id,
       p.name,
       p.phone,
       p.address,
+      p.father_name,
+      p.cnic,
       p.type,
       p.balance,
-
-      -- Primary Total (Total Sales for customer, Total Purchases for supplier)
-      IFNULL((
-        SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
-        FROM transactions t
-        WHERE t.party_id = p.id
-          AND t.is_deleted = 0
-          AND t.type = '$primaryType'
-      ), 0) AS total_amount,
-
-      -- Total Returns
-      IFNULL((
-        SELECT ROUND(SUM(t.total), 4)
-        FROM transactions t
-        WHERE t.party_id = p.id
-          AND t.is_deleted = 0
-          AND t.is_return = 1
-          AND t.type = '$primaryType'
-      ), 0) AS return_amount,
-
-      -- Contra Total (Purchases for customer, Sales for supplier)
-      IFNULL((
-        SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
-        FROM transactions t
-        WHERE t.party_id = p.id
-          AND t.is_deleted = 0
-          AND t.type = '$contraType'
-      ), 0) AS contra_amount,
-
-      -- Direct Cash In / Out
-      IFNULL((
-        SELECT ROUND(SUM(
-          CASE 
-            WHEN c.type = '$directCashType' THEN c.amount 
-            ELSE -c.amount 
-          END
-        ), 4)
-        FROM cash_entries c
-        JOIN transactions t ON t.id = c.transaction_id
-        WHERE t.party_id = p.id
-        AND t.is_deleted = 0
-        AND c.is_deleted = 0
-      ), 0) AS direct_cash_settled,
-
-      -- Effective Settled Amount = Cash + Contra Purchases/Sales
-      (
-        IFNULL((
-          SELECT ROUND(SUM(
-            CASE 
-              WHEN c.type = '$directCashType' THEN c.amount 
-              ELSE -c.amount 
-            END
-          ), 4)
-          FROM cash_entries c
-          JOIN transactions t ON t.id = c.transaction_id
-          WHERE t.party_id = p.id
-          AND t.is_deleted = 0
-          AND c.is_deleted = 0
-        ), 0)
-        +
-        IFNULL((
-          SELECT ROUND(SUM(CASE WHEN t.is_return = 1 THEN -t.total ELSE t.total END), 4)
-          FROM transactions t
-          WHERE t.party_id = p.id
-            AND t.is_deleted = 0
-            AND t.type = '$contraType'
-        ), 0)
-      ) AS settled_amount
-
-    FROM parties p
-    WHERE p.type = ? AND p.is_deleted = 0 AND p.business_id = ?
+      IFNULL(ta.total_amount, 0) AS total_amount,
+      IFNULL(ta.return_amount, 0) AS return_amount,
+      IFNULL(ta.contra_amount, 0) AS contra_amount,
+      IFNULL(ca.direct_cash_settled, 0) AS direct_cash_settled,
+      ROUND(IFNULL(ca.direct_cash_settled, 0) + IFNULL(ta.contra_amount, 0), 4) AS settled_amount
+    FROM target_parties p
+    LEFT JOIN tx_agg ta ON ta.party_id = p.id
+    LEFT JOIN cash_agg ca ON ca.party_id = p.id
     ORDER BY p.name
   ''',
-      [type, businessId],
+      [businessId, type],
     );
   }
 
   static Future<Map<String, double>> partySummaryByItems(int partyId) async {
     final db = await DatabaseHelper.instance.database;
 
-    // Get party type to determine cash flow direction
-    final pRes = await db.rawQuery('SELECT type FROM parties WHERE id = ?', [partyId]);
+    // Get party type and fallback balance to determine cash flow direction
+    final pRes = await db.rawQuery(
+      'SELECT type, IFNULL(balance, 0) AS balance FROM parties WHERE id = ?',
+      [partyId],
+    );
     final pType = pRes.isNotEmpty ? pRes.first['type'] as String : 'customer';
+    final double storedPartyBalance = pRes.isNotEmpty
+        ? ((pRes.first['balance'] as num?)?.toDouble() ?? 0.0)
+        : 0.0;
     final isCustomer = pType == 'customer';
 
     // 1. Total Sales (Net returns)
@@ -1489,7 +1647,15 @@ ORDER BY c.created_at DESC
     );
     final double cashOut = (cashOutRes.first['total'] as num).toDouble();
 
-    final double netBalance = sales - purchases - cashIn + cashOut;
+    final txCountRes = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM transactions WHERE party_id = ?',
+      [partyId],
+    );
+    final int totalTxEver = (txCountRes.first['cnt'] as num?)?.toInt() ?? 0;
+
+    final double netBalance = (totalTxEver == 0)
+        ? storedPartyBalance
+        : (sales - purchases - cashIn + cashOut);
 
     // 5. Total Returns
     final returnRes = await db.rawQuery(
@@ -1575,6 +1741,22 @@ ORDER BY c.created_at DESC
   static Future<double> reconcileBalance(int partyId, {DatabaseExecutor? db}) async {
     final executor = db ?? await DatabaseHelper.instance.database;
 
+    final txCountRes = await executor.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM transactions WHERE party_id = ?',
+      [partyId],
+    );
+    final int totalTxEver = (txCountRes.first['cnt'] as num?)?.toInt() ?? 0;
+    if (totalTxEver == 0) {
+      final pRes = await executor.rawQuery(
+        'SELECT IFNULL(balance, 0) AS balance FROM parties WHERE id = ?',
+        [partyId],
+      );
+      if (pRes.isNotEmpty) {
+        return (pRes.first['balance'] as num?)?.toDouble() ?? 0.0;
+      }
+      return 0.0;
+    }
+
     // 1. Total Sale Bills
     final saleRes = await executor.rawQuery(
       "SELECT ROUND(IFNULL(SUM(CASE WHEN is_return = 1 THEN -total ELSE total END), 0), 4) as total FROM transactions WHERE party_id = ? AND type = 'sale' AND is_deleted = 0",
@@ -1607,7 +1789,7 @@ ORDER BY c.created_at DESC
 
     await executor.rawUpdate(
       'UPDATE parties SET balance = ROUND(?, 4), is_synced = 0, updated_at = ? WHERE id = ?',
-      [correctBalance, DateTime.now().toIso8601String(), partyId],
+      [correctBalance, CloudSyncService().nowUtcIso(), partyId],
     );
 
     return correctBalance;

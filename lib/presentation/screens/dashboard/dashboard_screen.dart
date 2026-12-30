@@ -86,6 +86,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int _selectedTab = 0; // 0 = Sales, 1 = Purchases
   String _searchQuery = '';
+  int? _activeBusinessId;
+  int _searchRequestSeq = 0;
   String _userRole = 'SUPER_ADMIN';
   String businessName = 'Dashboard';
 
@@ -158,6 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       });
     }
     final businessId = await UserDao.getActiveBusinessId();
+    _activeBusinessId = businessId;
 
     if (mounted) {
       setState(() {
@@ -224,22 +227,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _onSearchChanged(String query) {
-    setState(() => _searchQuery = query);
+    _searchQuery = query;
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 250), () async {
-      final businessId = await UserDao.getActiveBusinessId();
-      if (_selectedTab == 0) {
+    final int reqSeq = ++_searchRequestSeq;
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      final businessId = _activeBusinessId ?? await UserDao.getActiveBusinessId();
+      _activeBusinessId ??= businessId;
+      final activeTab = _selectedTab;
+      if (activeTab == 0) {
         final sales = await DashboardDao.recentSales(
           businessId,
           searchQuery: query,
         );
-        if (mounted) setState(() => recentSales = sales);
+        if (mounted && reqSeq == _searchRequestSeq && _selectedTab == activeTab) {
+          setState(() => recentSales = sales);
+        }
       } else {
         final purchases = await DashboardDao.recentPurchases(
           businessId,
           searchQuery: query,
         );
-        if (mounted) setState(() => recentPurchases = purchases);
+        if (mounted && reqSeq == _searchRequestSeq && _selectedTab == activeTab) {
+          setState(() => recentPurchases = purchases);
+        }
       }
     });
   }
@@ -247,19 +257,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _onTabChanged(int tab) async {
     if (_selectedTab == tab) return;
     setState(() => _selectedTab = tab);
-    final businessId = await UserDao.getActiveBusinessId();
+    final int reqSeq = ++_searchRequestSeq;
+    final businessId = _activeBusinessId ?? await UserDao.getActiveBusinessId();
+    _activeBusinessId ??= businessId;
     if (tab == 0) {
       final sales = await DashboardDao.recentSales(
         businessId,
         searchQuery: _searchQuery,
       );
-      if (mounted) setState(() => recentSales = sales);
+      if (mounted && reqSeq == _searchRequestSeq && _selectedTab == tab) {
+        setState(() => recentSales = sales);
+      }
     } else {
       final purchases = await DashboardDao.recentPurchases(
         businessId,
         searchQuery: _searchQuery,
       );
-      if (mounted) setState(() => recentPurchases = purchases);
+      if (mounted && reqSeq == _searchRequestSeq && _selectedTab == tab) {
+        setState(() => recentPurchases = purchases);
+      }
     }
   }
 

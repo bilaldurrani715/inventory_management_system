@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:inventory_management_system/core/animations/shimmer_loading.dart';
 import 'package:inventory_management_system/data/daos/party_dao.dart';
@@ -42,6 +43,8 @@ class _PartyListScreenState extends State<PartyListScreen>
 
   final _customerSearchCtrl = TextEditingController();
   final _supplierSearchCtrl = TextEditingController();
+  Timer? _customerSearchDebounce;
+  Timer? _supplierSearchDebounce;
 
   List<Map<String, dynamic>> filteredCustomers = [];
   List<Map<String, dynamic>> filteredSuppliers = [];
@@ -59,12 +62,59 @@ class _PartyListScreenState extends State<PartyListScreen>
   @override
   void dispose() {
     CloudSyncService().syncFinishedTrigger.removeListener(_load);
+    _customerSearchDebounce?.cancel();
+    _supplierSearchDebounce?.cancel();
     _customerSearchCtrl.dispose();
     _supplierSearchCtrl.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
+  List<Map<String, dynamic>> _filterPartyList(
+    List<Map<String, dynamic>> source,
+    String rawQuery,
+  ) {
+    final q = rawQuery.trim().toLowerCase();
+    if (q.isEmpty) return List.from(source);
+
+    final matched = <Map<String, dynamic>>[];
+    for (final p in source) {
+      final name = (p['name'] ?? '').toString().toLowerCase();
+      final phone = (p['phone'] ?? '').toString().toLowerCase();
+      final idStr = (p['id'] ?? '').toString().toLowerCase();
+      final father = (p['father_name'] ?? '').toString().toLowerCase();
+      final cnic = (p['cnic'] ?? '').toString().toLowerCase();
+      final address = (p['address'] ?? '').toString().toLowerCase();
+
+      if (name.contains(q) ||
+          phone.contains(q) ||
+          idStr.contains(q) ||
+          father.contains(q) ||
+          cnic.contains(q) ||
+          address.contains(q)) {
+        matched.add(p);
+      }
+    }
+
+    int rankOf(Map<String, dynamic> p) {
+      final name = (p['name'] ?? '').toString().toLowerCase();
+      final phone = (p['phone'] ?? '').toString().toLowerCase();
+      final idStr = (p['id'] ?? '').toString().toLowerCase();
+      if (idStr == q || name == q || phone == q) return 0;
+      if (name.startsWith(q) || phone.startsWith(q)) return 1;
+      return 2;
+    }
+
+    matched.sort((a, b) {
+      final r = rankOf(a).compareTo(rankOf(b));
+      if (r != 0) return r;
+      return (a['name'] ?? '')
+          .toString()
+          .toLowerCase()
+          .compareTo((b['name'] ?? '').toString().toLowerCase());
+    });
+    return matched;
+  }
 
   Future<void> _load() async {
     final results = await Future.wait([
@@ -81,34 +131,60 @@ class _PartyListScreenState extends State<PartyListScreen>
     customers = partyLists[0];
     suppliers = partyLists[1];
 
-    filteredCustomers = List.from(customers);
-    filteredSuppliers = List.from(suppliers);
+    filteredCustomers = _filterPartyList(customers, _customerSearchCtrl.text);
+    filteredSuppliers = _filterPartyList(suppliers, _supplierSearchCtrl.text);
 
     if (mounted) setState(() => loading = false);
+
+    // Run remote balance rescue asynchronously without blocking initial screen load or search UI
+    unawaited(
+      CloudSyncService().rescueImportedPartyBalances().then((restored) async {
+        if (restored > 0 && mounted) {
+          final refreshed = await Future.wait([
+            PartyDao.getPartySummary(businessId: businessId, type: 'customer'),
+            PartyDao.getPartySummary(businessId: businessId, type: 'supplier'),
+          ]);
+          if (!mounted) return;
+          setState(() {
+            customers = refreshed[0];
+            suppliers = refreshed[1];
+            filteredCustomers =
+                _filterPartyList(customers, _customerSearchCtrl.text);
+            filteredSuppliers =
+                _filterPartyList(suppliers, _supplierSearchCtrl.text);
+          });
+        }
+      }),
+    );
   }
 
   void _searchCustomers(String value) {
-    setState(() {
-      filteredCustomers = customers.where((p) {
-        final name = (p['name'] ?? '').toString().toLowerCase();
-        final idStr = (p['id'] ?? '').toString().toLowerCase();
-        return name.contains(value.toLowerCase()) || 
-               idStr.contains(value.toLowerCase());
-      }).toList();
+    _customerSearchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() => filteredCustomers = List.from(customers));
+      return;
+    }
+    _customerSearchDebounce = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() {
+        filteredCustomers = _filterPartyList(customers, value);
+      });
     });
   }
 
   void _searchSuppliers(String value) {
-    setState(() {
-      filteredSuppliers = suppliers.where((p) {
-        final name = (p['name'] ?? '').toString().toLowerCase();
-        final idStr = (p['id'] ?? '').toString().toLowerCase();
-        return name.contains(value.toLowerCase()) || 
-               idStr.contains(value.toLowerCase());
-      }).toList();
+    _supplierSearchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() => filteredSuppliers = List.from(suppliers));
+      return;
+    }
+    _supplierSearchDebounce = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() {
+        filteredSuppliers = _filterPartyList(suppliers, value);
+      });
     });
   }
-
 
   Future<void> _showRecoveryDatePicker() async {
     final picked = await showDateRangePicker(
@@ -124,11 +200,19 @@ class _PartyListScreenState extends State<PartyListScreen>
   Future<void> _generateDailyRecoveryReport(DateTimeRange range) async {
     setState(() => loading = true);
     try {
-      final recoveries = await TransactionDao.fetchDailyRecoveries(range.start, range.end);
+      final recoveries = await TransactionDao.fetchDailyRecoveries(
+        range.start,
+        range.end,
+      );
       if (recoveries.isEmpty) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(loc?.noRecoveriesFound ?? 'No recoveries found for selected period.')),
+          SnackBar(
+            content: Text(
+              loc?.noRecoveriesFound ??
+                  'No recoveries found for selected period.',
+            ),
+          ),
         );
         return;
       }
@@ -136,7 +220,7 @@ class _PartyListScreenState extends State<PartyListScreen>
       // Stop the loading spinner before launching the PDF print dialog,
       // as Printing.layoutPdf will block until the dialog is closed.
       setState(() => loading = false);
-      
+
       await PdfService.generateDailyRecoveryReportPdf(
         context: context,
         dateRange: range,
@@ -144,9 +228,9 @@ class _PartyListScreenState extends State<PartyListScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${loc?.error ?? "Error"}: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${loc?.error ?? "Error"}: $e')));
     } finally {
       if (mounted && loading) {
         setState(() => loading = false);
@@ -159,21 +243,19 @@ class _PartyListScreenState extends State<PartyListScreen>
       style: ElevatedButton.styleFrom(
         backgroundColor: Colors.green, // A distinct cool color
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
       icon: const Icon(Icons.picture_as_pdf, size: 20),
       label: Text(
-        isMobile ? (loc?.recoveryPdfRange ?? 'Recovery PDF (Range)') : (loc?.recoveryReportPeriod ?? 'Recovery Report (Period)'),
+        isMobile
+            ? (loc?.recoveryPdfRange ?? 'Recovery PDF (Range)')
+            : (loc?.recoveryReportPeriod ?? 'Recovery Report (Period)'),
       ),
       onPressed: _showRecoveryDatePicker,
     );
   }
 
   /* ========================= UI ========================= */
-
 
   @override
   Widget build(BuildContext context) {
@@ -203,9 +285,12 @@ class _PartyListScreenState extends State<PartyListScreen>
                     foregroundColor: AppColors.primary,
                     actions: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8.0,
+                          horizontal: 8.0,
+                        ),
                         child: _buildRecoveryReportButton(isMobile: true),
-                      )
+                      ),
                     ],
                   ),
             drawer: showSidebar
@@ -218,7 +303,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                   child: Padding(
                     padding: EdgeInsets.all(width < 600 ? 16 : 24),
                     child: loading
-                        ? const ListShimmerSkeleton(itemCount: 7, itemHeight: 68)
+                        ? const ListShimmerSkeleton(
+                            itemCount: 7,
+                            itemHeight: 68,
+                          )
                         : _content(isMobile: width < 600),
                   ),
                 ),
@@ -298,7 +386,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                         ),
                         icon: const Icon(Icons.print, size: 20),
                         label: Text(
-                          isMobile ? (loc?.recoveryPdf ?? 'Recovery PDF') : (loc?.printRecoverySheet ?? 'Print Recovery Sheet'),
+                          isMobile
+                              ? (loc?.recoveryPdf ?? 'Recovery PDF')
+                              : (loc?.printRecoverySheet ??
+                                    'Print Recovery Sheet'),
                         ),
                         onPressed: () async {
                           await PdfService.generateCustomerRecoverySheet(
@@ -370,7 +461,11 @@ class _PartyListScreenState extends State<PartyListScreen>
     final loc = AppLocalizations.of(context);
     if (data.isEmpty) {
       return Center(
-        child: Text(isCustomer ? (loc?.noCustomers ?? 'No customers found') : (loc?.noSuppliers ?? 'No suppliers found')),
+        child: Text(
+          isCustomer
+              ? (loc?.noCustomers ?? 'No customers found')
+              : (loc?.noSuppliers ?? 'No suppliers found'),
+        ),
       );
     }
 
@@ -393,23 +488,47 @@ class _PartyListScreenState extends State<PartyListScreen>
           final Color statusColor = isZero
               ? Colors.grey
               : isCustomer
-                  ? (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success)
-                  : (pending > 0.001 ? Theme.of(context).colorScheme.error : AppColors.success);
+              ? (pending > 0.001
+                    ? AppColors.success
+                    : Theme.of(context).colorScheme.error)
+              : (pending > 0.001
+                    ? Theme.of(context).colorScheme.error
+                    : AppColors.success);
 
           final String statusText;
           if (isZero) {
             statusText = loc?.settled ?? 'Settled';
           } else if (isCustomer) {
-            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : (loc?.toPayAdvance ?? 'To Pay (Advance)');
+            statusText = pending > 0.001
+                ? (loc?.toReceive ?? 'To Receive')
+                : (loc?.toPayAdvance ?? 'To Pay (Advance)');
           } else {
-            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
+            statusText = pending > 0.001
+                ? (loc?.toPay ?? 'To Pay')
+                : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
           }
 
           final String pendingDisplay = isZero
               ? 'Rs 0.00'
               : pending < 0
-                  ? '- Rs ${CurrencyFormatter.format(pending.abs())}'
-                  : 'Rs ${CurrencyFormatter.format(pending.abs())}';
+              ? '- Rs ${CurrencyFormatter.format(pending.abs())}'
+              : 'Rs ${CurrencyFormatter.format(pending.abs())}';
+
+          final bool isSettledZero = settled.abs() < 0.001;
+          final bool isPaymentReceived =
+              isCustomer ? settled > 0.001 : settled < -0.001;
+          final Color settledColor = isSettledZero
+              ? Colors.grey
+              : (isPaymentReceived
+                  ? AppColors.success
+                  : Theme.of(context).colorScheme.error);
+          final String settledLabel = isSettledZero
+              ? (isCustomer
+                  ? (loc?.received ?? 'Received')
+                  : (loc?.paid ?? 'Paid'))
+              : (isPaymentReceived
+                  ? (loc?.received ?? 'Received')
+                  : (loc?.paid ?? 'Paid'));
 
           return AppCard(
             padding: const EdgeInsets.all(16),
@@ -453,10 +572,11 @@ class _PartyListScreenState extends State<PartyListScreen>
                           ),
                         ),
                         Text(
-                          '${loc?.paid ?? 'Paid'}: Rs ${CurrencyFormatter.format(settled)}',
+                          '$settledLabel: Rs ${CurrencyFormatter.format(settled)}',
                           style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.primary.withValues(alpha: 0.7),
+                            color: settledColor,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -489,7 +609,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                     ),
                     if (_userRole != 'SALESMAN')
                       IconButton(
-                        icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                        icon: Icon(
+                          Icons.delete,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                         onPressed: () => _deleteParty(p),
                       ),
                     if (isCustomer || _userRole != 'SALESMAN') ...[
@@ -535,43 +658,71 @@ class _PartyListScreenState extends State<PartyListScreen>
           const DataColumn(
             label: Text(
               '#',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.nameUpper ?? 'NAME',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.totalUpper ?? 'TOTAL',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.paidReceivedUpper ?? 'PAID / RECEIVED',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.pendingUpper ?? 'PENDING',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.statusUpper ?? 'STATUS',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
           DataColumn(
             label: Text(
               loc?.actionUpper ?? 'ACTION',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF475569)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: Color(0xFF475569),
+              ),
             ),
           ),
         ],
@@ -589,30 +740,50 @@ class _PartyListScreenState extends State<PartyListScreen>
           final Color statusColor = isZero
               ? Colors.grey
               : isCustomer
-                  ? (pending > 0.001 ? const Color(0xFFDC2626) : const Color(0xFF059669))
-                  : (pending > 0.001 ? const Color(0xFFDC2626) : const Color(0xFF059669));
+              ? (pending > 0.001
+                    ? const Color(0xFF059669)
+                    : const Color(0xFFDC2626))
+              : (pending > 0.001
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFF059669));
 
           final String statusText;
           if (isZero) {
             statusText = loc?.settled ?? 'Settled';
           } else if (isCustomer) {
-            statusText = pending > 0.001 ? (loc?.toReceive ?? 'To Receive') : (loc?.toPayAdvance ?? 'To Pay (Advance)');
+            statusText = pending > 0.001
+                ? (loc?.toReceive ?? 'To Receive')
+                : (loc?.toPayAdvance ?? 'To Pay (Advance)');
           } else {
-            statusText = pending > 0.001 ? (loc?.toPay ?? 'To Pay') : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
+            statusText = pending > 0.001
+                ? (loc?.toPay ?? 'To Pay')
+                : (loc?.toReceiveAdvance ?? 'To Receive (Advance)');
           }
 
           final String pendingDisplay = isZero
               ? 'Rs 0.00'
               : pending < 0
-                  ? '- Rs ${CurrencyFormatter.format(pending.abs())}'
-                  : 'Rs ${CurrencyFormatter.format(pending.abs())}';
+              ? '- Rs ${CurrencyFormatter.format(pending.abs())}'
+              : 'Rs ${CurrencyFormatter.format(pending.abs())}';
+
+          final bool isSettledZero = settled.abs() < 0.001;
+          final bool isPaymentReceived =
+              isCustomer ? settled > 0.001 : settled < -0.001;
+          final Color settledColor = isSettledZero
+              ? const Color(0xFF475569)
+              : (isPaymentReceived
+                  ? const Color(0xFF059669)
+                  : const Color(0xFFDC2626));
 
           return DataRow(
             cells: [
               // SR NO
               DataCell(
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(6),
@@ -649,13 +820,20 @@ class _PartyListScreenState extends State<PartyListScreen>
                   children: [
                     Text(
                       'Rs ${CurrencyFormatter.format(total)}',
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF334155),
+                      ),
                     ),
                     if ((p['return_amount'] as num?)?.toDouble() != null &&
                         (p['return_amount'] as num).toDouble() > 0.001)
                       Text(
                         'Ret: Rs ${CurrencyFormatter.format((p['return_amount'] as num).toDouble())}',
-                        style: const TextStyle(fontSize: 11, color: Colors.deepOrange, fontWeight: FontWeight.w500),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.deepOrange,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                   ],
                 ),
@@ -665,9 +843,9 @@ class _PartyListScreenState extends State<PartyListScreen>
               DataCell(
                 Text(
                   'Rs ${CurrencyFormatter.format(settled)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: Color(0xFF2563EB),
+                    color: settledColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -688,7 +866,10 @@ class _PartyListScreenState extends State<PartyListScreen>
               // Status
               DataCell(
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: statusColor.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(20),
@@ -713,7 +894,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                     Tooltip(
                       message: loc?.viewLedger ?? 'View Ledger',
                       child: IconButton(
-                        icon: const Icon(Icons.receipt_long, color: Color(0xFF475569)),
+                        icon: const Icon(
+                          Icons.receipt_long,
+                          color: Color(0xFF475569),
+                        ),
                         onPressed: () {
                           Navigator.pushNamed(
                             context,
@@ -728,7 +912,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                       ElevatedButton(
                         onPressed: () => _openSettlement(p, isCustomer),
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           minimumSize: Size.zero,
                         ),
                         child: Text(loc?.payOrReceive ?? 'Pay / Receive'),
@@ -739,7 +926,10 @@ class _PartyListScreenState extends State<PartyListScreen>
                       Tooltip(
                         message: loc?.deleteParty ?? 'Delete Party',
                         child: IconButton(
-                          icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                          icon: Icon(
+                            Icons.delete_outline,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                           onPressed: () => _deleteParty(p),
                         ),
                       ),
@@ -761,7 +951,8 @@ class _PartyListScreenState extends State<PartyListScreen>
     final partyId = (party['id'] as num).toInt();
     final summary = await PartyDao.partySummaryByItems(partyId);
     final double pending = (summary['balance'] as num?)?.toDouble() ?? 0.0;
-    final double availableAdv = (summary['extra_amount'] as num?)?.toDouble() ?? 0.0;
+    final double availableAdv =
+        (summary['extra_amount'] as num?)?.toDouble() ?? 0.0;
     final businessId = await UserDao.getActiveBusinessId();
     final bankAccounts = await BankAccountDao.getAllAccounts(businessId);
 
@@ -807,503 +998,673 @@ class _PartyListScreenState extends State<PartyListScreen>
       barrierDismissible: false,
       builder: (_) => StatefulBuilder(
         builder: (context, setM) {
-          final bool isNormalDirection = (isCustomer && isCashIn) || (!isCustomer && !isCashIn);
+          final bool isNormalDirection =
+              (isCustomer && isCashIn) || (!isCustomer && !isCashIn);
           return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            loc?.payOrReceive ?? 'Pay / Receive',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 🔁 TWO BUTTONS: PAY vs RECEIVE
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => setM(() {
-                          isCashIn = false;
-                          if (!((isCustomer && isCashIn) || (!isCustomer && !isCashIn))) {
-                            selectedBillNo = null;
-                            selectedBillPending = 0;
-                            if (mode == _PayMode.advance) mode = _PayMode.cash;
-                          }
-                        }),
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 18),
-                        label: Text(loc?.pay ?? 'Pay', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: !isCashIn ? Colors.orange.shade700 : Colors.grey.shade200,
-                          foregroundColor: !isCashIn ? Colors.white : Colors.black87,
-                          elevation: !isCashIn ? 2 : 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => setM(() {
-                          isCashIn = true;
-                          if (!((isCustomer && isCashIn) || (!isCustomer && !isCashIn))) {
-                            selectedBillNo = null;
-                            selectedBillPending = 0;
-                            if (mode == _PayMode.advance) mode = _PayMode.cash;
-                          }
-                        }),
-                        icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-                        label: Text(loc?.receive ?? 'Receive', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isCashIn ? Colors.green.shade700 : Colors.grey.shade200,
-                          foregroundColor: isCashIn ? Colors.white : Colors.black87,
-                          elevation: isCashIn ? 2 : 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  isCashIn
-                      ? (isCustomer
-                          ? (loc?.receivingFromCustomer ?? 'Receiving money from customer')
-                          : (loc?.receivingFromSupplier ?? 'Receiving money from supplier'))
-                      : (isCustomer
-                          ? (loc?.payingToCustomer ?? 'Giving money to customer')
-                          : (loc?.payingToSupplier ?? 'Giving money to supplier')),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isCashIn ? Colors.green.shade800 : Colors.orange.shade900,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // 📊 TOTAL PAYABLE / RECEIVABLE SUMMARY CARD
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: (pending > 0
-                        ? (isCustomer ? Colors.green.shade50 : Colors.orange.shade50)
-                        : (pending < 0 ? Colors.blue.shade50 : Colors.grey.shade100)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: (pending > 0
-                          ? (isCustomer ? Colors.green.shade300 : Colors.orange.shade300)
-                          : (pending < 0 ? Colors.blue.shade300 : Colors.grey.shade300)),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              loc?.payOrReceive ?? 'Pay / Receive',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 🔁 TWO BUTTONS: PAY vs RECEIVE
+                  Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              party['name'] ?? '',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                              overflow: TextOverflow.ellipsis,
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => setM(() {
+                            isCashIn = false;
+                            if (!((isCustomer && isCashIn) ||
+                                (!isCustomer && !isCashIn))) {
+                              selectedBillNo = null;
+                              selectedBillPending = 0;
+                              if (mode == _PayMode.advance)
+                                mode = _PayMode.cash;
+                            }
+                          }),
+                          icon: const Icon(
+                            Icons.arrow_upward_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            loc?.pay ?? 'Pay',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: !isCashIn
+                                ? Colors.orange.shade700
+                                : Colors.grey.shade200,
+                            foregroundColor: !isCashIn
+                                ? Colors.white
+                                : Colors.black87,
+                            elevation: !isCashIn ? 2 : 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: pending.abs() < 0.001
-                                  ? Colors.grey.shade200
-                                  : (pending > 0
-                                      ? (isCustomer ? Colors.green.shade100 : Colors.orange.shade100)
-                                      : Colors.blue.shade100),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              pending.abs() < 0.001
-                                  ? (loc?.settled ?? 'Settled')
-                                  : (isCustomer
-                                      ? (pending > 0 ? (loc?.receivable ?? 'Receivable') : (loc?.advanceCredit ?? 'Advance Credit'))
-                                      : (pending > 0 ? (loc?.payable ?? 'Payable') : (loc?.advanceDebit ?? 'Advance'))),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: pending.abs() < 0.001
-                                    ? Colors.grey.shade800
-                                    : (pending > 0
-                                        ? (isCustomer ? Colors.green.shade800 : Colors.orange.shade800)
-                                        : Colors.blue.shade800),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            pending.abs() < 0.001
-                                ? '${loc?.status ?? "Status"}:'
-                                : (isCustomer ? (loc?.totalReceivable ?? 'Total Receivable:') : (loc?.totalPayable ?? 'Total Payable:')),
-                            style: const TextStyle(fontSize: 12, color: Colors.black87),
-                          ),
-                          Text(
-                            pending.abs() < 0.001
-                                ? 'Rs 0.00 (${loc?.settled ?? "Settled"})'
-                                : 'Rs ${CurrencyFormatter.format(pending.abs())}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: pending.abs() < 0.001
-                                  ? Colors.black54
-                                  : (pending > 0
-                                      ? (isCustomer ? Colors.green.shade700 : Colors.orange.shade800)
-                                      : Colors.blue.shade700),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (availableAdv > 0.01) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFA7F3D0)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${loc?.advanceCredit ?? "Available Advance / Extra"}:',
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
-                              ),
-                              Text(
-                                'Rs ${CurrencyFormatter.format(availableAdv)}',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF047857)),
-                              ),
-                            ],
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => setM(() {
+                            isCashIn = true;
+                            if (!((isCustomer && isCashIn) ||
+                                (!isCustomer && !isCashIn))) {
+                              selectedBillNo = null;
+                              selectedBillPending = 0;
+                              if (mode == _PayMode.advance)
+                                mode = _PayMode.cash;
+                            }
+                          }),
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            loc?.receive ?? 'Receive',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isCashIn
+                                ? Colors.green.shade700
+                                : Colors.grey.shade200,
+                            foregroundColor: isCashIn
+                                ? Colors.white
+                                : Colors.black87,
+                            elevation: isCashIn ? 2 : 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-
-                if (isNormalDirection && uniquePendingBills.isNotEmpty) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(8),
+                  const SizedBox(height: 6),
+                  Text(
+                    isCashIn
+                        ? (isCustomer
+                              ? (loc?.receivingFromCustomer ??
+                                    'Receiving money from customer')
+                              : (loc?.receivingFromSupplier ??
+                                    'Receiving money from supplier'))
+                        : (isCustomer
+                              ? (loc?.payingToCustomer ??
+                                    'Giving money to customer')
+                              : (loc?.payingToSupplier ??
+                                    'Giving money to supplier')),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isCashIn
+                          ? Colors.green.shade800
+                          : Colors.orange.shade900,
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String?>(
-                        isExpanded: true,
-                        hint: Text(loc?.allBillsAccountPayment ?? 'All Bills (Account Payment)'),
-                        value: selectedBillNo,
-                        items: [
-                          DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text(loc?.allBillsAccountPayment ?? 'All Bills (Account Payment)'),
-                          ),
-                          ...uniquePendingBills.map((bill) {
-                            final bNo = bill['bill_no']?.toString() ?? 'N/A';
-                            final bPending = (bill['pending'] as num?)?.toDouble() ?? 0.0;
-                            return DropdownMenuItem<String?>(
-                              value: bNo,
+                  ),
+                  const SizedBox(height: 12),
+                  // 📊 TOTAL PAYABLE / RECEIVABLE SUMMARY CARD
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: (pending > 0
+                          ? (isCustomer
+                                ? Colors.green.shade50
+                                : Colors.orange.shade50)
+                          : (pending < 0
+                                ? Colors.blue.shade50
+                                : Colors.grey.shade100)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (pending > 0
+                            ? (isCustomer
+                                  ? Colors.green.shade300
+                                  : Colors.orange.shade300)
+                            : (pending < 0
+                                  ? Colors.blue.shade300
+                                  : Colors.grey.shade300)),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
                               child: Text(
-                                'Bill #$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})',
+                                party['name'] ?? '',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pending.abs() < 0.001
+                                    ? Colors.grey.shade200
+                                    : (pending > 0
+                                          ? (isCustomer
+                                                ? Colors.green.shade100
+                                                : Colors.orange.shade100)
+                                          : Colors.blue.shade100),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                pending.abs() < 0.001
+                                    ? (loc?.settled ?? 'Settled')
+                                    : (isCustomer
+                                          ? (pending > 0
+                                                ? (loc?.receivable ??
+                                                      'Receivable')
+                                                : (loc?.advanceCredit ??
+                                                      'Advance Credit'))
+                                          : (pending > 0
+                                                ? (loc?.payable ?? 'Payable')
+                                                : (loc?.advanceDebit ??
+                                                      'Advance'))),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: pending.abs() < 0.001
+                                      ? Colors.grey.shade800
+                                      : (pending > 0
+                                            ? (isCustomer
+                                                  ? Colors.green.shade800
+                                                  : Colors.orange.shade800)
+                                            : Colors.blue.shade800),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              pending.abs() < 0.001
+                                  ? '${loc?.status ?? "Status"}:'
+                                  : (isCustomer
+                                        ? (loc?.totalReceivable ??
+                                              'Total Receivable:')
+                                        : (loc?.totalPayable ??
+                                              'Total Payable:')),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            Text(
+                              pending.abs() < 0.001
+                                  ? 'Rs 0.00 (${loc?.settled ?? "Settled"})'
+                                  : 'Rs ${CurrencyFormatter.format(pending.abs())}',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: pending.abs() < 0.001
+                                    ? Colors.black54
+                                    : (pending > 0
+                                          ? (isCustomer
+                                                ? Colors.green.shade700
+                                                : Colors.orange.shade800)
+                                          : Colors.blue.shade700),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (availableAdv > 0.01) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(0xFFA7F3D0),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${loc?.advanceCredit ?? "Available Advance / Extra"}:',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF065F46),
+                                  ),
+                                ),
+                                Text(
+                                  'Rs ${CurrencyFormatter.format(availableAdv)}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF047857),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  if (isNormalDirection && uniquePendingBills.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade400),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String?>(
+                          isExpanded: true,
+                          hint: Text(
+                            loc?.allBillsAccountPayment ??
+                                'All Bills (Account Payment)',
+                          ),
+                          value: selectedBillNo,
+                          items: [
+                            DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text(
+                                loc?.allBillsAccountPayment ??
+                                    'All Bills (Account Payment)',
+                              ),
+                            ),
+                            ...uniquePendingBills.map((bill) {
+                              final bNo = bill['bill_no']?.toString() ?? 'N/A';
+                              final bPending =
+                                  (bill['pending'] as num?)?.toDouble() ?? 0.0;
+                              return DropdownMenuItem<String?>(
+                                value: bNo,
+                                child: Text(
+                                  'Bill #$bNo (Pending: Rs ${CurrencyFormatter.format(bPending)})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            }),
+                          ],
+                          onChanged: (v) {
+                            if (v == null) {
+                              setM(() {
+                                selectedBillNo = null;
+                                selectedBillPending = 0;
+                              });
+                              return;
+                            }
+                            final bill = uniquePendingBills.firstWhere(
+                              (b) => b['bill_no'] == v,
+                              orElse: () => <String, dynamic>{},
+                            );
+                            final pVal =
+                                (bill['pending'] as num?)?.toDouble() ?? 0.0;
+                            setM(() {
+                              selectedBillNo = v;
+                              selectedBillPending = pVal;
+                              if (amountCtrl.text.isEmpty ||
+                                  amountCtrl.text == '0') {
+                                amountCtrl.text = pVal.toStringAsFixed(2);
+                              }
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+
+                  if (selectedBillNo != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${loc?.billPending ?? 'Bill Pending'}: Rs ${CurrencyFormatter.format(selectedBillPending)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 10),
+
+                  AppTextField(
+                    controller: amountCtrl,
+                    label: loc?.amount ?? 'Amount',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) => setM(() {}),
+                  ),
+
+                  if (selectedBillNo != null &&
+                      (double.tryParse(amountCtrl.text.trim()) ?? 0.0) >
+                          selectedBillPending + 0.01)
+                    Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.green.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: Colors.green,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${loc?.overAmount ?? "Over amount"}: Rs ${CurrencyFormatter.format((double.tryParse(amountCtrl.text.trim()) ?? 0.0) - selectedBillPending)} ${loc?.overAmountAdjustNoticeRest ?? "will adjust against other pending bills or save as advance."}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.green,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  const SizedBox(height: 10),
+
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: InputDecoration(
+                      labelText:
+                          loc?.noteOptional ?? 'Note / Description (Optional)',
+                      hintText:
+                          loc?.paymentNoteHint ??
+                          'e.g. Received from shop, Online transfer ref, etc.',
+                      prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  /// PAYMENT MODE
+                  ToggleButtons(
+                    isSelected: (isNormalDirection && availableAdv > 0.01)
+                        ? [
+                            mode == _PayMode.cash,
+                            mode == _PayMode.bank,
+                            mode == _PayMode.advance,
+                          ]
+                        : [mode == _PayMode.cash, mode == _PayMode.bank],
+                    onPressed: (i) => setM(() {
+                      if (isNormalDirection && availableAdv > 0.01) {
+                        mode = _PayMode.values[i];
+                        if (mode == _PayMode.advance) {
+                          final maxNeeded = selectedBillPending > 0
+                              ? selectedBillPending
+                              : (pending > 0 ? pending : availableAdv);
+                          final toFill = availableAdv >= maxNeeded
+                              ? maxNeeded
+                              : availableAdv;
+                          amountCtrl.text = toFill.toStringAsFixed(2);
+                        }
+                      } else {
+                        mode = i == 0 ? _PayMode.cash : _PayMode.bank;
+                      }
+                    }),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(loc?.cash ?? 'Cash'),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(loc?.bank ?? 'Bank'),
+                      ),
+                      if (isNormalDirection && availableAdv > 0.01)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Text(loc?.advanceCredit ?? 'Advance / Extra'),
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  /// DATE
+                  TextButton(
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: date,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now(),
+                      );
+
+                      if (d != null) {
+                        setM(() => date = d);
+                      }
+                    },
+                    child: Text(
+                      '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
+                    ),
+                  ),
+
+                  /// BANK DETAILS
+                  if (mode == _PayMode.bank) ...[
+                    if (bankAccounts.isNotEmpty) ...[
+                      DropdownButtonFormField<int?>(
+                        value: selectedBankAccountId,
+                        decoration: InputDecoration(
+                          labelText:
+                              loc?.selectBankAccount ?? 'Select Bank Account',
+                          prefixIcon: const Icon(
+                            Icons.account_balance,
+                            size: 20,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                        items: [
+                          ...bankAccounts.map((b) {
+                            final bName = b['bank_name'] ?? 'Bank';
+                            final title = b['account_title'] ?? '';
+                            final accNo = b['account_number'] ?? '';
+                            final bal =
+                                (b['balance'] as num?)?.toDouble() ?? 0.0;
+                            return DropdownMenuItem<int?>(
+                              value: b['id'] as int,
+                              child: Text(
+                                '$bName - $title ($accNo) [Rs ${CurrencyFormatter.format(bal)}]',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             );
                           }),
+                          DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text(
+                              loc?.customManualBankEntry ??
+                                  'Custom / Manual Bank Entry',
+                            ),
+                          ),
                         ],
-                        onChanged: (v) {
-                          if (v == null) {
-                            setM(() {
-                              selectedBillNo = null;
-                              selectedBillPending = 0;
-                            });
-                            return;
-                          }
-                          final bill = uniquePendingBills.firstWhere(
-                            (b) => b['bill_no'] == v,
-                            orElse: () => <String, dynamic>{},
-                          );
-                          final pVal = (bill['pending'] as num?)?.toDouble() ?? 0.0;
+                        onChanged: (val) {
                           setM(() {
-                            selectedBillNo = v;
-                            selectedBillPending = pVal;
-                            if (amountCtrl.text.isEmpty || amountCtrl.text == '0') {
-                              amountCtrl.text = pVal.toStringAsFixed(2);
+                            selectedBankAccountId = val;
+                            if (val != null) {
+                              final b = bankAccounts.firstWhere(
+                                (e) => e['id'] == val,
+                              );
+                              bankCtrl.text = b['bank_name']?.toString() ?? '';
+                              accCtrl.text =
+                                  b['account_number']?.toString() ?? '';
+                            } else {
+                              bankCtrl.clear();
+                              accCtrl.clear();
                             }
                           });
                         },
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-
-                if (selectedBillNo != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '${loc?.billPending ?? 'Bill Pending'}: Rs ${CurrencyFormatter.format(selectedBillPending)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 10),
-
-                AppTextField(
-                  controller: amountCtrl,
-                  label: loc?.amount ?? 'Amount',
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setM(() {}),
-                ),
-
-                if (selectedBillNo != null &&
-                    (double.tryParse(amountCtrl.text.trim()) ?? 0.0) >
-                        selectedBillPending + 0.01)
-                  Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.green.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.info_outline, size: 16, color: Colors.green),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '${loc?.overAmount ?? "Over amount"}: Rs ${CurrencyFormatter.format((double.tryParse(amountCtrl.text.trim()) ?? 0.0) - selectedBillPending)} ${loc?.overAmountAdjustNoticeRest ?? "will adjust against other pending bills or save as advance."}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.green,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (bankAccounts.isEmpty ||
+                        selectedBankAccountId == null) ...[
+                      TextField(
+                        controller: bankCtrl,
+                        decoration: InputDecoration(
+                          labelText: loc?.bankName ?? 'Bank Name',
+                          hintText:
+                              loc?.bankNameHint ?? 'e.g. Meezan Bank, HBL',
                         ),
-                      ],
-                    ),
-                  ),
-
-                const SizedBox(height: 10),
-
-                TextField(
-                  controller: noteCtrl,
-                  decoration: InputDecoration(
-                    labelText: loc?.noteOptional ?? 'Note / Description (Optional)',
-                    hintText: loc?.paymentNoteHint ?? 'e.g. Received from shop, Online transfer ref, etc.',
-                    prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                /// PAYMENT MODE
-                ToggleButtons(
-                  isSelected: (isNormalDirection && availableAdv > 0.01)
-                      ? [mode == _PayMode.cash, mode == _PayMode.bank, mode == _PayMode.advance]
-                      : [mode == _PayMode.cash, mode == _PayMode.bank],
-                  onPressed: (i) => setM(() {
-                    if (isNormalDirection && availableAdv > 0.01) {
-                      mode = _PayMode.values[i];
-                      if (mode == _PayMode.advance) {
-                        final maxNeeded = selectedBillPending > 0 ? selectedBillPending : (pending > 0 ? pending : availableAdv);
-                        final toFill = availableAdv >= maxNeeded ? maxNeeded : availableAdv;
-                        amountCtrl.text = toFill.toStringAsFixed(2);
-                      }
-                    } else {
-                      mode = i == 0 ? _PayMode.cash : _PayMode.bank;
-                    }
-                  }),
-                  children: [
-                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.cash ?? 'Cash')),
-                    Padding(padding: const EdgeInsets.all(10), child: Text(loc?.bank ?? 'Bank')),
-                    if (isNormalDirection && availableAdv > 0.01)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Text(loc?.advanceCredit ?? 'Advance / Extra')),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-
-                /// DATE
-                TextButton(
-                  onPressed: () async {
-                    final d = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now(),
-                    );
-
-                    if (d != null) {
-                      setM(() => date = d);
-                    }
-                  },
-                  child: Text(
-                    '${loc?.date ?? 'Date'}: ${date.toIso8601String().split('T').first}',
-                  ),
-                ),
-
-                /// BANK DETAILS
-                if (mode == _PayMode.bank) ...[
-                  if (bankAccounts.isNotEmpty) ...[
-                    DropdownButtonFormField<int?>(
-                      value: selectedBankAccountId,
-                      decoration: InputDecoration(
-                        labelText: loc?.selectBankAccount ?? 'Select Bank Account',
-                        prefixIcon: const Icon(Icons.account_balance, size: 20),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       ),
-                      items: [
-                        ...bankAccounts.map((b) {
-                          final bName = b['bank_name'] ?? 'Bank';
-                          final title = b['account_title'] ?? '';
-                          final accNo = b['account_number'] ?? '';
-                          final bal = (b['balance'] as num?)?.toDouble() ?? 0.0;
-                          return DropdownMenuItem<int?>(
-                            value: b['id'] as int,
-                            child: Text(
-                              '$bName - $title ($accNo) [Rs ${CurrencyFormatter.format(bal)}]',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: accCtrl,
+                        decoration: InputDecoration(
+                          labelText: loc?.accountNo ?? 'Account No',
+                          hintText: loc?.accountNoHint ?? 'e.g. 010203040506',
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    TextField(
+                      controller: refCtrl,
+                      decoration: InputDecoration(
+                        labelText: loc?.reference ?? 'Reference / Cheque No',
+                        hintText:
+                            loc?.referenceNoHint ??
+                            'e.g. Cheque # or Online Ref',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.pop(context),
+                child: Text(loc?.cancel ?? 'Cancel'),
+              ),
+
+              ElevatedButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final amt = double.tryParse(amountCtrl.text) ?? 0;
+
+                        if (amt <= 0) {
+                          _msg(
+                            loc?.amountMustBeGreaterThanZero ??
+                                'Amount must be greater than zero',
                           );
-                        }),
-                        DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text(loc?.customManualBankEntry ?? 'Custom / Manual Bank Entry'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        setM(() {
-                          selectedBankAccountId = val;
-                          if (val != null) {
-                            final b = bankAccounts.firstWhere((e) => e['id'] == val);
-                            bankCtrl.text = b['bank_name']?.toString() ?? '';
-                            accCtrl.text = b['account_number']?.toString() ?? '';
-                          } else {
-                            bankCtrl.clear();
-                            accCtrl.clear();
-                          }
-                        });
+                          return;
+                        }
+
+                        if (mode == _PayMode.advance &&
+                            amt > availableAdv + 0.01) {
+                          _msg(
+                            'Amount cannot exceed available advance (Rs ${CurrencyFormatter.format(availableAdv)})',
+                          );
+                          return;
+                        }
+
+                        /// BANK VALIDATION
+                        if (mode == _PayMode.bank &&
+                            bankCtrl.text.trim().isEmpty) {
+                          _msg(
+                            loc?.bankNameRequired ?? 'Bank name is required',
+                          );
+                          return;
+                        }
+
+                        setM(() => isSaving = true);
+
+                        try {
+                          await PartyDao.settleAmount(
+                            partyId: partyId,
+                            amount: amt,
+                            isCustomer: isCustomer,
+                            paymentType: mode == _PayMode.advance
+                                ? 'advance'
+                                : (mode == _PayMode.cash ? 'cash' : 'bank'),
+                            paymentDate: date,
+                            bankName: bankCtrl.text.trim(),
+                            account: accCtrl.text.trim(),
+                            ref: refCtrl.text.trim(),
+                            billNo: selectedBillNo,
+                            bankAccountId: mode == _PayMode.bank
+                                ? selectedBankAccountId
+                                : null,
+                            note: noteCtrl.text.trim().isNotEmpty
+                                ? noteCtrl.text.trim()
+                                : null,
+                            isCashIn: isCashIn,
+                          );
+
+                          if (!context.mounted) return;
+
+                          Navigator.pop(context);
+                          _load();
+                        } catch (e) {
+                          setM(() => isSaving = false);
+                          _msg(
+                            '${loc?.errorSavingPayment ?? "Error saving payment"}: $e',
+                          );
+                        }
                       },
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (bankAccounts.isEmpty || selectedBankAccountId == null) ...[
-                    TextField(
-                      controller: bankCtrl,
-                      decoration: InputDecoration(
-                        labelText: loc?.bankName ?? 'Bank Name',
-                        hintText: loc?.bankNameHint ?? 'e.g. Meezan Bank, HBL',
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: accCtrl,
-                      decoration: InputDecoration(
-                        labelText: loc?.accountNo ?? 'Account No',
-                        hintText: loc?.accountNoHint ?? 'e.g. 010203040506',
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  TextField(
-                    controller: refCtrl,
-                    decoration: InputDecoration(
-                      labelText: loc?.reference ?? 'Reference / Cheque No',
-                      hintText: loc?.referenceNoHint ?? 'e.g. Cheque # or Online Ref',
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          actions: [
-            TextButton(
-              onPressed: isSaving ? null : () => Navigator.pop(context),
-              child: Text(loc?.cancel ?? 'Cancel'),
-            ),
-
-            ElevatedButton(
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      final amt = double.tryParse(amountCtrl.text) ?? 0;
-
-                      if (amt <= 0) {
-                        _msg(loc?.amountMustBeGreaterThanZero ?? 'Amount must be greater than zero');
-                        return;
-                      }
-
-                      if (mode == _PayMode.advance && amt > availableAdv + 0.01) {
-                        _msg('Amount cannot exceed available advance (Rs ${CurrencyFormatter.format(availableAdv)})');
-                        return;
-                      }
-
-                      /// BANK VALIDATION
-                      if (mode == _PayMode.bank && bankCtrl.text.trim().isEmpty) {
-                        _msg(loc?.bankNameRequired ?? 'Bank name is required');
-                        return;
-                      }
-
-                      setM(() => isSaving = true);
-
-                      try {
-                        await PartyDao.settleAmount(
-                          partyId: partyId,
-                          amount: amt,
-                          isCustomer: isCustomer,
-                          paymentType: mode == _PayMode.advance ? 'advance' : (mode == _PayMode.cash ? 'cash' : 'bank'),
-                          paymentDate: date,
-                          bankName: bankCtrl.text.trim(),
-                          account: accCtrl.text.trim(),
-                          ref: refCtrl.text.trim(),
-                          billNo: selectedBillNo,
-                          bankAccountId: mode == _PayMode.bank ? selectedBankAccountId : null,
-                          note: noteCtrl.text.trim().isNotEmpty ? noteCtrl.text.trim() : null,
-                          isCashIn: isCashIn,
-                        );
-
-                        if (!context.mounted) return;
-
-                        Navigator.pop(context);
-                        _load();
-                      } catch (e) {
-                        setM(() => isSaving = false);
-                        _msg('${loc?.errorSavingPayment ?? "Error saving payment"}: $e');
-                      }
-                    },
-              child: isSaving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(loc?.save ?? 'Save'),
-            ),
-          ],
-        );
+                child: isSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(loc?.save ?? 'Save'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -1320,16 +1681,23 @@ class _PartyListScreenState extends State<PartyListScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: Text(loc?.deleteParty ?? 'Delete Party'),
-        content: Text('${loc?.deletePartyConfirm ?? "Are you sure you want to delete"} ${p['name']}?'),
+        content: Text(
+          '${loc?.deletePartyConfirm ?? "Are you sure you want to delete"} ${p['name']}?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(loc?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(context, true),
-            child: Text(loc?.delete ?? 'Delete', style: const TextStyle(color: Colors.white)),
+            child: Text(
+              loc?.delete ?? 'Delete',
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -1342,7 +1710,10 @@ class _PartyListScreenState extends State<PartyListScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(loc?.cannotDeletePartyHasHistory ?? 'Cannot delete party. It has transaction history.'),
+          content: Text(
+            loc?.cannotDeletePartyHasHistory ??
+                'Cannot delete party. It has transaction history.',
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

@@ -2119,9 +2119,13 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
       backgroundColor: Colors.white,
 
+      foregroundColor: const Color(0xFF0D9488),
+
+      iconTheme: const IconThemeData(color: Color(0xFF0D9488)),
+
       elevation: 0.5,
 
-      titleSpacing: 16,
+      titleSpacing: 0,
 
       title: Row(
 
@@ -2129,7 +2133,7 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           Container(
 
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
 
             decoration: BoxDecoration(
 
@@ -2142,6 +2146,8 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
             ),
 
             child: Row(
+
+              mainAxisSize: MainAxisSize.min,
 
               children: [
 
@@ -2173,13 +2179,19 @@ class _RetailPosScreenState extends State<RetailPosScreen> {
 
           ),
 
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
 
-          Text(
+          Flexible(
 
-            '${loc?.billNo ?? 'Bill'} #${billNoCtrl.text}',
+            child: Text(
 
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87),
+              '${loc?.billNo ?? 'Bill'} #${billNoCtrl.text}',
+
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.black87),
+
+              overflow: TextOverflow.ellipsis,
+
+            ),
 
           ),
 
